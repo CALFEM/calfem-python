@@ -52,3 +52,4 @@ test_examples.log
 # Result files written by examples
 examples/*.vtu
 examples/*.html
+/tests/__pycache__
