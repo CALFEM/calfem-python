@@ -1,0 +1,61 @@
+# Run the tests of the 3.6 releases with the oldest and newest NumPy
+name: Tests
+
+on:
+  push:
+    branches: [maint/3.6]
+  pull_request:
+    branches: [maint/3.6]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MPLBACKEND: Agg
+  CFV_NO_BLOCK: "YES"
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.numpy }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest NumPy that pyproject.toml allows
+          - os: ubuntu-latest
+            python: "3.9"
+            numpy: numpy==1.24.0
+          # The last NumPy 1
+          - os: ubuntu-latest
+            python: "3.12"
+            numpy: numpy==1.26.4
+          - os: ubuntu-latest
+            python: "3.13"
+            numpy: numpy
+          - os: windows-latest
+            python: "3.13"
+            numpy: numpy
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install system libraries for Gmsh
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+      - name: Install CALFEM
+        run: python -m pip install -e ".[io,plotly]" "${{ matrix.numpy }}" pytest
+      - name: Test the library
+        run: python -m pytest --ignore=tests/test_examples.py
+      - name: Test the examples
+        if: success() || failure()
+        run: python -m pytest tests/test_examples.py
