@@ -491,6 +491,16 @@ class GmshMeshGenerator:
 
             gmsh.model.mesh.generate(dim)
 
+            # Gmsh makes quads by joining triangles in pairs. If triangles are
+            # left over, mesh again with the algorithm that only gives quads
+
+            if self._quads_and_triangles():
+                algorithm = gmsh.option.getNumber("Mesh.RecombinationAlgorithm")
+                gmsh.option.setNumber("Mesh.RecombinationAlgorithm", 3)
+                gmsh.model.mesh.clear()
+                gmsh.model.mesh.generate(dim)
+                gmsh.option.setNumber("Mesh.RecombinationAlgorithm", algorithm)
+
             # Write .msh file
 
             gmsh.write(mshFileName)
@@ -535,6 +545,7 @@ class GmshMeshGenerator:
             nbrElements = int(mshFile.readline())
             elements = []
             elementmarkers = []
+            otherElements = 0  # nbr of elements that would leave holes in the mesh
 
             # temp dictionary of sets. Key:MarkerID. Value:Set. The sets will be converted to lists.
 
@@ -576,6 +587,8 @@ class GmshMeshGenerator:
                     # Add element marker. It is used for keeping track of elements (thickness, heat-production and such)
 
                     elementmarkers.append(marker)
+                elif self._dimension(eType) == self._dimension(self.el_type):
+                    otherElements += 1
                 else:  # If the element is not a "real" element we store its node at marker in bdof instead:
                     _insertInSetDict(bdofs, marker, nodes)
 
@@ -605,6 +618,16 @@ class GmshMeshGenerator:
 
                     _insertInSetDict(self.nodesOnVolume, entityID -
                                      1, _offsetIndices(nodes, -1))
+
+            if otherElements > 0:
+                if self._dimension(self.el_type) == 3:
+                    advice = "Hexahedra need structured volumes. Tetrahedra (el_type=4) fit all volumes"
+                else:
+                    advice = "Try another el_size_factor, or triangles (el_type=2)"
+                raise ValueError(
+                    "Gmsh could not mesh the whole geometry with el_type=%d. The mesh would have "
+                    "holes, since %d elements are of another type. %s"
+                    % (self.el_type, otherElements, advice))
 
             elements = np.array(elements)
             for key in bdofs.keys():  # Convert the sets of boundary nodes to lists.
@@ -649,6 +672,28 @@ class GmshMeshGenerator:
         if self.return_boundary_elements:
             return allNodes, elements, dofs, bdofs, elementmarkers, boundaryElements
         return allNodes, elements, dofs, bdofs, elementmarkers
+
+    def _dimension(self, el_type):
+        """
+        Dimension of an element type in Gmsh: 0 for points, 1 for lines, 2 for
+        surfaces and 3 for volumes.
+        """
+        if el_type == 15:
+            return 0
+        if el_type in [1, 8, 26, 27, 28]:
+            return 1
+        if el_type in [2, 3, 9, 10, 16, 20, 21, 22, 23, 24, 25]:
+            return 2
+        return 3
+
+    def _quads_and_triangles(self):
+        """
+        True if quads are wanted, but the mesh in Gmsh has both quads and triangles.
+        """
+        if self.el_type not in [3, 10, 16]:
+            return False
+        el_types = gmsh.model.mesh.getElementTypes(2)
+        return any(t in el_types for t in [2, 9]) and any(t in el_types for t in [3, 10, 16])
 
     def _writeGeoFile(self):
 
