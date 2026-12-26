@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Tests for calfem.vis, an alias for calfem.vis_mpl, and the deprecated
-visvis based module calfem.vis_visvis.
+Tests for calfem.vis, an alias for calfem.vis_mpl.
 """
 
 import ast
@@ -25,9 +24,50 @@ import calfem.vis as cfv
 import calfem.vis_mpl as cfv_mpl
 
 
-# Names of the old visvis module that only make sense with visvis
-VISVIS_ONLY = {"visApp", "showAndWaitNative",
-               "waitDisplayNative"}
+# Public names of the visvis based calfem.vis, removed in 4.0. Scripts written
+# for it should still work, so calfem.vis must have all of them.
+OLD_VIS_NAMES = [
+    "addLabel",
+    "addText",
+    "add_label",
+    "add_text",
+    "camera3d",
+    "clf",
+    "closeAll",
+    "close_all",
+    "colorBar",
+    "color_bar",
+    "drawDisplacements",
+    "drawElementValues",
+    "drawGeometry",
+    "drawMesh",
+    "drawNodalValues",
+    "draw_displacements",
+    "draw_element_values",
+    "draw_geometry",
+    "draw_mesh",
+    "draw_nodal_values",
+    "eldraw2",
+    "eldraw2_mpl",
+    "eliso2_mpl",
+    "error",
+    "figure",
+    "figureClass",
+    "figure_class",
+    "gca",
+    "getColorbar",
+    "get_color_bar",
+    "info",
+    "label",
+    "showAndWait",
+    "showAndWaitMpl",
+    "showGrid",
+    "show_and_wait",
+    "show_and_wait_mpl",
+    "show_grid",
+    "subplot",
+    "text",
+]
 
 
 @pytest.fixture(autouse=True)
@@ -61,17 +101,7 @@ def test_vis_shares_module_state():
 
 
 def test_old_vis_api_available():
-    tree = ast.parse((src_dir / "calfem" / "vis_visvis.py")
-                     .read_text(encoding="utf-8"))
-    names = set()
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef):
-            names.add(node.name)
-        elif isinstance(node, ast.Assign):
-            names.update(t.id for t in node.targets
-                         if isinstance(t, ast.Name))
-    public = {n for n in names if not n.startswith("_")} - VISVIS_ONLY
-    missing = sorted(n for n in public if not hasattr(cfv, n))
+    missing = [n for n in OLD_VIS_NAMES if not hasattr(cfv, n)]
     assert missing == []
 
 
@@ -108,21 +138,15 @@ def test_compat_aliases():
     cfv.showGrid(True)
 
 
-def test_vis_visvis_is_deprecated():
-    sys.modules.pop("calfem.vis_visvis", None)
-    try:
-        import visvis  # noqa: F401
-        have_visvis = True
-    except ImportError:
-        have_visvis = False
-
-    if have_visvis:
-        with pytest.warns(FutureWarning, match="deprecated"):
-            importlib.import_module("calfem.vis_visvis")
-    else:
-        with pytest.warns(FutureWarning, match="deprecated"):
-            with pytest.raises(ImportError, match=r"calfem-python\[visvis\]"):
-                importlib.import_module("calfem.vis_visvis")
+@pytest.mark.parametrize("name", ["core_compat", "solver", "vis_visvis"])
+def test_modules_removed_in_4_are_not_referenced(name):
+    for path in (src_dir / "calfem").glob("*.py"):
+        tree = ast.parse(path.read_bytes())
+        imported = {a.name for n in ast.walk(tree)
+                    if isinstance(n, ast.Import) for a in n.names}
+        imported |= {n.module for n in ast.walk(tree)
+                     if isinstance(n, ast.ImportFrom)}
+        assert f"calfem.{name}" not in imported, path.name
 
 
 def test_shapes_does_not_need_visvis():

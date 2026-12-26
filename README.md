@@ -33,7 +33,9 @@ This also installs the required dependencies NumPy, SciPy, Matplotlib, tabulate 
 
 ## Visualisation
 
-`calfem.vis` (an alias for `calfem.vis_mpl`) draws geometries, meshes and results using Matplotlib. `calfem.vis_plotly` provides the same functions as interactive plotly figures. The former visvis based module is available as `calfem.vis_visvis`, but is deprecated.
+`calfem.vis` (an alias for `calfem.vis_mpl`) draws geometries, meshes and results using Matplotlib. `calfem.vis_plotly` provides the same functions as interactive plotly figures.
+
+Version 4.0 removes `calfem.core_compat`, `calfem.vis_visvis` and `calfem.solver`. See the [migration guide](docs/docs/migration_4.md).
 
 ## Optional dependencies
 
@@ -49,7 +51,6 @@ Some modules need additional packages, which can be installed as extras:
 | `qtpy` | qtpy | The geometry editor `calfem.editor`, using an already installed Qt binding |
 | `pyside6` | qtpy, PySide6 | The geometry editor `calfem.editor` with PySide6 |
 | `pyqt6` | qtpy, PyQt6 | The geometry editor `calfem.editor` with PyQt6 |
-| `visvis` | visvis | The deprecated `calfem.vis_visvis` |
 
 For example:
 

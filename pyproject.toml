@@ -55,7 +55,6 @@ source = "file"
 path = "src/calfem/__init__.py"
 
 [project.optional-dependencies]
-visvis = [ "visvis" ]
 vedo = [ "vedo" ]
 pyvtk = [ "pyvtk" ]
 vtk = [ "vtk" ]

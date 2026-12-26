@@ -6,8 +6,8 @@ Alias for calfem.vis_mpl, the matplotlib based visualisation module::
 
     import calfem.vis as cfv     # same as: import calfem.vis_mpl as cfv
 
-calfem.vis was previously based on visvis. That module is deprecated and
-available as calfem.vis_visvis.
+calfem.vis was based on visvis in older versions. That module was removed in
+version 4.0.
 """
 
 import sys

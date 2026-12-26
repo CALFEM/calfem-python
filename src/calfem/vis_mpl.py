@@ -40,7 +40,7 @@ def info(msg):
 
 
 def figure_class():
-    """Return visvis Figure class."""
+    """Not used with Matplotlib, returns None. See figure_widget."""
     return None
 
 
@@ -86,7 +86,7 @@ def title(*args, **kwargs):
 
 
 def figure(figure=None, show=True, fig_size=(6, 5.33)):
-    """Create a visvis figure with extras."""
+    """Create a figure, or make an existing figure current."""
     f = None
 
     if figure == None:
@@ -124,18 +124,18 @@ def figure_widget(fig, parent=None):
 
 
 def close_all():
-    """Close all visvis windows."""
+    """Close all figures."""
     plt.close("all")
 
 
 closeAll = close_all
 
 def clf():
-    """Clear visvis figure"""
+    """Clear the current figure"""
     plt.clf()
 
 def close(fig=None):
-    """Close visvis figure"""
+    """Close a figure, default the current figure"""
     if fig == None:
         plt.close()
     else:
@@ -143,7 +143,7 @@ def close(fig=None):
 
 
 def gca():
-    """Get current axis of the current visvis figure."""
+    """Get current axes of the current figure."""
     return plt.gca()
 
 
@@ -152,12 +152,12 @@ def gcf():
 
 
 def subplot(*args):
-    """Create a visvis subplot."""
+    """Create a subplot."""
     return plt.subplot(*args)
 
 
 def camera3d():
-    """Get visvis 3D camera."""
+    """Not used with Matplotlib."""
     return None
 
 

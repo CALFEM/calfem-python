@@ -37,9 +37,9 @@ local Python-specific documentation.
 - **calfem.io**
   - Export of meshes and results to ParaView and other tools
     (via meshio), saving and loading of meshes and geometries.
-- **calfem.vis_visvis**
-  - The former visvis based calfem.vis. Deprecated, visvis is no
-    longer maintained.
+
+Modules removed in version 4.0 are listed in the
+[migration guide](migration_4.md).
 
 ## Examples
 

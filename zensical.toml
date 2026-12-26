@@ -15,6 +15,7 @@ nav = [
   { "Using CALFEM" = "using_calfem.md" },
   { "CALFEM Manual" = "https://calfem-python-manual.readthedocs.io/en/latest/" },
   { "Function Reference" = "calfem_reference.md" },
+  { "Migrating to 4.0" = "migration_4.md" },
   { "Developer Guide" = "developer.md" },
   { "Mesh Guide" = "mesh_guide.md" }
 ]

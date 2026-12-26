@@ -1,4 +1,4 @@
-__version__ = '3.6.16'
+__version__ = '4.0.0.dev0'
 VERSION = __version__
 
 import sys as _sys
