@@ -300,7 +300,7 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
     
     C1a = C1 @ a1
     
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -433,7 +433,7 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
     
     C1a = C1 @ a1
     
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -585,7 +585,7 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     
     C1a = C1 @ a1
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -744,7 +744,7 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     ]) 
     C1a = C1 @ a1
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -1036,7 +1036,7 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
     
     C2a = C2 @ a2
     
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1)   
+    X = np.linspace(0., L, ne).reshape(ne,1)   
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -1180,7 +1180,7 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
 
     C2a = C2 @ a2
   
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
 
@@ -1385,7 +1385,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     ]) 
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -1595,7 +1595,7 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     ]) 
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -1808,7 +1808,7 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
 
     edl = G @ ed.reshape(6,1)
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -1836,7 +1836,7 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     ]) 
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -2048,7 +2048,7 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
 
     edl = G @ ed.reshape(6,1)
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   
@@ -2323,7 +2323,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     ]) 
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
+    X = np.linspace(0., L, ne).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
     one = np.ones(ne).reshape(ne,1)
   

@@ -603,7 +603,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     A = np.matrix([M[0], M[3]]).T
     B = np.matrix([M[1], M[2], M[4], M[5]]).T
 
-    x = np.asmatrix(np.arange(0., L+L/(ne-1), L/(ne-1))).T
+    x = np.asmatrix(np.linspace(0., L, ne)).T
     zero = np.asmatrix(np.zeros([len(x)])).T
     one = np.asmatrix(np.ones([len(x)])).T
 
@@ -787,7 +787,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     C2 = np.mat([M[0], M[3]]).T
     C4 = np.mat([M[1], M[2], M[4], M[5]]).T
 
-    x = np.asmatrix(np.arange(0., L+L/(ne-1), L/(ne-1))).T
+    x = np.asmatrix(np.linspace(0., L, ne)).T
     zero = np.asmatrix(np.zeros([len(x)])).T
     one = np.asmatrix(np.ones([len(x)])).T
 
