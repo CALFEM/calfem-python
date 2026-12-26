@@ -126,23 +126,37 @@ def info(msg: str) -> None:
     
 def spring1e(ep: ArrayLike) -> NDArray[np.floating]:
     """
-    Compute the element stiffness matrix for a spring element.
+    Compute the element stiffness matrix for a spring.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/spring1e.html
 
     Parameters
     ----------
-    ep : array_like
-        Spring stiffness or analog quantity [k].
+    ep : float or array_like
+        Spring stiffness k.
 
     Returns
     -------
     Ke : ndarray
-        Spring stiffness matrix, shape (2, 2).
+        Element stiffness matrix, shape (2, 2).
+
+    Raises
+    ------
+    ValueError
+        If ep has more than one value.
+
+    See Also
+    --------
+    spring1s : Force in the spring.
 
     Examples
     --------
-    >>> spring1e(100)
-    array([[ 100., -100.],
-           [-100.,  100.]])
+    A spring with stiffness 100:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.spring1e(100))
+    [[ 100. -100.]
+     [-100.  100.]]
 
     History
     -------
@@ -161,24 +175,38 @@ def spring1e(ep: ArrayLike) -> NDArray[np.floating]:
 
 def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
     """
-    Compute the element force in a spring element.
+    Compute the force in a spring.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/spring1s.html
 
     Parameters
     ----------
-    ep : array_like
-        Spring stiffness or analog quantity [k].
+    ep : float or array_like
+        Spring stiffness k.
     ed : array_like
-        Element displacement vector [u1, u2].
+        Element displacements [u1, u2].
 
     Returns
     -------
     es : float
-        Element force.
+        Spring force. Positive in tension.
+
+    Raises
+    ------
+    ValueError
+        If ep has more than one value.
+
+    See Also
+    --------
+    spring1e : Stiffness matrix of the spring.
 
     Examples
     --------
-    >>> print(spring1s(100, [0.1, 0.2]))
-    10.0
+    A spring with stiffness 100 that is 0.5 longer than before:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.spring1s(100, [0, 0.5]))
+    50.0
 
     History
     -------
@@ -193,29 +221,48 @@ def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
 
 def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D bar element.
+    Compute the element stiffness matrix for a 1D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1e.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (2, 2).
+        Element stiffness matrix, shape (2, 2).
     fe : ndarray, optional
-        Element load vector, shape (2, 1), if eq is not None.
+        Element load vector, shape (2, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1s : Normal force in the bar.
 
     Examples
     --------
-    >>> bar1e([0, 2], [210e9, 0.01])
-    array([[ 1.05e+09, -1.05e+09],
-           [-1.05e+09,  1.05e+09]])
+    A bar with EA = 4 and length 2. Each node carries half of the load 3*2:
+
+    >>> import calfem.core as cfc
+    >>> Ke, fe = cfc.bar1e([0, 2], [4, 1], 3)
+    >>> print(Ke)
+    [[ 2. -2.]
+     [-2.  2.]]
+    >>> print(fe)
+    [[3.]
+     [3.]]
 
     History
     -------
@@ -246,35 +293,55 @@ def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union
 
 def bar1s(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D bar element.
+    Compute the normal force in a 1D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, u2].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, u2].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
 
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1e : Stiffness matrix of the bar.
+
     Examples
     --------
-    >>> bar1s([0, 2], [210e9, 0.01], [0.0, 0.001])
-    array([[1050000.],
-           [1050000.]])
+    A bar with EA = 4 and length 2 that is 1 longer than before. The load 3 per unit
+    length reduces N by 6 from one end to the other:
+
+    >>> import calfem.core as cfc
+    >>> es, edi, eci = cfc.bar1s([0, 2], [4, 1], [0, 1], 3, nep=3)
+    >>> print(es)
+    [[ 5.]
+     [ 2.]
+     [-1.]]
 
     History
     -------
@@ -328,23 +395,45 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
 
 def bar1we(ex, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D bar element with axial springs.
+    Compute the element stiffness matrix for a 1D bar on axial springs.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1we.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A, kX], where E is Young's modulus, A is cross-sectional area, and kX is axial spring stiffness.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A, kX], where E is Young's modulus, A is the
+        cross-sectional area and kX is the stiffness of the axial springs per unit
+        length.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (2, 2).
+        Element stiffness matrix, shape (2, 2).
     fe : ndarray, optional
-        Element load vector, shape (2, 1), if eq is not None.
+        Element load vector, shape (2, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1ws : Normal force in the bar.
+
+    Examples
+    --------
+    A bar with EA = 4 and length 2 on springs with stiffness 3 per unit length:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar1we([0, 2], [4, 1, 3]))
+    [[ 4. -1.]
+     [-1.  4.]]
 
     History
     -------
@@ -382,29 +471,54 @@ def bar1we(ex, ep, eq=None):
 
 def bar1ws(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D bar element with axial springs.
+    Compute the normal force in a 1D bar on axial springs.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1ws.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A, kX], where E is Young's modulus, A is cross-sectional area, and kX is axial spring stiffness.
+        Element properties [E, A, kX], where E is Young's modulus, A is the
+        cross-sectional area and kX is the stiffness of the axial springs per unit
+        length.
     ed : array_like
-        Element displacement vector [u1, u2].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, u2].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1we : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar that moves 1 without getting longer. The force 3*2 from the springs is
+    shared by the two ends:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar1ws([0, 2], [4, 1, 3], [1, 1]))
+    [[-3.]
+     [ 3.]]
 
     History
     -------
@@ -458,7 +572,9 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
 
 def bar2e(ex, ey, ep, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 2D bar element.
+    Compute the element stiffness matrix for a 2D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2e.html
 
     Parameters
     ----------
@@ -467,16 +583,37 @@ def bar2e(ex, ey, ep, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar2s : Normal force in the bar.
+
+    Examples
+    --------
+    A bar with EA = 125 and length 5, in the direction (0.6, 0.8):
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar2e([0, 3], [0, 4], [125, 1]))
+    [[  9.  12.  -9. -12.]
+     [ 12.  16. -12. -16.]
+     [ -9. -12.   9.  12.]
+     [-12. -16.  12.  16.]]
 
     History
     -------
@@ -520,7 +657,9 @@ def bar2e(ex, ey, ep, eq=None):
 
 def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute normal force in a 2D bar element.
+    Compute the normal force in a 2D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2s.html
 
     Parameters
     ----------
@@ -529,22 +668,44 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, ..., u4].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar2e : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar with EA = 125 and length 5. The second node moves 1 along the bar, so
+    N = 125/5*1:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar2s([0, 3], [0, 4], [125, 1], [0, 0, 0.6, 0.8]))
+    [[25.]
+     [25.]]
 
     History
     -------
@@ -609,7 +770,9 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
 
 def bar2ge(ex, ey, ep, QX):
     """
-    Compute the element stiffness matrix for a 2D bar element with additional axial force QX.
+    Compute the element stiffness matrix for a 2D bar with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2ge.html
 
     Parameters
     ----------
@@ -618,14 +781,31 @@ def bar2ge(ex, ey, ep, QX):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     QX : float
-        Additional axial force.
+        Axial force in the bar. Positive in tension.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
+
+    See Also
+    --------
+    bar2gs : Normal force and axial force in the bar.
+
+    Examples
+    --------
+    A horizontal bar with EA = 4 and length 2. The axial force 6 gives the bar
+    stiffness 6/2 in the y-direction:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar2ge([0, 2], [0, 0], [4, 1], 6))
+    [[ 2.  0. -2.  0.]
+     [ 0.  3.  0. -3.]
+     [-2.  0.  2.  0.]
+     [ 0. -3.  0.  3.]]
 
     History
     -------
@@ -678,7 +858,9 @@ def bar2ge(ex, ey, ep, QX):
 
 def bar2gs(ex, ey, ep, ed, nep=None):
     """
-    Compute normal force and axial force in a 2D bar element (bar2ge).
+    Compute the normal force and axial force in a 2D bar with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2gs.html
 
     Parameters
     ----------
@@ -687,22 +869,41 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
+        Element displacements [u1, ..., u4].
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
-    QX : float
-        Axial force.
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
+    QX : ndarray
+        Axial force to use in bar2ge in the next iteration, shape (1,).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    bar2ge : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar with EA = 4 and length 2 that is 1 longer than before:
+
+    >>> import calfem.core as cfc
+    >>> es, QX = cfc.bar2gs([0, 2], [0, 0], [4, 1], [0, 0, 1, 0])
+    >>> print(es)
+    [[2.]
+     [2.]]
+    >>> print(QX)
+    [2.]
 
     History
     -------
@@ -766,7 +967,9 @@ def bar2gs(ex, ey, ep, ed, nep=None):
 
 def bar3e(ex, ey, ez, ep, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 3D bar element.
+    Compute the element stiffness matrix for a 3D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar3e.html
 
     Parameters
     ----------
@@ -777,16 +980,38 @@ def bar3e(ex, ey, ez, ep, eq=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (6, 6).
+        Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar3s : Normal force in the bar.
+
+    Examples
+    --------
+    A bar with EA = 27 and length 3, in the direction (1, 2, 2)/3. The part for the
+    first node:
+
+    >>> import calfem.core as cfc
+    >>> Ke = cfc.bar3e([0, 1], [0, 2], [0, 2], [27, 1])
+    >>> print(Ke[0:3, 0:3])
+    [[1. 2. 2.]
+     [2. 4. 4.]
+     [2. 4. 4.]]
 
     History
     -------
@@ -833,7 +1058,9 @@ def bar3e(ex, ey, ez, ep, eq=None):
 
 def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     """
-    Compute normal force in a 3D bar element.
+    Compute the normal force in a 3D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar3s.html
 
     Parameters
     ----------
@@ -844,22 +1071,44 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, ..., u6].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar3e : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar with EA = 27 and length 3. The second node moves 3 along the bar, so
+    N = 27/3*3:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar3s([0, 1], [0, 2], [0, 2], [27, 1], [0, 0, 0, 1, 2, 2]))
+    [[27.]
+     [27.]]
 
     History
     -------
