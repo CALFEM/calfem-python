@@ -3481,27 +3481,53 @@ def _plane_D(D, ptype):
 
 def flw2te(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for a triangular field element.
+    Compute the element conductivity matrix for a triangular heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2te.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3].
-    ep : array_like
-        Element properties [t], where t is the element thickness.
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    eq : float, optional
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element 'stiffness' matrix, shape (3, 3).
-    fe : ndarray
-        Element load vector, shape (3, 1).
+        Element conductivity matrix, shape (3, 3).
+    fe : ndarray, optional
+        Element load vector, shape (3, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or eq has
+        more than one value.
+
+    See Also
+    --------
+    flw2ts : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    A triangle with area 0.5 and thickness 1. Each node gets a third of the heat 6*0.5:
+
+    >>> import calfem.core as cfc
+    >>> D = [[2, 0], [0, 2]]
+    >>> Ke, fe = cfc.flw2te([0, 1, 0], [0, 0, 1], 1, D, 6)
+    >>> print(Ke)
+    [[ 2. -1. -1.]
+     [-1.  1.  0.]
+     [-1.  0.  1.]]
+    >>> print(fe.T)
+    [[1. 1. 1.]]
     """
     t = np.atleast_1d(ep)[0]
     D = np.asarray(D)
@@ -3593,9 +3619,11 @@ def _element_rows(ex, ey, ed, n_nodes, n_dofs):
 
 def flw2ts(ex, ey, D, ed):
     """
-    Compute flows or corresponding quantities in the triangular field element.
+    Compute the heat flow and temperature gradient in a triangular heat flow element.
 
     The shape of ex decides if the input is one or several elements.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2ts.html
 
     Parameters
     ----------
@@ -3604,17 +3632,32 @@ def flw2ts(ex, ey, D, ed):
     ey : array_like
         Element node y-coordinates [y1, y2, y3], or one such row per element.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, u2, u3], or one such row per element.
+        Temperatures in the nodes [T1, T2, T3], or one such row per element.
 
     Returns
     -------
     es : ndarray
-        Element flows [qx, qy], one row per element, shape (nel, 2).
-        The shape is (1, 2) for one element.
+        Heat flow [qx, qy] per unit area, one row per element, shape (nel, 2).
     et : ndarray
-        Element gradients [gx, gy], one row per element, shape (nel, 2).
+        Temperature gradient [dT/dx, dT/dy], one row per element, shape (nel, 2).
+
+    See Also
+    --------
+    flw2te : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y and the conductivity is 2:
+
+    >>> import calfem.core as cfc
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et = cfc.flw2ts([0, 1, 0], [0, 0, 1], D, [0, 1, 3])
+    >>> print(et)
+    [[1. 3.]]
+    >>> print(es)
+    [[-2. -6.]]
     """
     ex, ey, ed = _element_rows(ex, ey, ed, 3, 3)
     D = np.asarray(D)
@@ -3648,35 +3691,58 @@ def flw2ts(ex, ey, D, ed):
 
 def flw2qe(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for a quadrilateral field element.
-    This function calculates the element stiffness matrix and optionally the load vector
-    for a 4-node quadrilateral element used in 2D heat flow analysis. The quadrilateral
-    is divided into 4 triangular sub-elements using the centroid as a common node.
+    Compute the element conductivity matrix for a quadrilateral heat flow element.
+
+    The element is made of four triangles that meet in the middle.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2qe.html
 
     Parameters
     ----------
     ex : array_like
-        Element x-coordinates [x1, x2, x3, x4] for the 4 corner nodes.
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element y-coordinates [y1, y2, y3, y4] for the 4 corner nodes.
-    ep : array_like
-        Element properties [t] where t is the element thickness.
+        Element node y-coordinates [y1, y2, y3, y4].
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix (2x2) for heat conductivity:
-        [[kxx, kxy],
-         [kyx, kyy]]
-        where kxx, kyy are conductivities in x and y directions,
-        and kxy, kyx are cross-conductivities.
-    eq : float, optional
-        Heat supply per unit volume. If None, only stiffness matrix is computed.
-        Default is None.
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
+        Heat supply per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element stiffness matrix (4x4) for the quadrilateral element.
+        Element conductivity matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector (4x1). Only returned when eq is provided.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or eq has
+        more than one value.
+
+    See Also
+    --------
+    flw2qs : Heat flow and gradients in the element.
+    flw2te : The triangles in the element.
+
+    Examples
+    --------
+    A square with side 2 and thickness 1. Each node gets a quarter of the heat 3*4:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[4, 0], [0, 4]]
+    >>> Ke, fe = cfc.flw2qe(ex, ey, 1, D, 3)
+    >>> print(Ke.round(3))
+    [[ 3. -1. -1. -1.]
+     [-1.  3. -1. -1.]
+     [-1. -1.  3. -1.]
+     [-1. -1. -1.  3.]]
+    >>> print(fe.T.round(3))
+    [[3. 3. 3. 3.]]
     """
     q = 0.0 if eq is None else eq
 
@@ -3703,29 +3769,55 @@ def flw2qe(ex, ey, ep, D, eq=None):
 
 def flw2qs(ex, ey, ep, D, ed, eq=None):
     """
-    Compute flows or corresponding quantities in the quadrilateral field element.
-    
+    Compute the heat flow and temperature gradient in a quadrilateral heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2qs.html
+
     Parameters
     ----------
-
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3, y4].
-    ep : array_like
-        Element properties [t], where t is element thickness.
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, u2, u3, u4].
-    
+        Temperatures in the nodes [T1, T2, T3, T4].
+    eq : float or array_like, optional
+        Heat supply per unit volume.
+
     Returns
     -------
-
     es : ndarray
-        Element flows [[qx, qy]], shape (1, 2).
+        Heat flow [qx, qy] per unit area, mean value in the element, shape (1, 2).
     et : ndarray
-        Element gradients [[gx, gy]], shape (1, 2).
+        Temperature gradient [dT/dx, dT/dy], mean value in the element, shape
+        (1, 2).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or eq has
+        more than one value.
+
+    See Also
+    --------
+    flw2qe : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y and the conductivity is 2:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et = cfc.flw2qs(ex, ey, 1, D, [0, 2, 8, 6])
+    >>> print(et.round(3))
+    [[1. 3.]]
+    >>> print(es.round(3))
+    [[-2. -6.]]
     """
     q = 0.0 if eq is None else eq
     ed = np.asarray(ed, dtype=float)
@@ -3764,27 +3856,56 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
 
 def flw2i4e(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for 4 node isoparametric field element.
+    Compute the element conductivity matrix for a 4 node isoparametric heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i4e.html
 
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    eq : float, optional
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element 'stiffness' matrix, shape (4, 4).
+        Element conductivity matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, ir is
+        not allowed, or eq has more than one value.
+
+    See Also
+    --------
+    flw2i4s : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    A square with side 2 and thickness 1. Each node gets a quarter of the heat 3*4:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[6, 0], [0, 6]]
+    >>> Ke, fe = cfc.flw2i4e(ex, ey, [1, 2], D, 3)
+    >>> print(Ke.round(3))
+    [[ 4. -1. -2. -1.]
+     [-1.  4. -1. -2.]
+     [-2. -1.  4. -1.]
+     [-1. -2. -1.  4.]]
+    >>> print(fe.T.round(3))
+    [[3. 3. 3. 3.]]
     """
     t, ir = ep
     D = np.asarray(D)
@@ -3823,31 +3944,66 @@ def flw2i4e(ex, ey, ep, D, eq=None):
 
 def flw2i4s(ex, ey, ep, D, ed):
     """
-    Compute flows or corresponding quantities in the 4 node isoparametric element.
+    Compute the heat flow and temperature gradient in a 4 node isoparametric heat flow
+    element.
+
+    es has ngp rows for each row in ed, where ngp is the number of Gauss points.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i4s.html
 
     Parameters
     ----------
-    
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, u2, u3, u4].
+        Temperatures in the nodes [T1, T2, T3, T4], or one such row for each
+        solution, for example each time step.
 
     Returns
     -------
-
     es : ndarray
-        Element flows [[qx, qy], [.., ..]].
+        Heat flow [qx, qy] per unit area in each Gauss point, shape (ngp, 2).
     et : ndarray
-        Element gradients [[qx, qy], [..., ..]].
+        Temperature gradient [dT/dx, dT/dy] in each Gauss point, same
+        shape as es.
     eci : ndarray
-        Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
+        Coordinates of the Gauss points [x, y], shape (ngp, 2).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    flw2i4e : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y and the conductivity is 2:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et, eci = cfc.flw2i4s(ex, ey, [1, 2], D, [0, 2, 8, 6])
+    >>> print(es.round(3))
+    [[-2. -6.]
+     [-2. -6.]
+     [-2. -6.]
+     [-2. -6.]]
+    >>> print(eci.round(3))
+    [[0.423 0.423]
+     [1.577 0.423]
+     [0.423 1.577]
+     [1.577 1.577]]
     """
     t, ir = ep
     D = np.asarray(D)
@@ -3889,29 +4045,54 @@ def flw2i4s(ex, ey, ep, D, ed):
 
 def flw2i8e(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for 8 node isoparametric field element.
+    Compute the element conductivity matrix for an 8 node isoparametric heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i8e.html
 
     Parameters
     ----------
-
     ex : array_like
-        Element coordinates [x1, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the corners
+        counterclockwise, then the nodes in the middle of the sides 1-2, 2-3, 3-4
+        and 4-1.
     ey : array_like
-        Element coordinates [y1, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    eq : float, optional
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
-
     Ke : ndarray
-        Element 'stiffness' matrix, shape (8, 8).
+        Element conductivity matrix, shape (8, 8).
     fe : ndarray, optional
-        Element load vector, shape (8, 1), if eq is not None.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, ir is
+        not allowed, or eq has more than one value.
+
+    See Also
+    --------
+    flw2i8s : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    The heat 3*4 in a square with side 2 and thickness 1 is not shared equally. The
+    corners get -1 and the nodes in the middle of the sides 4:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 1, 2, 1, 0], [0, 0, 2, 2, 0, 1, 2, 1]
+    >>> D = [[6, 0], [0, 6]]
+    >>> Ke, fe = cfc.flw2i8e(ex, ey, [1, 2], D, 3)
+    >>> print(fe.T.round(3))
+    [[-1. -1. -1. -1.  4.  4.  4.  4.]]
     """
     t, ir = ep
     D = np.asarray(D)
@@ -3960,31 +4141,62 @@ def flw2i8e(ex, ey, ep, D, eq=None):
 
 def flw2i8s(ex, ey, ep, D, ed):
     """
-    Compute flows or corresponding quantities in the 8 node isoparametric element.
-    
+    Compute the heat flow and temperature gradient in an 8 node isoparametric heat flow
+    element.
+
+    es has ngp rows for each row in ed, where ngp is the number of Gauss points.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i8s.html
+
     Parameters
     ----------
-
     ex : array_like
-        Element coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the corners
+        counterclockwise, then the nodes in the middle of the sides 1-2, 2-3, 3-4
+        and 4-1.
     ey : array_like
-        Element coordinates [y1, y2, y3, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, ..., u8].
+        Temperatures in the nodes [T1, ..., T8], or one such row for each
+        solution, for example each time step.
 
     Returns
     -------
-
     es : ndarray
-        Element flows [[qx, qy], [.., ..]].
+        Heat flow [qx, qy] per unit area in each Gauss point, shape (ngp, 2).
     et : ndarray
-        Element gradients [[qx, qy], [.., ..]].
+        Temperature gradient [dT/dx, dT/dy] in each Gauss point, same
+        shape as es.
     eci : ndarray
-        Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
+        Coordinates of the Gauss points [x, y], shape (ngp, 2).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    flw2i8e : Conductivity matrix of the element.
+
+    Examples
+    --------
+    With the temperature T = x**2 the gradient dT/dx is 2*x in each Gauss point:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 1, 2, 1, 0], [0, 0, 2, 2, 0, 1, 2, 1]
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et, eci = cfc.flw2i8s(ex, ey, [1, 2], D, [0, 4, 4, 0, 1, 4, 1, 0])
+    >>> print(eci[:, 0].round(3))
+    [0.423 1.577 0.423 1.577]
+    >>> print(et[:, 0].round(3))
+    [0.845 3.155 0.845 3.155]
     """
     t, ir = ep
     D = np.asarray(D)
@@ -4036,31 +4248,57 @@ def flw2i8s(ex, ey, ep, D, ed):
 
 def flw3i8e(ex, ey, ez, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for 8 node isoparametric field element.
-    
+    Compute the element conductivity matrix for an 8 node isoparametric heat flow element
+    in 3D.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw3i8e.html
+
     Parameters
     ----------
-
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
-    ep : array_like
-        Element properties [ir], where ir is integration rule.
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
-    eq : float, optional
+        Conductivity [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
-
     Ke : ndarray
-        Element 'stiffness' matrix, shape (8, 8).
+        Element conductivity matrix, shape (8, 8).
     fe : ndarray, optional
-        Element load vector, shape (8, 1), if eq is not None.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, ir is
+        not allowed, or eq has more than one value.
+
+    See Also
+    --------
+    flw3i8s : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    A cube with side 2. Each node gets an eighth of the heat 3*8:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = [[3, 0, 0], [0, 3, 0], [0, 0, 3]]
+    >>> Ke, fe = cfc.flw3i8e(ex, ey, ez, 2, D, 3)
+    >>> print(fe.T.round(3))
+    [[3. 3. 3. 3. 3. 3. 3. 3.]]
+    >>> print(Ke[0, 0].round(3))
+    2.0
     """
     ir = np.atleast_1d(ep)[0]
     if ir == 1:
@@ -4107,31 +4345,65 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
 
 def flw3i8s(ex, ey, ez, ep, D, ed):
     """
-    Compute flows or corresponding quantities in the 8 node (3-dim) isoparametric field element.
-    
+    Compute the heat flow and temperature gradient in an 8 node isoparametric heat flow
+    element in 3D.
+
+    es has ngp rows for each row in ed, where ngp is the number of Gauss points.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw3i8s.html
+
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
-    ep : array_like
-        Element properties [ir], where ir is integration rule.
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
+        Conductivity [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
     ed : array_like
-        Element nodal values [[u1, ..., u8], [.., ..., ..]].
+        Temperatures in the nodes [T1, ..., T8], or one such row for each
+        solution, for example each time step.
 
     Returns
     -------
     es : ndarray
-        Element flows [[qx, qy, qz], [.., .., ..]].
+        Heat flow [qx, qy, qz] per unit area in each Gauss point, shape (ngp, 3).
     et : ndarray
-        Element gradients [[qx, qy, qz], [.., .., ..]].
+        Temperature gradient [dT/dx, dT/dy, dT/dz] in each Gauss point, same
+        shape as es.
     eci : ndarray
-        Gauss point location vector [[ix1, iy1, iz1], [..., ..., ...], [ix(nint), iy(nint), iz(nint)]].
+        Coordinates of the Gauss points [x, y, z], shape (ngp, 3).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    flw3i8e : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y + 2*z and the conductivity is 2. The flow in the
+    first of the 8 Gauss points:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = [[2, 0, 0], [0, 2, 0], [0, 0, 2]]
+    >>> ed = [0, 2, 8, 6, 4, 6, 12, 10]
+    >>> es, et, eci = cfc.flw3i8s(ex, ey, ez, 2, D, ed)
+    >>> print(es.shape)
+    (8, 3)
+    >>> print(es[0].round(3))
+    [-2. -6. -4.]
     """
     ir = np.atleast_1d(ep)[0]
     if ir == 1:

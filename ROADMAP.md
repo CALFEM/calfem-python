@@ -66,7 +66,7 @@ element loop.
   - [x] Pattern: `plante`
   - [x] Springs and bars
   - [x] Beams
-  - [ ] Flow elements
+  - [x] Flow elements
   - [ ] Solid elements and `platre`
 - [ ] 1.3 Public shape functions, Gauss points and Jacobians
 - [ ] 1.4 Template and checker for writing your own element
