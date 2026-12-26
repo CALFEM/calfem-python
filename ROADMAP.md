@@ -41,9 +41,9 @@ element loop.
   - [x] [Table of all element functions today](docs/design/element_functions.md)
   - [x] One or several elements in `plants` and `flw2ts`, decided by `ex`
   - [x] Arrays instead of `MatrixCompat` in all of `core`
-  - [ ] `soli8s` returns `(es, et, eci)` (decided)
-  - [ ] `plani4e` returns only `Ke` without a load (decided)
-  - [ ] `planqs` and `flw2qs` return one row per element (decided)
+  - [x] `soli8s` returns `(es, et, eci)`
+  - [x] `plani4e` returns only `Ke` without a load
+  - [x] `planqs` and `flw2qs` return one row per element
   - [ ] Decide the rest of the convention
   - [ ] Change the functions, with tests for shapes and types
 - [ ] 0.4 A reference test against MATLAB CALFEM for every element

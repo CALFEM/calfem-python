@@ -3092,15 +3092,15 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
     D : array_like
         Constitutive matrix [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [[u1, u2, u3, u4], [.., .., .., ..]], where u1,u2,u3,u4 are nodal values.
+        Element nodal values [u1, u2, u3, u4].
     
     Returns
     -------
 
     es : ndarray
-        Element flows [[qx, qy], [.., ..]].
+        Element flows [[qx, qy]], shape (1, 2).
     et : ndarray
-        Element gradients [[gx, gy], [.., ..]].
+        Element gradients [[gx, gy]], shape (1, 2).
     """
     K = np.zeros((5, 5))
     f = np.zeros((5, 1))
@@ -3165,7 +3165,7 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
     es = (s1+s2+s3+s4)/4.
     et = (t1+t2+t3+t4)/4.
 
-    return es[0], et[0]
+    return es, et
 
 def flw2i4e(ex, ey, ep, D, eq=None):
     """
@@ -4648,9 +4648,10 @@ def planqs(ex, ey, ep, D, ed, eq=None):
     Returns
     -------
     es : ndarray
-        Element stress array [sigx, sigy, (sigz), tauxy].
+        Element stresses [[sigx, sigy, (sigz), tauxy]], one row, shape (1, 3)
+        or (1, 4) depending on the size of D.
     et : ndarray
-        Element strain array [epsx, epsy, (epsz), gamxy].
+        Element strains [[epsx, epsy, (epsz), gamxy]], same shape as es.
     """
 
     # Convert inputs to arrays for consistency
@@ -4730,7 +4731,7 @@ def planqs(ex, ey, ep, D, ed, eq=None):
     es = (s1*A1+s2*A2+s3*A3+s4*A4)/Atot
     et = (t1*A1+t2*A2+t3*A3+t4*A4)/Atot
 
-    return es[0], et[0]
+    return es, et
 
 def plani4e(ex, ey, ep, D, eq=None):
     """
@@ -4881,6 +4882,8 @@ def plani4e(ex, ey, ep, D, eq=None):
             Ke1 = Ke1 + B.T @ Dm @ B * detJ_val * wp_val * t_val
             fe1 = fe1 + N2.T @ q * detJ_val * wp_val * t_val
 
+        if eq is None:
+            return Ke1
         return Ke1, fe1
 #--------- plane strain --------------------------------------
     elif ptype == 2:
@@ -4925,6 +4928,8 @@ def plani4e(ex, ey, ep, D, eq=None):
             t_val = float(np.asarray(t).reshape(-1)[0])
             Ke1 = Ke1 + B.T @ Dm @ B * detJ_val * wp_val * t_val
             fe1 = fe1 + N2.T @ q * detJ_val * wp_val * t_val
+        if eq is None:
+            return Ke1
         return Ke1, fe1
     else:
         info("Error ! Check first argument, ptype=1 or 2 allowed")
@@ -5253,20 +5258,19 @@ def soli8s(ex, ey, ez, ep, D, ed):
 
     Returns
     -------
-    et : ndarray
-        Element strain matrix, one row for each integration point.
-        Each row contains [epsx, epsy, epsz, gamxy, gamxz, gamyz].
     es : ndarray
         Element stress matrix, one row for each integration point.
         Each row contains [sigx, sigy, sigz, sigxy, sigxz, sigyz].
+    et : ndarray
+        Element strain matrix, one row for each integration point.
+        Each row contains [epsx, epsy, epsz, gamxy, gamxz, gamyz].
     eci : ndarray
         Integration point coordinates, one row [x, y, z] for each
         integration point.
 
     Note
     ----
-    The return order (et, es, eci) differs from the MATLAB version,
-    which returns [es, et, eci].
+    The return order was (et, es, eci) before version 4.0.
 
     History
     -------
@@ -5429,7 +5433,7 @@ def soli8s(ex, ey, ez, ep, D, ed):
         et[i, :] = ee.reshape(6,)
         es[i, :] = (D@ee).reshape(6,)
 
-    return et, es, eci
+    return es, et, eci
 
 
 def assem(edof: ArrayLike, K: Union[NDArray[np.floating], csr_matrix, csc_matrix, lil_matrix], Ke: ArrayLike, f: Optional[ArrayLike] = None, fe: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:

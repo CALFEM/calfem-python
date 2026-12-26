@@ -79,6 +79,25 @@ Two results changed at the same time:
   (1, 12).
 - `flw2te` with the load 0 returns `Ke, fe`. It returned only `Ke`.
 
+## Changed return values
+
+| Function | 3.x | 4.0 |
+| --- | --- | --- |
+| `soli8s` | `et, es, eci` | `es, et, eci` |
+| `plani4e` without load | `Ke, fe` | `Ke` |
+| `planqs` | `es`, `et` with shape (3,) or (4,) | shape (1, 3) or (1, 4) |
+| `flw2qs` | `es`, `et` with shape (2,) | shape (1, 2) |
+
+**Check every script that uses `soli8s`.** `et, es, eci = soli8s(...)` runs
+without an error, but `et` now holds the stresses and `es` the strains. The new
+order is the same as in MATLAB CALFEM and in the other stress functions.
+
+The other changes normally give an error in old scripts:
+
+- Change `Ke, fe = plani4e(ex, ey, ep, D)` to `Ke = plani4e(ex, ey, ep, D)`.
+- Change `es[0]`, `es[1]`, `es[2]` from `planqs` and `flw2qs` to `es[0, 0]`,
+  `es[0, 1]`, `es[0, 2]`.
+
 ## One or several elements in plants and flw2ts
 
 `plants` and `flw2ts` in `calfem.core` now use the shape of `ex` to decide if the

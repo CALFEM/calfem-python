@@ -153,7 +153,7 @@ sigv_el = np.zeros((ed.shape[0], n_ip))
 i = 0
 
 for elx, ely, elz, eld in zip(ex, ey, ez, ed):
-    et, es, eci = cfc.soli8s(elx, ely, elz, ep, D, eld)
+    es, et, eci = cfc.soli8s(elx, ely, elz, ep, D, eld)
     sigv[i] = np.mean(cfvu.von_mises_3d(es))
     sigv_hex[i] = cfvu.sigv_to_hex(cfvu.von_mises_3d(es))
     sigv_el[i] = cfvu.von_mises_3d(es)

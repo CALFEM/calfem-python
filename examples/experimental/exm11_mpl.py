@@ -59,7 +59,7 @@ von_mises = []
 
 for elx, ely, eld in zip(mesh.ex, mesh.ey, ed):
     es, et = cfc.planqs(elx, ely, rect.ep, rect.D, eld)
-    von_mises.append(cfc.effmises(es.reshape(1, -1), rect.ptype).item())
+    von_mises.append(cfc.effmises(es, rect.ptype).item())
 
 # ---- Visualise results ----------------------------------------------------
 

@@ -260,7 +260,7 @@ for i in range(edof.shape[0]):
                         elprop[elementmarkers[i]][1], 
                         ed[i,:])
         
-        von_mises.append( np.sqrt( pow(es[0],2) - es[0]*es[1] + pow(es[1],2) + 3*pow(es[2],2) ) )
+        von_mises.append( np.sqrt( pow(es[0, 0],2) - es[0, 0]*es[0, 1] + pow(es[0, 1],2) + 3*pow(es[0, 2],2) ) )
 ```
 
 </div>

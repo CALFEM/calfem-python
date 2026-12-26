@@ -53,6 +53,19 @@ def test_stiffness_functions_return_arrays(name, args, D, eq, dtype):
     np.testing.assert_allclose(Ke, Ke.T, atol=1e-9*np.abs(Ke).max())
 
 
+@pytest.mark.parametrize("name, args, D, eq", STIFFNESS)
+def test_only_stiffness_without_load(name, args, D, eq):
+    Ke = getattr(cfc, name)(*args, D)
+    assert type(Ke) is np.ndarray
+    np.testing.assert_array_equal(Ke, getattr(cfc, name)(*args, D, eq)[0])
+
+
+def test_soli8s_returns_stress_first():
+    ed = np.random.default_rng(1).random(24)
+    es, et, _ = cfc.soli8s(*BRICK, [2], D4, ed)
+    np.testing.assert_allclose(es, et @ D4.T)
+
+
 @pytest.mark.parametrize("eq", [5.0, [5.0], np.array([5.0]), np.array([[5.0]])])
 @pytest.mark.parametrize("name", ["flw2te", "platre"])
 def test_load_as_number_list_or_array(name, eq):

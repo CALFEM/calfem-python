@@ -84,7 +84,7 @@ class PlaneStress2DProblem(object):
 
         for elx, ely, eld in zip(mesh.ex, mesh.ey, ed):
             es, et = cfc.planqs(elx, ely, rect.ep, rect.D, eld)
-            self.von_mises.append(cfc.effmises(es.reshape(1, -1), rect.ptype).item())
+            self.von_mises.append(cfc.effmises(es, rect.ptype).item())
 
         
     def draw_geometry(self, figGeometry):

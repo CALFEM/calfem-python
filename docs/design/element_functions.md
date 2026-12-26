@@ -12,14 +12,14 @@ documentation.
 
 1. **Done: all functions return arrays.** `hooke`, `flw2te`, `plani4e` and
    `platre` used to return `MatrixCompat`, where `*` is the matrix product.
-2. **`plani4e` always returns `(Ke, fe)`,** also without `eq`. All other
-   functions with an optional load return only `Ke` when `eq` is left out.
+2. **Done: `plani4e` returns only `Ke` when `eq` is left out,** like all other
+   functions with an optional load. It used to return `(Ke, fe)`.
 3. **`plante` returns `fe` as a row (1, 6).** All other `fe` are columns.
-4. **`soli8s` returns strain before stress,** `(et, es, eci)`. All other
-   functions return stress first, as MATLAB CALFEM does. Code that assumes the
-   common order runs without an error and mixes up stress and strain.
-5. **Stresses in one element have three different shapes:** `(3,)` from
-   `planqs`, `(1, 3)` from `plants` and `(n_gauss, 3)` from `plani4s`.
+4. **Done: `soli8s` returns `(es, et, eci)`,** stress first like all other
+   functions and MATLAB CALFEM. It used to return strain first.
+5. **Done: stresses always have one row for each evaluation point,** `(1, 3)`
+   from `plants` and `planqs`, `(n_gauss, 3)` from `plani4s`. `planqs` and
+   `flw2qs` used to return `(3,)` and `(2,)`.
 6. **Some functions reject lists,** although their docstrings allow them:
    `flw2qs`, `beam3e`, `beam3s`, `spring1s` and `beam2ds`.
 7. **Some errors return `None` or print a message** instead of raising an
@@ -57,7 +57,7 @@ students print, compare or calculate with the results.
 | `flw3i8e` | `ex, ey, ez, ep, D, eq` | `[ir]` | `q` or `[q]` | 8 | Standard |
 | `plante` | `ex, ey, ep, D, eq` | `[ptype, t]` | `[bx, by]` | 6 | **`fe` is (1, 6)** |
 | `planqe` | `ex, ey, ep, D, eq` | `[ptype, t]` | `[bx, by]` | 8 | Standard |
-| `plani4e` | `ex, ey, ep, D, eq` | `[ptype, t, ir]` | `[bx, by]` | 8 | **Always `(Ke, fe)`** |
+| `plani4e` | `ex, ey, ep, D, eq` | `[ptype, t, ir]` | `[bx, by]` | 8 | Standard |
 | `platre` | `ex, ey, ep, D, eq` | `[t]` | `qz` or `[qz]` | 12 | Standard |
 | `soli8e` | `ex, ey, ez, ep, D, eqp` | `[ir]` | `[bx, by, bz]` | 24 | Standard. The load is named **`eqp`** |
 
@@ -98,14 +98,14 @@ and 4 columns with a 4x4 `D`.
 | Function | Arguments | Returns | One element | Several elements in one call |
 | --- | --- | --- | --- | --- |
 | `flw2ts` | `ex, ey, D, ed` (**no `ep`**) | `(es, et)` | (1, 2) | (nel, 2). Done |
-| `flw2qs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (2,) | Fails |
+| `flw2qs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (1, 2) | Fails |
 | `flw2i4s` | `ex, ey, ep, D, ed` | `(es, et, eci)` | (ng, 2) | Fails. Several rows in `ed` are several solutions for the same element: (ng*rows, 2) |
 | `flw2i8s` | `ex, ey, ep, D, ed` | `(es, et, eci)` | (ng, 2) | Same as `flw2i4s` |
 | `flw3i8s` | `ex, ey, ez, ep, D, ed` | `(es, et, eci)` | (ng, 3) | Same as `flw2i4s` |
 | `plants` | `ex, ey, ep, D, ed` | `(es, et)` | (1, 3) | (nel, 3). Done |
-| `planqs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (3,) | `ValueError` |
+| `planqs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (1, 3) | `ValueError` |
 | `plani4s` | `ex, ey, ep, D, ed` | `(es, et)`, **no `eci`** | (ng, 3) | Fails |
-| `soli8s` | `ex, ey, ez, ep, D, ed` | **`(et, es, eci)`** | (ng, 6) | `ValueError` |
+| `soli8s` | `ex, ey, ez, ep, D, ed` | `(es, et, eci)` | (ng, 6) | `ValueError` |
 | `plantf` | `ex, ey, ep, es` | `fe`, **(6,) for plane stress, (6, 1) for plane strain** | | `ValueError` |
 
 `platre` has no matching stress function.
@@ -141,7 +141,8 @@ returned zeros for all rows except the first.
 
 ## Proposed convention
 
-A starting point for discussion. Points 3 and 6 are implemented. See the table below for
+A starting point for discussion. Points 3 and 6 are implemented, and most of points 4
+and 5. See the table below for
 other decisions.
 
 1. Argument order: coordinates, `eo`, `ep`, `D`, `ed`, `QX`, `eq`, `nep`. This is
@@ -160,14 +161,11 @@ other decisions.
 
 ## Decisions
 
-Decided changes that are not marked "Done" in the tables above are still to be
-implemented.
-
 | Question | Suggestion | Effect on existing scripts |
 | --- | --- | --- |
-| Should `fe` be returned only when `eq` is given? | **Decided: yes** | `Ke, fe = plani4e(...)` without `eq` must change |
-| Swap `soli8s` to `(es, et, eci)`? | **Decided: yes** | **Old scripts run but mix up stress and strain.** Needs a clear note in the migration guide |
-| Should `es` for one element have one row in `planqs` and `flw2qs`? | **Decided: yes**, (1, 3) and (1, 2) | `es[0]` must become `es[0, 0]` |
+| Should `fe` be returned only when `eq` is given? | **Done** | `Ke, fe = plani4e(...)` without `eq` must change |
+| Swap `soli8s` to `(es, et, eci)`? | **Done** | **Old scripts run but mix up stress and strain.** Needs a clear note in the migration guide |
+| Should `es` for one element have one row in `planqs` and `flw2qs`? | **Done**, (1, 3) and (1, 2) | `es[0]` must become `es[0, 0]` |
 | Should `plani4s` return `eci`? | Yes | `es, et = plani4s(...)` must change |
 | Keep several rows in `ed` for one element in the `flw*i*s` functions? | Decide after checking course material | Only scripts that pass several solutions, such as time steps |
 | Add an unused `ep` to `flw2ts`? | No, keep it as in MATLAB CALFEM | None |

@@ -151,7 +151,7 @@ def test_plani4e_against_reference(ptype, Dsize, ir):
 @pytest.mark.parametrize("ir, n_zero", [(1, 5), (2, 3), (3, 3)])
 def test_plani4e_rigid_body_modes(ir, n_zero):
     """3 rigid body modes, plus 2 hourglass modes for 1-point integration."""
-    Ke, _ = plani4e(EX4, EY4, [1, 0.1, ir], hooke(1, E, NU))
+    Ke = plani4e(EX4, EY4, [1, 0.1, ir], hooke(1, E, NU))
     Ke = np.asarray(Ke)
     assert n_zero_eigenvalues(Ke) == n_zero
     for u in [np.tile([1.0, 0.0], 4), np.tile([0.0, 1.0], 4),
@@ -162,8 +162,8 @@ def test_plani4e_rigid_body_modes(ir, n_zero):
 @pytest.mark.parametrize("convert", [list, lambda a: a[None, :], np.matrix])
 def test_plani4e_input_types(convert):
     D = hooke(1, E, NU)
-    K_ref, _ = plani4e(EX4, EY4, [1, 0.1, 2], D)
-    K, _ = plani4e(convert(EX4), convert(EY4), [1, 0.1, 2], D)
+    K_ref = plani4e(EX4, EY4, [1, 0.1, 2], D)
+    K = plani4e(convert(EX4), convert(EY4), [1, 0.1, 2], D)
     assert np.allclose(K, K_ref)
 
 
@@ -246,7 +246,7 @@ def test_plani4s_consistent_with_plani4e(ptype):
     x = np.array([0.0, 1.0, 1.0, 0.0])
     y = np.array([0.0, 0.0, 1.0, 1.0])
     ed = np.random.default_rng(2).standard_normal(8)*1e-3
-    Ke, _ = plani4e(x, y, [ptype, t, 2], D)
+    Ke = plani4e(x, y, [ptype, t, 2], D)
     es, et = plani4s(x, y, [ptype, t, 2], D, ed)
     assert np.isclose(ed @ np.asarray(Ke) @ ed, t*np.sum(es*et)/4, rtol=1e-12)
 
@@ -365,7 +365,7 @@ def linear_displacement(X, eps):
 def test_soli8s_constant_strain_patch(ir):
     D = np.asarray(hooke(4, E, NU))
     ed = linear_displacement(BRICK, EPS0)
-    et, es, eci = soli8s(*BRICK.T, [ir], D, ed)
+    es, et, eci = soli8s(*BRICK.T, [ir], D, ed)
     ngp = ir**3
     assert np.asarray(et).shape == (ngp, 6)
     assert np.asarray(es).shape == (ngp, 6)
@@ -376,7 +376,7 @@ def test_soli8s_constant_strain_patch(ir):
 def test_soli8s_rigid_body_gives_zero_stress():
     x, y, z = BRICK.T
     ed = (np.column_stack([-y + 1.0, x, 0*x + 2.0])*1e-3).ravel()
-    et, es, _ = soli8s(*BRICK.T, [2], hooke(4, E, NU), ed)
+    es, et, _ = soli8s(*BRICK.T, [2], hooke(4, E, NU), ed)
     assert np.allclose(et, 0, atol=1e-15)
     assert np.allclose(es, 0, atol=1e-15*E)
 
@@ -396,7 +396,7 @@ def test_soli8s_consistent_with_soli8e():
     D = np.asarray(hooke(4, E, NU))
     ed = np.random.default_rng(1).standard_normal(24)*1e-3
     Ke = np.asarray(soli8e(*CUBE.T, [2], D))
-    et, es, _ = soli8s(*CUBE.T, [2], D, ed)
+    es, et, _ = soli8s(*CUBE.T, [2], D, ed)
     energy = np.sum(np.asarray(es)*np.asarray(et))/8
     assert np.isclose(ed @ Ke @ ed, energy, rtol=1e-12)
 
@@ -405,8 +405,8 @@ def test_soli8s_consistent_with_soli8e():
 def test_soli8s_displacement_input_types(convert):
     D = hooke(4, E, NU)
     ed = linear_displacement(BRICK, EPS0)
-    et_ref, es_ref, _ = soli8s(*BRICK.T, [2], D, ed)
-    et, es, _ = soli8s(*BRICK.T, [2], D, convert(ed))
+    es_ref, et_ref, _ = soli8s(*BRICK.T, [2], D, ed)
+    es, et, _ = soli8s(*BRICK.T, [2], D, convert(ed))
     assert np.allclose(et, et_ref)
     assert np.allclose(es, es_ref)
 

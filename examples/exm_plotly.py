@@ -93,7 +93,7 @@ ex, ey = cfc.coordxtr(edof, coords, dofs)
 
 K = np.zeros([n_dofs, n_dofs])
 for eltopo, elx, ely in zip(edof, ex, ey):
-    Ke, _ = cfc.plani4e(elx, ely, ep, D)
+    Ke = cfc.plani4e(elx, ely, ep, D)
     cfc.assem(eltopo, K, Ke)
 
 f = np.zeros([n_dofs, 1])

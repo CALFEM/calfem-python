@@ -129,9 +129,22 @@ def test_plants_invalid_ptype():
         cfc.plants(EX[0], EY[0], [3, 1.0], D1, ED[0])
 
 
-def test_flw2qs_shape_is_unchanged():
+def test_flw2qs_returns_one_row():
     es, et = cfc.flw2qs([0.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0], [1.0], K,
                         np.array([0.0, 1.0, 1.0, 0.0]))
-    np.testing.assert_allclose(et, [1.0, 0.0], atol=1e-12)
-    np.testing.assert_allclose(es, [-2.0, -0.5])
-    assert es.shape == et.shape == (2,)
+    np.testing.assert_allclose(et, [[1.0, 0.0]], atol=1e-12)
+    np.testing.assert_allclose(es, [[-2.0, -0.5]])
+    assert es.shape == et.shape == (1, 2)
+
+
+@pytest.mark.parametrize("ptype, D", [(1, D1), (2, D2)])
+def test_planqs_returns_one_row(ptype, D):
+    ex, ey = np.array([0.0, 2.0, 2.0, 0.0]), np.array([0.0, 0.0, 1.0, 1.0])
+    ed = np.zeros(8)
+    ed[0::2] = 0.01*ex + 0.03*ey
+    ed[1::2] = 0.04*ex + 0.02*ey
+    strain = [0.01, 0.02, 0.07] if ptype == 1 else [0.01, 0.02, 0.0, 0.07]
+    es, et = cfc.planqs(ex, ey, [ptype, 1.0], D, ed)
+    np.testing.assert_allclose(et, [strain], atol=1e-12)
+    np.testing.assert_allclose(es, [D @ strain])
+    assert es.shape == et.shape == (1, len(strain))
