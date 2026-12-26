@@ -114,6 +114,4 @@ Optional, never a dependency of the core.
 
 ## Known issues
 
-- `flw3i8e` and `flw3i8s` with `ir=3` use wrong integration points and weights. An
-  element with volume 2.0 is integrated as 1.67. `ir=2` is correct. The code on
-  `maint/3.6` is the same.
+None recorded.
