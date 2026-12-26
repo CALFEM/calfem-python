@@ -153,6 +153,8 @@ def test_same_result_as_the_element(element, ir):
 def test_code_in_the_documentation(capsys):
     page = (root_dir / "docs/docs/own_element.md").read_text(encoding="utf-8")
     blocks = re.findall(r"```python\n(.*?)```", page, re.DOTALL)
-    assert len(blocks) == 3
+    assert len(blocks) == 4
     exec("\n".join(blocks), {})
-    assert capsys.readouterr().out.split() == ["True"]*4
+    out = capsys.readouterr().out
+    assert out.split()[:4] == ["True"]*4
+    assert out.count("  ok  ") == 5 and "WRONG" not in out

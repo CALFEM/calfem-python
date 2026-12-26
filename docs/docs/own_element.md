@@ -74,5 +74,39 @@ print(np.isclose(Ce.sum(), 25))
 
 All four checks print `True`.
 
+`check_element` does the same kind of checks, and some more, for the matrix of a heat
+flow or solid element:
+
+```python
+import calfem.check as cfck
+
+cfck.check_element(Ke, ex, ey, D, 0.5)
+```
+
+It prints one line per check. If something is wrong, it also tells what it found and
+where to look:
+
+```text
+  WRONG  Known solution
+         T = x should give a.T @ Ke @ a = 10, but gives 8.
+         Look at B, detJ, the thickness and the weights.
+```
+
+The choice of test element is important:
+
+- Use an element without right angles, and a thickness that is not 1. In a square with
+  side 2 and thickness 1, `JT` is the unit matrix and `detJ` and `t` are 1, so you will
+  not see if they are missing.
+- Test with both `ir = 2` and `ir = 3`. With `ir = 2` all weights are 1, so you will not
+  see if `w` is missing.
+
+`check_element` only looks at `Ke`. Check `fe` and `Ce` with sums as above.
+
 If the nodes are numbered clockwise, `detJ` is negative, and so are the terms on the
 diagonal of `Ke`. The element functions in CALFEM stop with an error in that case.
+
+## Template
+
+The script `examples/exs_own_element.py` contains a 4 node heat flow element where the
+most important lines are left for you to write. Run it as you go, and the checker tells
+what remains.

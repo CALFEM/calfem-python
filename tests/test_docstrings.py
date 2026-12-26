@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Run the examples in the docstrings of calfem.core.
+Run the examples in the docstrings of calfem.core and calfem.check.
 
 The output must be the same as in the docstring, except for spaces. Print arrays
 instead of numbers, which NumPy 1 and 2 write differently.
@@ -15,9 +15,11 @@ import pytest
 src_dir = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_dir))
 
+import calfem.check as cfck
 import calfem.core as cfc
 
-EXAMPLES = {test.name: test for test in doctest.DocTestFinder().find(cfc, "core") if test.examples}
+EXAMPLES = {test.name: test for module in (cfc, cfck)
+            for test in doctest.DocTestFinder().find(module, module.__name__) if test.examples}
 
 
 @pytest.mark.parametrize("name", EXAMPLES)

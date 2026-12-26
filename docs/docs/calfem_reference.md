@@ -16,6 +16,10 @@ installed package.
 
 ::: calfem.core
 
+## Checks for own elements
+
+::: calfem.check
+
 ## Geometry functions
 
 ::: calfem.geometry

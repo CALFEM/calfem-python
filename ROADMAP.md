@@ -72,7 +72,8 @@ element loop.
 - [x] 1.3 [Public shape functions and Gauss points](docs/design/shape_functions.md) for
       own elements (`tests/test_shape_functions.py`). The Jacobian is one line that
       students write. The functions need a page in the CALFEM manual
-- [ ] 1.4 Template and checker for writing your own element
+- [x] 1.4 [Template and checker](docs/design/element_checker.md) for writing your own
+      element (`examples/exs_own_element.py`, `calfem.check`)
 - [ ] 1.5 New elements, only when a course needs them
 
 ## Track 2: Explicit meshing
@@ -94,7 +95,7 @@ element loop.
 ## Track 4: Diagnostics
 
 - [ ] 4.1 Specific error messages
-- [ ] 4.2 `check_model`
+- [ ] 4.2 `check_model`, in `calfem.check`
 - [ ] 4.3 Trace mode for assembly and solving
 - [ ] 4.4 Helpers for convergence studies
 

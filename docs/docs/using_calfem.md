@@ -18,6 +18,8 @@ local Python-specific documentation.
 - **calfem.core**
   - Element routines
   - System routines
+- **calfem.check**
+  - Checks for elements that you write yourself
 - **calfem.utils**
   - I/O routines
   - Misc. routines

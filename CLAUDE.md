@@ -13,6 +13,7 @@ lecture notes over short or fast code.
 ## Layout
 
 - `src/calfem/core.py`: element, assembly and solver functions
+- `src/calfem/check.py`: checks for elements that students write
 - `src/calfem/geometry.py`, `mesh.py`: geometry definition and gmsh meshing
 - `src/calfem/utils.py`: boundary conditions, loads, tables, file helpers
 - `src/calfem/vis_mpl.py`: default visualisation; `vis.py` is an alias for it
