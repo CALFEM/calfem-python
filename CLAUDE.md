@@ -46,6 +46,10 @@ The two parts are independent and can run at the same time. The first runs
 examples and compares their output with `tests/example_outputs.py`. Regenerate
 that file with `tests/gen_example_outputs.py` only after an intended change.
 
+`tests/test_matlab_reference.py` compares every element function with values from
+MATLAB CALFEM in `tests/matlab_reference.json`. A new element function needs a case
+in `tests/gen_matlab_reference.py`, which needs MATLAB to run; the tests do not.
+
 The tests use `src/`. Scripts started by hand use the installed `calfem` unless
 `PYTHONPATH` points to `src` or the package is installed with `pip install -e .`.
 Set `MPLBACKEND=Agg` and `CFV_NO_BLOCK=YES` to run examples without windows.

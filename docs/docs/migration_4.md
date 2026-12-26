@@ -111,7 +111,8 @@ The other changes normally give an error in old scripts:
 - The load in `soli8e` is named `eq`, as in the other functions. Change
   `soli8e(..., eqp=b)` to `soli8e(..., eq=b)`.
 - All element functions accept lists as well as arrays. A load with one value can
-  be a number, `eq=5.0`, or a list, `eq=[5.0]`.
+  be a number, `eq=5.0`, or a list, `eq=[5.0]`. The same applies to `ep` when it
+  has one value, such as the thickness in `flw2te`.
 - Bars and beams with a one-value load raise a `ValueError` if `eq` has more
   values. Most of them used the first value and ignored the rest.
 - An invalid `ptype` or number of integration points `ir`, or a wrong number of

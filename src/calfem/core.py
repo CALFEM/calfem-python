@@ -2874,7 +2874,7 @@ def flw2te(ex, ey, ep, D, eq=None):
     fe : ndarray
         Element load vector, shape (3, 1).
     """
-    t = ep[0]
+    t = np.atleast_1d(ep)[0]
     D = np.asarray(D)
 
     x1, x2, x3 = np.asarray(ex).reshape(-1)
@@ -3862,7 +3862,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
         Element load vector, shape (8, 1), if eq is not None.
     """
     D = np.asarray(D)
-    ir = ep[0]
+    ir = np.atleast_1d(ep)[0]
     ngp = ir*ir*ir
 
     if eq is None:
@@ -4011,7 +4011,7 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
         Gauss point location vector [[ix1, iy1, iz1], [..., ..., ...], [ix(nint), iy(nint), iz(nint)]].
     """
     D = np.asarray(D)
-    ir = ep[0]
+    ir = np.atleast_1d(ep)[0]
     ngp = ir*ir*ir
 
     if ir == 2:
@@ -4449,7 +4449,7 @@ def platre(ex, ey, ep, D, eq=None):
     """
     Lx = float(ex[2]-ex[0])
     Ly = float(ey[2]-ey[0])
-    t = ep[0]
+    t = np.atleast_1d(ep)[0]
 
     D = t**3/12.*np.asarray(D)
 
@@ -5049,7 +5049,7 @@ def soli8e(ex, ey, ez, ep, D, eq=None):
                    J Lindemann   2022-01-24 (Python version)
     """
     D = np.asarray(D)
-    ir = ep[0]
+    ir = np.atleast_1d(ep)[0]
     ngp = ir*ir*ir
 
     if eq is None:
@@ -5250,7 +5250,7 @@ def soli8s(ex, ey, ez, ep, D, ed):
                    J Lindemann   2022-02-23 (Python version)
     """
 
-    ir = ep[0]
+    ir = np.atleast_1d(ep)[0]
     ngp = ir*ir*ir
 
     if ir == 1:

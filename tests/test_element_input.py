@@ -209,6 +209,18 @@ def test_invalid_integration_rule(func, args):
         func(*args)
 
 
+@pytest.mark.parametrize("name", ["flw2te", "flw2qe", "flw3i8e", "platre", "soli8e",
+                                  "flw2qs", "flw3i8s", "soli8s"])
+def test_one_value_property(name):
+    args = STIFFNESS[name] if name in STIFFNESS else STRESSES[name][0]
+    i = 3 if "3i8" in name or "soli8" in name else 2
+    number = (*args[:i], args[i][0], *args[i + 1:])
+    a, b = getattr(cfc, name)(*args), getattr(cfc, name)(*number)
+    if isinstance(a, tuple):
+        a, b = a[0], b[0]
+    np.testing.assert_array_equal(a, b)
+
+
 def test_other_invalid_input():
     with pytest.raises(ValueError, match="ep must have"):
         cfc.beam2de(X2, Y2, [2.0, 1.0, 1.0])

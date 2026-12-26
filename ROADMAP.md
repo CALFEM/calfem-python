@@ -47,7 +47,8 @@ element loop.
   - [x] `fe` is a column, `plani4s` returns `eci`, `soli8e` takes `eq`
   - [x] Lists and one-value loads accepted, `ValueError` for invalid input
   - [x] Tests for shapes, types and input (`tests/test_element_input.py`)
-- [ ] 0.4 A reference test against MATLAB CALFEM for every element
+- [x] 0.4 A reference test against MATLAB CALFEM for every element
+      (`tests/test_matlab_reference.py`)
 - [ ] 0.5 Packaging: Python 3.10 or later, extras groups, CI on Windows, macOS
       and Linux
 
@@ -114,4 +115,9 @@ Optional, never a dependency of the core.
 
 ## Known issues
 
-None recorded.
+None in this library. Found in MATLAB CALFEM by the reference test (0.4):
+
+- `bar1s.m` always stops with an error: it sets `qx` but uses `qX`.
+- `flw3i8s.m` returns x instead of z in the last column of `eci`:
+  `[ex;ey;ex]` should be `[ex;ey;ez]`.
+- `soli8e.m` and `soli8s.m` stop with an error for `ir=1`. Python supports it.
