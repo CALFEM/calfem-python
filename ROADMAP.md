@@ -69,7 +69,9 @@ element loop.
   - [x] Beams
   - [x] Flow elements
   - [x] Solid elements and `platre`
-- [ ] 1.3 Public shape functions, Gauss points and Jacobians
+- [x] 1.3 [Public shape functions and Gauss points](docs/design/shape_functions.md) for
+      own elements (`tests/test_shape_functions.py`). The Jacobian is one line that
+      students write. The functions need a page in the CALFEM manual
 - [ ] 1.4 Template and checker for writing your own element
 - [ ] 1.5 New elements, only when a course needs them
 

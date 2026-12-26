@@ -3424,10 +3424,56 @@ _AREA_ERROR = ("ex, ey: the area is not positive. Number the nodes counterclockw
                "check that the element is not too distorted")
 
 
-def _gauss_points(ir, dim):
+def gauss_points(ir, dim):
     """
-    Return the Gauss points of a square (dim=2) or a cube (dim=3) as a list of
-    (xsi, eta, w) or (xsi, eta, zet, w), with ir points in each direction.
+    Return the Gauss points and weights for a line, a square or a cube with side 2.
+
+    The points come in the same order as the rows in es, et and eci from the element
+    functions: xsi varies fastest, then eta, then zet. The exception is a cube with
+    ir = 2, where the points have the same order as the nodes of the 8 node element.
+
+    Parameters
+    ----------
+    ir : int
+        Number of Gauss points in each direction: 1, 2 or 3.
+    dim : int
+        1 for a line, 2 for a square and 3 for a cube.
+
+    Returns
+    -------
+    points : ndarray
+        One row per Gauss point: [xsi, w], [xsi, eta, w] or [xsi, eta, zet, w], where
+        w is the weight.
+
+    Raises
+    ------
+    ValueError
+        If ir or dim is not 1, 2 or 3.
+
+    See Also
+    --------
+    shape2i4 : Shape functions of a 4 node element.
+    shape2i8 : Shape functions of an 8 node element.
+    shape3i8 : Shape functions of an 8 node solid element.
+
+    Examples
+    --------
+    The integral of xsi**2 from -1 to 1 is 2/3:
+
+    >>> import calfem.core as cfc
+    >>> total = 0
+    >>> for xsi, w in cfc.gauss_points(2, dim=1):
+    ...     total += xsi**2 * w
+    >>> print(total.round(3))
+    0.667
+
+    The points of a square:
+
+    >>> print(cfc.gauss_points(2, dim=2).round(3))
+    [[-0.577 -0.577  1.   ]
+     [ 0.577 -0.577  1.   ]
+     [-0.577  0.577  1.   ]
+     [ 0.577  0.577  1.   ]]
     """
     if ir == 1:
         x = [0.0]
@@ -3443,19 +3489,193 @@ def _gauss_points(ir, dim):
 
     n = len(x)
 
+    if dim == 1:
+        return np.array([[x[i], w[i]] for i in range(n)])
+
     if dim == 2:
         # xsi varies fastest, then eta
-        return [(x[i], x[j], w[i]*w[j]) for j in range(n) for i in range(n)]
+        return np.array([[x[i], x[j], w[i]*w[j]] for j in range(n) for i in range(n)])
+
+    if dim != 3:
+        raise ValueError("dim must be 1, 2 or 3, but is %s" % dim)
 
     if ir == 2:
         # The same order as the nodes of the 8 node element
         g = x[1]
-        return [(-g, -g, -g, 1.0), (g, -g, -g, 1.0), (g, g, -g, 1.0), (-g, g, -g, 1.0),
-                (-g, -g,  g, 1.0), (g, -g,  g, 1.0), (g, g,  g, 1.0), (-g, g,  g, 1.0)]
+        return np.array([
+            [-g, -g, -g, 1.0], [g, -g, -g, 1.0], [g, g, -g, 1.0], [-g, g, -g, 1.0],
+            [-g, -g,  g, 1.0], [g, -g,  g, 1.0], [g, g,  g, 1.0], [-g, g,  g, 1.0]
+        ])
 
     # xsi varies fastest, then eta, then zet
-    return [(x[i], x[j], x[k], w[i]*w[j]*w[k])
-            for k in range(n) for j in range(n) for i in range(n)]
+    return np.array([[x[i], x[j], x[k], w[i]*w[j]*w[k]]
+                     for k in range(n) for j in range(n) for i in range(n)])
+
+
+def shape2i4(xsi, eta):
+    """
+    Return the shape functions of a 4 node isoparametric element in one point.
+
+    The element functions flw2i4e and plani4e use the same shape functions.
+
+    Parameters
+    ----------
+    xsi, eta : float
+        Coordinates of the point, from -1 to 1. The nodes are in (-1, -1), (1, -1),
+        (1, 1) and (-1, 1).
+
+    Returns
+    -------
+    N : ndarray
+        Shape functions [[N1, N2, N3, N4]], shape (1, 4).
+    dNr : ndarray
+        Derivatives of N with respect to xsi in the first row and eta in the second,
+        shape (2, 4).
+
+    See Also
+    --------
+    gauss_points : Points and weights for the integration.
+    flw2i4e : Heat flow element with these shape functions.
+    plani4e : Plane stress and plane strain element with these shape functions.
+
+    Examples
+    --------
+    In the middle of the element all nodes have the same weight:
+
+    >>> import calfem.core as cfc
+    >>> N, dNr = cfc.shape2i4(0, 0)
+    >>> print(N)
+    [[0.25 0.25 0.25 0.25]]
+    >>> print(dNr)
+    [[-0.25  0.25  0.25 -0.25]
+     [-0.25 -0.25  0.25  0.25]]
+
+    The point has the coordinates N @ coords in an element with side 2:
+
+    >>> print(N @ [[0, 0], [2, 0], [2, 2], [0, 2]])
+    [[1. 1.]]
+    """
+    N = np.array([[
+        (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+        (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+    ]])/4
+    dNr = np.array([
+        [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+        [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+    ])/4
+
+    return N, dNr
+
+
+def shape2i8(xsi, eta):
+    """
+    Return the shape functions of an 8 node isoparametric element in one point.
+
+    The element function flw2i8e uses the same shape functions.
+
+    Parameters
+    ----------
+    xsi, eta : float
+        Coordinates of the point, from -1 to 1. Nodes 1-4 are in the corners (-1, -1),
+        (1, -1), (1, 1) and (-1, 1). Nodes 5-8 are in the middle of the sides 1-2, 2-3,
+        3-4 and 4-1.
+
+    Returns
+    -------
+    N : ndarray
+        Shape functions [[N1, N2, ..., N8]], shape (1, 8).
+    dNr : ndarray
+        Derivatives of N with respect to xsi in the first row and eta in the second,
+        shape (2, 8).
+
+    See Also
+    --------
+    gauss_points : Points and weights for the integration.
+    flw2i8e : Heat flow element with these shape functions.
+
+    Examples
+    --------
+    In the middle of the element the shape functions of the corners are negative. The
+    sum is still 1:
+
+    >>> import calfem.core as cfc
+    >>> N, dNr = cfc.shape2i8(0, 0)
+    >>> print(N)
+    [[-0.25 -0.25 -0.25 -0.25  0.5   0.5   0.5   0.5 ]]
+    """
+    N = np.array([[
+        -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
+        -(1+xsi)*(1-eta)*(1-xsi+eta)/4,
+        -(1+xsi)*(1+eta)*(1-xsi-eta)/4,
+        -(1-xsi)*(1+eta)*(1+xsi-eta)/4,
+        (1-xsi**2)*(1-eta)/2,
+        (1+xsi)*(1-eta**2)/2,
+        (1-xsi**2)*(1+eta)/2,
+        (1-xsi)*(1-eta**2)/2
+    ]])
+    dNr = np.array([
+        [(1-eta)*(2*xsi+eta)/4, (1-eta)*(2*xsi-eta)/4,
+         (1+eta)*(2*xsi+eta)/4, (1+eta)*(2*xsi-eta)/4,
+         -xsi*(1-eta), (1-eta**2)/2, -xsi*(1+eta), -(1-eta**2)/2],
+        [(1-xsi)*(2*eta+xsi)/4, (1+xsi)*(2*eta-xsi)/4,
+         (1+xsi)*(2*eta+xsi)/4, (1-xsi)*(2*eta-xsi)/4,
+         -(1-xsi**2)/2, -eta*(1+xsi), (1-xsi**2)/2, -eta*(1-xsi)]
+    ])
+
+    return N, dNr
+
+
+def shape3i8(xsi, eta, zet):
+    """
+    Return the shape functions of an 8 node isoparametric solid element in one point.
+
+    The element functions flw3i8e and soli8e use the same shape functions.
+
+    Parameters
+    ----------
+    xsi, eta, zet : float
+        Coordinates of the point, from -1 to 1. Nodes 1-4 are in the corners (-1, -1),
+        (1, -1), (1, 1) and (-1, 1) of the bottom face, zet = -1. Nodes 5-8 are above
+        them in the top face, zet = 1.
+
+    Returns
+    -------
+    N : ndarray
+        Shape functions [[N1, N2, ..., N8]], shape (1, 8).
+    dNr : ndarray
+        Derivatives of N with respect to xsi, eta and zet, one row each, shape (3, 8).
+
+    See Also
+    --------
+    gauss_points : Points and weights for the integration.
+    flw3i8e : Heat flow element with these shape functions.
+    soli8e : Solid element with these shape functions.
+
+    Examples
+    --------
+    In the middle of the bottom face only its four nodes have a weight:
+
+    >>> import calfem.core as cfc
+    >>> N, dNr = cfc.shape3i8(0, 0, -1)
+    >>> print(N)
+    [[0.25 0.25 0.25 0.25 0.   0.   0.   0.  ]]
+    """
+    N = np.array([[
+        (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+        (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+        (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+        (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+    ]])/8
+    dNr = np.array([
+        [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+         -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+        [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+         -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+        [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+          (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+    ])/8
+
+    return N, dNr
 
 
 def _plane_D(D, ptype):
@@ -3915,7 +4135,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     Ke = np.zeros((4, 4))
     fe = np.zeros((4, 1))
 
-    for xsi, eta, w in _gauss_points(ir, 2):
+    for xsi, eta, w in gauss_points(ir, 2):
         # Shape functions and their derivatives with respect to xsi and eta
         N = np.array([[
             (1-xsi)*(1-eta), (1+xsi)*(1-eta),
@@ -4010,7 +4230,7 @@ def flw2i4s(ex, ey, ep, D, ed):
     coords = np.array([ex, ey]).reshape(2, 4).T
     ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    points = _gauss_points(ir, 2)
+    points = gauss_points(ir, 2)
     ngp = len(points)
     es = np.zeros((len(ed)*ngp, 2))
     et = np.zeros((len(ed)*ngp, 2))
@@ -4102,7 +4322,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
 
-    for xsi, eta, w in _gauss_points(ir, 2):
+    for xsi, eta, w in gauss_points(ir, 2):
         # Shape functions and their derivatives with respect to xsi and eta
         N = np.array([[
             -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
@@ -4203,7 +4423,7 @@ def flw2i8s(ex, ey, ep, D, ed):
     coords = np.array([ex, ey]).reshape(2, 8).T
     ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    points = _gauss_points(ir, 2)
+    points = gauss_points(ir, 2)
     ngp = len(points)
     es = np.zeros((len(ed)*ngp, 2))
     et = np.zeros((len(ed)*ngp, 2))
@@ -4310,7 +4530,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
 
-    for xsi, eta, zet, w in _gauss_points(ir, 3):
+    for xsi, eta, zet, w in gauss_points(ir, 3):
         # Shape functions and their derivatives with respect to xsi, eta and zet
         N = np.array([[
             (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
@@ -4412,7 +4632,7 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     coords = np.array([ex, ey, ez]).reshape(3, 8).T
     ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    points = _gauss_points(ir, 3)
+    points = gauss_points(ir, 3)
     ngp = len(points)
     es = np.zeros((len(ed)*ngp, 3))
     et = np.zeros((len(ed)*ngp, 3))
@@ -5129,7 +5349,7 @@ def plani4e(ex, ey, ep, D, eq=None):
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
 
-    for xsi, eta, w in _gauss_points(ir, 2):
+    for xsi, eta, w in gauss_points(ir, 2):
         # Shape functions and their derivatives with respect to xsi and eta
         Ni = np.array([
             (1-xsi)*(1-eta), (1+xsi)*(1-eta),
@@ -5235,7 +5455,7 @@ def plani4s(ex, ey, ep, D, ed):
     coords = np.array([ex, ey]).reshape(2, 4).T
     a = np.asarray(ed).reshape(8)
 
-    points = _gauss_points(ir, 2)
+    points = gauss_points(ir, 2)
     ngp = len(points)
     es = np.zeros((ngp, 3))
     et = np.zeros((ngp, 3))
@@ -5357,7 +5577,7 @@ def soli8e(ex, ey, ez, ep, D, eq=None):
     Ke = np.zeros((24, 24))
     fe = np.zeros((24, 1))
 
-    for xsi, eta, zet, w in _gauss_points(ir, 3):
+    for xsi, eta, zet, w in gauss_points(ir, 3):
         # Shape functions and their derivatives with respect to xsi, eta and zet
         Ni = np.array([
             (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
@@ -5481,7 +5701,7 @@ def soli8s(ex, ey, ez, ep, D, ed):
     coords = np.array([ex, ey, ez]).reshape(3, 8).T
     a = np.asarray(ed).reshape(24)
 
-    points = _gauss_points(ir, 3)
+    points = gauss_points(ir, 3)
     ngp = len(points)
     es = np.zeros((ngp, 6))
     et = np.zeros((ngp, 6))

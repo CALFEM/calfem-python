@@ -164,8 +164,9 @@ the questions that are still open.
    material show the element loop.
 7. Invalid input raises `ValueError` with a message that names the argument.
 8. N, dNr, JT, dNx and B are written out in each isoparametric element, even when
-   that repeats code. Only the Gauss points (`_gauss_points`) and the reduction of
-   `D` to 3x3 (`_plane_D`) are shared.
+   that repeats code. Only the Gauss points (`gauss_points`) and the reduction of
+   `D` to 3x3 (`_plane_D`) are shared. The same shape functions are public in
+   `shape2i4`, `shape2i8` and `shape3i8`, for elements that students write.
 
 ## Decisions
 
