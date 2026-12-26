@@ -4841,7 +4841,7 @@ def plani4e(ex, ey, ep, D, eq=None):
     N = np.append(N, np.multiply((1+xsi_col), (1+eta_col))/4., axis=1)
     N = np.append(N, np.multiply((1-xsi_col), (1+eta_col))/4., axis=1)
 
-    dNr = np.matrix(np.zeros((r2, 4)))
+    dNr = np.zeros((r2, 4))
     dNr[0:r2:2, 0] = -(1-eta)/4.
     dNr[0:r2:2, 1] = (1-eta)/4.
     dNr[0:r2:2, 2] = (1+eta)/4.
@@ -4854,7 +4854,7 @@ def plani4e(ex, ey, ep, D, eq=None):
 #
     Ke1 = np.matrix(np.zeros((8, 8)))
     fe1 = np.matrix(np.zeros((8, 1)))
-    JT = dNr*np.matrix([ex, ey]).T
+    JT = dNr @ np.array([ex, ey]).T
     # --------- plane stress --------------------------------------
     if ptype == 1:
         colD = np.shape(D)[0]
