@@ -136,7 +136,56 @@ dofs_per_node = dofs.shape[1]
 nodes = np.unique((np.array(bdofs[10]) - 1)//dofs_per_node + 1)
 ```
 
-The rest of this guide shows how to describe the geometry and use the mesh generator.
+The next section makes simple meshes without a mesh generator. The rest of this guide shows
+how to describe other geometries and use the mesh generator.
+
+## Rectangles and boxes
+
+`calfem.structured` makes simple meshes without a geometry and without Gmsh. You give the
+grid lines, and there is one element between two lines:
+
+``` Python
+import calfem.structured as cfst
+
+x = np.linspace(0, 2, 11)
+y = np.linspace(0, 1, 6)
+coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh(x, y)
+```
+
+The lines do not need to have the same distance. Use for example `x = [0, 0.1, 0.3, 1, 2]`
+for smaller elements to the left. `rect_mesh` makes quads with 4 nodes. Use `el_type=2` for
+triangles and `el_type=16` for quads with 8 nodes. `box_mesh(x, y, z)` makes solid elements
+with 8 nodes.
+
+The sides have the names `left`, `right`, `bottom` and `top`. In 3D there are also `front`
+and `back`, and `bottom` and `top` are in the z-direction:
+
+``` Python
+bc, bc_val = cfu.apply_bc(bdofs, bc, bc_val, "left", 100.0)
+```
+
+All elements have marker 0. Change the markers to use different materials, here for the
+right half:
+
+``` Python
+ex, ey = cfc.coordxtr(edof, coords, dofs)
+element_markers[ex.mean(axis=1) > 1] = 1
+```
+
+You can move the nodes afterwards to get other shapes. This is a quarter of a pipe, where
+the rectangle has the radius along x and the angle along y:
+
+``` Python
+coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh(
+    np.linspace(1, 2, 11), np.linspace(0, np.pi/2, 21))
+
+r = coords[:, 0]
+angle = coords[:, 1]
+coords = np.column_stack((r*np.cos(angle), r*np.sin(angle)))
+```
+
+The elements must still have their nodes counterclockwise after the move. The complete
+calculation is in `examples/exs_flw_ring.py`.
 
 ## Required modules for geometry and mesh generation
 

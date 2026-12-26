@@ -77,7 +77,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/env"
           "$RUNNER_TEMP/env/bin/python" -m pip install dist/*.whl
           cd "$RUNNER_TEMP"
-          env/bin/python -c "import calfem.core, calfem.check, calfem.geometry, calfem.mesh, calfem.utils, calfem.vis"
+          env/bin/python -c "import calfem.core, calfem.check, calfem.geometry, calfem.mesh, calfem.structured, calfem.utils, calfem.vis"
       - uses: actions/upload-artifact@v7
         with:
           name: package

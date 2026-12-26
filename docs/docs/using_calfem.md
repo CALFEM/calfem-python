@@ -26,6 +26,8 @@ local Python-specific documentation.
 - **calfem.geometry**
   - Routines for defining problem geometry used for input in mesh
     generation
+- **calfem.structured**
+  - Meshes of rectangles and boxes, without Gmsh
 - **calfem.mesh**
   - Mesh generation routines
 - **calfem.vis/calfem.vis_mpl**

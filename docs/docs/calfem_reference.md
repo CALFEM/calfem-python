@@ -24,6 +24,10 @@ installed package.
 
 ::: calfem.geometry
 
+## Meshes of rectangles and boxes
+
+::: calfem.structured
+
 ## Mesh functions
 
 ::: calfem.mesh

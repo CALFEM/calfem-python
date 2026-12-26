@@ -35,6 +35,7 @@ to three dofs per node:
   middle of the sides 1-2, 2-3, 3-4 and 4-1.
 - A corner belongs to both boundaries that meet there.
 - Marker 0 in `bdofs` collects the lines without a marker.
+- The markers in `bdofs` are numbers from Gmsh and names from `calfem.structured`.
 
 ## What was changed
 

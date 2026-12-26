@@ -54,9 +54,9 @@ def check_mesh_arrays(mesh, dofs_per_node, nodes_per_element, dim, size):
     assert (sizes > 0).all()
     np.testing.assert_allclose(sizes.sum(), size, rtol=1e-6)
 
-    # bdofs has sorted lists of integers
+    # bdofs has sorted lists of integers. The markers are numbers or names
     for marker, values in bdofs.items():
-        assert type(marker) is int
+        assert type(marker) in (int, str)
         assert type(values) is list and all(type(value) is int for value in values)
         assert values == sorted(set(values)) and set(values) <= set(dofs.ravel().tolist())
 
@@ -135,7 +135,7 @@ def test_error_for_3d_elements_in_2d(el_type):
 
 def test_code_in_the_mesh_guide(capsys):
     page = (root_dir / "docs/docs/mesh_guide.md").read_text(encoding="utf-8")
-    section = page[page.index("## What is a mesh?"):page.index("## Required modules")]
+    section = page[page.index("## What is a mesh?"):page.index("## Rectangles and boxes")]
     arrays, loop, gmsh, nodes = re.findall(r"``` Python\n(.*?)```", section, re.DOTALL)
 
     variables = {}

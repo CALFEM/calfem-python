@@ -271,7 +271,7 @@ def apply_bc(boundaryDofs, bcPrescr, bcVal, marker, value=0.0, dimension=0):
         1-dim integer array containing prescribed dofs.
     bcVal : array_like
         1-dim float array containing prescribed values.
-    marker : int
+    marker : int or str
         Boundary marker to assign boundary condition.
     value : float, optional
         Value to assign boundary condition.
@@ -607,6 +607,10 @@ def apply_force_total(boundaryDofs, f, marker, value=0.0, dimension=0):
     Apply boundary force to f matrix. Total force, value, is
     distributed over all boundaryDofs defined by marker. Applicable
     to 2D problems with 2 dofs per node.
+
+    All nodes get the same force. This is not the same as an evenly distributed
+    load, where the nodes at the ends of the line get half as much as the others.
+    The total force is right, but there is an error close to the line.
     
     Parameters
     ----------
@@ -614,7 +618,7 @@ def apply_force_total(boundaryDofs, f, marker, value=0.0, dimension=0):
         Dictionary with boundary dofs.
     f : array_like
         Force matrix.
-    marker : int
+    marker : int or str
         Boundary marker to assign boundary condition.
     value : float, optional
         Total force value to assign boundary condition.
