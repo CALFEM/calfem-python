@@ -1,0 +1,109 @@
+# CALFEM for Python 4.0 roadmap
+
+Target: release 4.0 in August 2027, before the autumn courses. AI support
+follows as 4.1.
+
+This file tracks status. Update it in the same change as the work it describes.
+
+## The transparency test
+
+CALFEM is a tool for teaching the finite element method. A feature belongs here
+only if a student who uses it can still see and write down K, f, a, r and the
+element loop.
+
+- Features may produce input to the explicit workflow (coords, edof, dofs, bc)
+  or use its output (a, ed, es). They may not hide the steps between.
+- A convenience layer must be able to show the CALFEM code it stands for.
+
+## Branches
+
+- `develop` is the 4.0 line.
+- `maint/3.6` holds bug fixes for the 3.6 releases used in current courses.
+  Merge or cherry-pick fixes forward to `develop`.
+- `master` holds released versions.
+
+## Schedule
+
+| Period | Work | Release |
+| --- | --- | --- |
+| Q1 2027 | Track 0 | 4.0.0a1 with migration guide |
+| Q2 2027 | Tracks 1 and 2 | 4.0.0b1, tried by course assistants |
+| Q3 2027 | Tracks 3, 4 and 5 | 4.0.0 in August |
+| Q4 2027 | Track 6 | 4.1.0 |
+
+## Track 0: Clean-up
+
+- [x] 0.1 Remove the parallel APIs `core_compat` and `vis_visvis`.
+      See the [migration guide](docs/docs/migration_4.md).
+- [x] 0.2 Remove `solver`, which hid the element loop. The examples that used it
+      now show the loop.
+- [ ] 0.3 One convention for arguments and return shapes in all element functions
+- [ ] 0.4 A reference test against MATLAB CALFEM for every element
+- [ ] 0.5 Packaging: Python 3.10 or later, extras groups, CI on Windows, macOS
+      and Linux
+
+## Track 1: Readable element library
+
+- [ ] 1.1 Element code that reads like the lecture notes (N, B, D, Gauss loop)
+- [ ] 1.2 Docstrings with formula, textbook reference and a tested example
+- [ ] 1.3 Public shape functions, Gauss points and Jacobians
+- [ ] 1.4 Template and checker for writing your own element
+- [ ] 1.5 New elements, only when a course needs them
+
+## Track 2: Explicit meshing
+
+- [ ] 2.1 Document the mesh arrays as the only output of a mesher
+- [ ] 2.2 Small structured meshers in pure Python
+- [ ] 2.3 Plots of node, element and dof numbers and boundary markers
+- [ ] 2.4 Stable gmsh layer, meshio import and export
+- [ ] 2.5 Decide on the Qt editor
+
+## Track 3: Notebooks
+
+- [ ] 3.1 One visualisation API with exchangeable backends
+- [ ] 3.2 Rich display of meshes, results and matrices
+- [ ] 3.3 Parameter studies with ipywidgets
+- [ ] 3.4 Step-through assembly
+- [ ] 3.5 Course notebooks for JupyterLite and Colab (needs 2.2)
+
+## Track 4: Diagnostics
+
+- [ ] 4.1 Specific error messages
+- [ ] 4.2 `check_model`
+- [ ] 4.3 Trace mode for assembly and solving
+- [ ] 4.4 Helpers for convergence studies
+
+## Track 5: Documentation
+
+- [ ] 5.1 API reference with formulas, and a guide for MATLAB users
+- [ ] 5.2 Cross-reference to the course book
+- [ ] 5.3 Contributor guide for new elements
+- [ ] 5.4 Updated JOSS paper
+
+## Track 6: AI support (4.1)
+
+Optional, never a dependency of the core.
+
+- [ ] 6.1 Machine-readable function schema (planned for 4.0)
+- [ ] 6.2 MCP server that returns plain CALFEM scripts
+- [ ] 6.3 Model description format that converts to and from a script
+- [ ] 6.4 Tutor mode built on the diagnostics
+- [ ] 6.5 Data generation and differentiable elements for FE and ML courses
+- [ ] 6.6 Autograding hooks
+
+## Open decisions
+
+- Qt editor: keep in core, move to its own package, or replace with a notebook
+  widget?
+- Publish the removed modules as a `calfem-legacy` package? Until decided they
+  are available in the 3.6 releases.
+- Minimum Python version: 3.10?
+- Which course tries the beta, and who reviews the element rewrites?
+- AI policy in advanced courses: hints only, or full tool access?
+
+## Known issues
+
+- `beam2de` in `core.py` prints its input parameters on every call, a left-over
+  debug print.
+- Several functions in `core.py` test `eq != None`, which fails when `eq` is a
+  NumPy array with more than one element. Use `eq is not None` (0.3).
