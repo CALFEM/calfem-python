@@ -49,11 +49,10 @@ element loop.
   - [x] Tests for shapes, types and input (`tests/test_element_input.py`)
 - [x] 0.4 A reference test against MATLAB CALFEM for every element
       (`tests/test_matlab_reference.py`)
-- [ ] 0.5 Packaging
+- [x] 0.5 Packaging
   - [x] Python 3.10 or later, tested minimum versions
   - [x] Groups of optional packages: `qt`, `notebook`, `3d`, `export`, `all`
-  - [ ] CI on Windows, macOS and Linux (`.github/workflows/tests.yml`). Written,
-        not yet run on GitHub
+  - [x] CI on Windows, macOS and Linux (`.github/workflows/tests.yml`)
 
 ## Track 1: Readable element library
 
