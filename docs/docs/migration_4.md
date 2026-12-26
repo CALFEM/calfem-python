@@ -113,6 +113,18 @@ The other changes normally give an error in old scripts:
   `es[0, 1]`, `es[0, 2]`.
 - Change `es, et = plani4s(...)` to `es, et, eci = plani4s(...)`.
 
+## Changed output from the mesh generator
+
+- `elementmarkers` is an array instead of a list, so `edof[elementmarkers == 7]` works.
+  Replace list methods, for example `elementmarkers.index(7)` with
+  `np.flatnonzero(elementmarkers == 7)[0]`.
+- The dofs in `bdofs` are sorted.
+- An element type that does not fit the geometry, such as hexahedra in 2D, raises a
+  `ValueError` instead of giving an empty mesh.
+
+Meshes with quads (`el_type` 3 and 16) could have holes in version 3.6.16 and earlier.
+Such a geometry now gets a new mesh without holes. Other meshes are the same as before.
+
 ## Changed input to element functions
 
 - The load in `soli8e` is named `eq`, as in the other functions. Change

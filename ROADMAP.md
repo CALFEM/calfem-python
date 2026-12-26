@@ -78,7 +78,8 @@ element loop.
 
 ## Track 2: Explicit meshing
 
-- [ ] 2.1 Document the mesh arrays as the only output of a mesher
+- [x] 2.1 [The mesh arrays](docs/design/mesh_arrays.md) as the only output of a mesher
+      (`tests/test_mesh.py`). Fixed quad meshes with holes, also on `maint/3.6`
 - [ ] 2.2 Small structured meshers in pure Python
 - [ ] 2.3 Plots of node, element and dof numbers and boundary markers
 - [ ] 2.4 Stable gmsh layer, meshio import and export

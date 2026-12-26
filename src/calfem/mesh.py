@@ -123,12 +123,11 @@ def create_mesh(geometry, el_type=2, el_size_factor=1, dofs_per_node=1,gmsh_exec
         Additional GMSH options as a string. Default is ''.
     Returns
     -------
-    mesh : object
-        The generated mesh object containing nodes, elements, and connectivity information.
+    coords, edof, dofs, bdofs, element_markers : tuple
+        The arrays that describe the mesh, see GmshMeshGenerator.create.
     Examples
     --------
-    >>> mesh = create_mesh(geometry, el_type=3, el_size_factor=0.5)
-    >>> mesh = create_mesh(geometry, min_size=0.1, max_size=1.0)
+    >>> coords, edof, dofs, bdofs, element_markers = create_mesh(geometry, el_type=3, el_size_factor=0.5)
     """
 
     meshGen = GmshMeshGenerator(geometry, el_type, el_size_factor, dofs_per_node,
@@ -277,18 +276,24 @@ class GmshMeshGenerator:
             [nn_dof1, ..., nn_dofn]]
 
         bdofs : dict
-            Boundary dofs. Dictionary containing lists of dofs for
-            each boundary marker. Dictionary key = marker id.
+            Boundary dofs. Dictionary containing sorted lists of dofs
+            for each boundary marker. Dictionary key = marker id.
 
-        elementmarkers : list
-            List of integer markers. Row i contains the marker of
-            element i. Markers are similar to boundary markers and
-            can be used to identify in which region an element lies.
+        elementmarkers : ndarray
+            Integer markers. Row i contains the marker of element i.
+            Markers are similar to boundary markers and can be used
+            to identify in which region an element lies.
 
         boundaryElements : dict, optional
             Returned if self.return_boundary_elements is true.
             Contains dictionary with boundary elements. The keys are markers
             and the values are lists of elements for that marker.
+
+        Raises
+        ------
+        ValueError
+            If the geometry has no elements of type el_type, or can not be
+            covered by them.
 
         Notes
         -----
@@ -629,9 +634,14 @@ class GmshMeshGenerator:
                     "holes, since %d elements are of another type. %s"
                     % (self.el_type, otherElements, advice))
 
-            elements = np.array(elements)
-            for key in bdofs.keys():  # Convert the sets of boundary nodes to lists.
-                bdofs[key] = list(bdofs[key])
+            if len(elements) == 0:
+                raise ValueError(
+                    "el_type=%d gives no elements in this %dD geometry" % (self.el_type, dim))
+
+            elements = np.array(elements, dtype=np.int64)
+            elementmarkers = np.array(elementmarkers, dtype=np.int64)
+            for key in bdofs.keys():  # Convert the sets of boundary nodes to sorted lists.
+                bdofs[key] = sorted(bdofs[key])
             for key in self.nodesOnCurve.keys():  # Convert set to list
                 self.nodesOnCurve[key] = list(self.nodesOnCurve[key])
             for key in self.nodesOnSurface.keys():  # Convert set to list
@@ -649,7 +659,7 @@ class GmshMeshGenerator:
         if self.dofs_per_node > 1:  # This if-chunk copied from pycalfem_utils.py
             self.topo = elements
             expandedElements = np.zeros(
-                (np.size(elements, 0), nodesPerElement*self.dofs_per_node), 'i')
+                (np.size(elements, 0), nodesPerElement*self.dofs_per_node), dtype=np.int64)
             elIdx = 0
             for elementTopo in elements:
                 for i in range(nodesPerElement):
@@ -662,7 +672,7 @@ class GmshMeshGenerator:
                 bVertsNew = []
                 for i in range(len(bVerts)):
                     for j in range(self.dofs_per_node):
-                        bVertsNew.append(dofs[bVerts[i]-1][j])
+                        bVertsNew.append(int(dofs[bVerts[i]-1][j]))
                 bdofs[keyID] = bVertsNew
 
             if self.return_boundary_elements:

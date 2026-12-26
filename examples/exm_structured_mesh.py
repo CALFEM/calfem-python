@@ -69,7 +69,7 @@ el_type = 5  # error here, element type not implemented
 dofs_per_node = 1
 
 # Create mesh
-coords, edof, dofs, bdofs, _ = cfm.mesh(g, el_type, dofs_per_node)
+coords, edof, dofs, bdofs, _ = cfm.mesh(g, el_type, 1, dofs_per_node)
 
 # coords, edof, dofs, bdofs, _ = cfm.mesh(
 # g, el_type, dofs_per_node,

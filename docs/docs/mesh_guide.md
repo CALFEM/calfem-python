@@ -21,6 +21,123 @@ Mesh generation in CALFEM is divided in three steps:
 
 The following sections describe these steps.
 
+## What is a mesh?
+
+A mesh in CALFEM is five variables. For a small mesh you can write them by hand. This
+is a wall of two materials with one element in each:
+
+```text
+4-------5-------6
+|       |       |
+|   1   |   2   |       The left side has marker 10
+|       |       |       The right side has marker 20
+1-------2-------3
+```
+
+``` Python
+import numpy as np
+
+# Coordinates of node 1, 2, ..., 6
+coords = np.array([
+    [0.0, 0.0], [1.0, 0.0], [2.0, 0.0],
+    [0.0, 1.0], [1.0, 1.0], [2.0, 1.0]
+])
+
+# Dofs of node 1, 2, ..., 6
+dofs = np.array([[1], [2], [3], [4], [5], [6]])
+
+# Dofs of element 1 and 2, counterclockwise
+edof = np.array([
+    [1, 2, 5, 4],
+    [2, 3, 6, 5]
+])
+
+# Dofs on the boundaries with marker 10 and 20
+bdofs = {10: [1, 4], 20: [3, 6]}
+
+# Element 1 has material 1 and element 2 has material 2
+element_markers = np.array([1, 2])
+```
+
+| Variable | Content | Shape |
+| --- | --- | --- |
+| `coords` | One row of coordinates for each node | (nodes, 2), or (nodes, 3) in 3D |
+| `dofs` | One row of dof numbers for each node, starting with 1 | (nodes, dofs per node) |
+| `edof` | One row of dof numbers for each element | (elements, nodes per element * dofs per node) |
+| `bdofs` | Dictionary with the dofs on the boundary for each marker | |
+| `element_markers` | The marker of the region that each element belongs to | (elements,) |
+
+With two dofs per node the first rows of `dofs` are `[1, 2]` and `[3, 4]`, and the first
+row of `edof` is `[1, 2, 3, 4, 9, 10, 7, 8]`.
+
+These variables are all that the calculation needs. The left side of the wall has the
+temperature 100 and the right side 0. The conductivity is 1 in the first material and 3
+in the second:
+
+``` Python
+import calfem.core as cfc
+import calfem.utils as cfu
+
+conductivity = {1: 1.0, 2: 3.0}
+
+K = np.zeros((dofs.size, dofs.size))
+f = np.zeros((dofs.size, 1))
+ex, ey = cfc.coordxtr(edof, coords, dofs)
+
+for eltopo, elx, ely, marker in zip(edof, ex, ey, element_markers):
+    D = conductivity[marker]*np.eye(2)
+    Ke = cfc.flw2i4e(elx, ely, [1, 2], D)
+    K = cfc.assem(eltopo, K, Ke)
+
+bc = np.array([], int)
+bc_val = np.array([])
+bc, bc_val = cfu.apply_bc(bdofs, bc, bc_val, 10, 100.0)
+bc, bc_val = cfu.apply_bc(bdofs, bc, bc_val, 20, 0.0)
+
+a, r = cfc.solveq(K, f, bc, bc_val)
+```
+
+The temperature between the materials is 25.
+
+For larger meshes a mesh generator writes the same five variables. Here is the same wall
+with small elements. The loop above works without changes, and the temperature between
+the materials is still 25:
+
+``` Python
+import calfem.geometry as cfg
+import calfem.mesh as cfm
+
+g = cfg.Geometry()
+
+for point in [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]:
+    g.point(point)
+
+g.line([0, 1])              # line 0
+g.line([1, 2])              # line 1
+g.line([2, 5], marker=20)   # line 2
+g.line([5, 4])              # line 3
+g.line([4, 3])              # line 4
+g.line([3, 0], marker=10)   # line 5
+g.line([1, 4])              # line 6
+
+g.surface([0, 6, 4, 5], marker=1)
+g.surface([1, 2, 3, 6], marker=2)
+
+mesh = cfm.GmshMesh(g, el_type=3, el_size_factor=0.2)
+coords, edof, dofs, bdofs, element_markers = mesh.create()
+```
+
+A corner belongs to both boundaries that meet there. Lines without a marker are collected
+under marker 0 in `bdofs`. To get node numbers instead of dofs, for example along the left
+side, use:
+
+``` Python
+dofs_per_node = dofs.shape[1]
+nodes = np.unique((np.array(bdofs[10]) - 1)//dofs_per_node + 1)
+```
+
+The rest of this guide shows how to describe the geometry and use the mesh generator.
+
 ## Required modules for geometry and mesh generation
 
 To use the CALFEM geometry and mesh generation routines, we use the
@@ -120,12 +237,12 @@ coords, edof, dofs, bdofs, elementmarkers = mesh.create()
 
 The returned data structures are:
 
-> - coords - Element coordinates
+> - coords - Node coordinates
 > - edof - Element topology
 > - dofs - Degrees of freedom per node
 > - bdofs - Boundary degrees of freedom. Dictionary containing the dofs
 >   for each boundary marker. More on markers in the next section.
-> - elementmarkers - List of integer markers. Row i contains the marker
+> - elementmarkers - Array of integer markers. Row i contains the marker
 >   of element i. Can be used to determine what region an element is in.
 
 To display the generated mesh we can use the **drawMesh()** function of
