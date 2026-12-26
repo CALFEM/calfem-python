@@ -59,7 +59,7 @@ element loop.
 - [ ] 1.1 Element code that reads like the lecture notes (N, B, D, Gauss loop)
   - [x] Isoparametric elements, `ValueError` when `detJ` is not positive
   - [x] Triangles and quads made of triangles, `ValueError` for clockwise nodes
-  - [ ] Springs, bars and beams: names and layout
+  - [x] Springs, bars and beams: names and layout
   - [ ] `platre`: explain where the formula comes from
 - [ ] 1.2 Docstrings with formula, textbook reference and a tested example
 - [ ] 1.3 Public shape functions, Gauss points and Jacobians

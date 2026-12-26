@@ -188,10 +188,7 @@ def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
     k = _one_value(ep, "ep")
     u1, u2 = np.asarray(ed, dtype=float).reshape(-1)
 
-    N = k*(u2-u1)
-    es = N
-
-    return es
+    return k*(u2 - u1)
 
 
 def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
@@ -226,27 +223,25 @@ def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union
                    O Dahlblom   2022-11-14 (Python version)
     """
     E, A = ep
-    DEA=E*A
+    DEA = E*A
 
-    qX=0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-    
+
     Ke = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
-    
-    fe = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-  
+
+    fe = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar1s(ex, ep, ed, eq=None, nep=None):
@@ -287,49 +282,48 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
                    O Dahlblom  2022-11-14 (Python version)
     """
     E, A = ep
-    DEA=E*A
-  
-    qX=0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
-     
-    ne=2
-    if nep is not None: 
-       ne=nep
-     
+    DEA = E*A
+
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-       
+
     a1 = np.reshape(ed, (2, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
-    
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
- 
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
-    edi=u
-    eci=X
+    edi = u
+    eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
+    return es, edi, eci
 
 
 def bar1we(ex, ep, eq=None):
@@ -358,34 +352,32 @@ def bar1we(ex, ep, eq=None):
                    O Dahlblom   2022-10-19 (Python version)
     """
     E, A, kX = ep
-    DEA = E*A;
+    DEA = E*A
 
-    qX = 0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
 
-    K1 = DEA/L*np.array([
+    K0 = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
 
-    K2 = kX*L/6*np.array([
+    Ks = kX*L/6*np.array([
         [2,  1],
         [1,  2]
     ])
-   
-    Ke = K1+K2
 
-    fe = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-  
+    Ke = K0 + Ks
+
+    fe = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar1ws(ex, ep, ed, eq=None, nep=None):
@@ -421,39 +413,39 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
     """
     E, A, kX = ep
     DEA = E*A
-  
-    qX = 0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
-     
-    ne = 2
-    if nep is not None: 
-       ne = nep
-     
+
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-       
+
     a1 = np.reshape(ed, (2, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
-    
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u +kX/DEA*np.concatenate(((X**2-L*X)/2, (X**3-L**2*X)/6),1) @ C1a-(X**2-L*X)*qX/(2*DEA)
-       du = du +kX/DEA*np.concatenate(((2*X-L)/2, (3*X**2-L**2)/6),1) @ C1a-(2*X-L)*qX/(2*DEA)
- 
+        u = u + kX/DEA*np.hstack(((X**2 - L*X)/2, (X**3 - L**2*X)/6)) @ C1a - (X**2 - L*X)*qX/(2*DEA)
+        du = du + kX/DEA*np.hstack(((2*X - L)/2, (3*X**2 - L**2)/6)) @ C1a - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
     edi = u
@@ -461,8 +453,7 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
+    return es, edi, eci
 
 
 def bar2e(ex, ey, ep, eq=None):
@@ -495,37 +486,36 @@ def bar2e(ex, ey, ep, eq=None):
     E, A = ep
     DEA = E*A
 
-    qX = 0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     Kle = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
 
-    fle = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-    
-    nxX=dx/L
-    nyX=dy/L
+    fle = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
     G = np.array([
-        [nxX, nyX,   0,   0],  
+        [nxX, nyX,   0,   0],
         [  0,   0, nxX, nyX]
     ])
-        
-    Ke = G.T @ Kle @ G   
+
+    Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar2s(ex, ey, ep, ed, eq=None, nep=None):
@@ -563,49 +553,50 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     """
     E, A = ep
     DEA = E*A
-  
-    qX = 0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
-     
-    ne = 2
-    if nep is not None: 
-       ne=nep
 
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
 
     G = np.array([
-        [nxX, nyX,   0,   0],  
+        [nxX, nyX,   0,   0],
         [  0,   0, nxX, nyX]
     ])
-   
+
     a1 = G @ np.reshape(ed, (4, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
- 
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
     edi = u
@@ -613,8 +604,7 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
+    return es, edi, eci
 
 
 def bar2ge(ex, ey, ep, QX):
@@ -645,28 +635,30 @@ def bar2ge(ex, ey, ep, QX):
     E, A = ep
     DEA = E*A
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
-    K0le = DEA/L*np.array([
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
+    K0 = DEA/L*np.array([
         [ 1,  0, -1,  0],
         [ 0,  0,  0,  0],
         [-1,  0,  1,  0],
         [ 0,  0,  0,  0]
-    ])          
+    ])
 
-    Ksle = QX/L*np.array([
+    Ks = QX/L*np.array([
         [ 0,  0,  0,  0],
         [ 0,  1,  0, -1],
         [ 0,  0,  0,  0],
         [ 0, -1,  0,  1]
     ])
 
-    Kle = K0le + Ksle
+    Kle = K0 + Ks
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -674,12 +666,12 @@ def bar2ge(ex, ey, ep, QX):
 
     G = np.array([
         [nxX, nyX,   0,   0],
-        [nxY, nyY,   0,   0],  
+        [nxY, nyY,   0,   0],
         [  0,   0, nxX, nyX],
         [  0,   0, nxY, nyY]
     ])
 
-    Ke = G.T @ Kle @ G   
+    Ke = G.T @ Kle @ G
 
     return Ke
 
@@ -719,17 +711,17 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     """
     E, A = ep
     DEA = E*A
-  
-    ne=2
-    if nep is not None: 
-       ne=nep
 
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -737,40 +729,39 @@ def bar2gs(ex, ey, ep, ed, nep=None):
 
     G = np.array([
         [nxX, nyX,   0,   0],
-        [nxY, nyY,   0,   0],  
+        [nxY, nyY,   0,   0],
         [  0,   0, nxX, nyX],
         [  0,   0, nxY, nyY]
     ])
-   
+
     edl = G @ np.reshape(ed, (4, 1))
-    a1 = np.array([
-        edl[0],
-        edl[2]
-    ])
-      
+    a1 = edl[[0, 2]]
+
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
+    # Section forces
     N = DEA*du
     QX = N[0]
     es = N
-    edi=u
-    eci=X
+    edi = u
+    eci = X
 
     if nep is None:
         return es, QX
-    else:
-        return es, QX, edi, eci
+    return es, QX, edi, eci
 
 
 def bar3e(ex, ey, ez, ep, eq=None):
@@ -803,42 +794,41 @@ def bar3e(ex, ey, ez, ep, eq=None):
                    O Dahlblom   2022-11-18 (Python version)
     """
     E, A = ep
-    DEA=E*A
+    DEA = E*A
 
-    qX=0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
+
     Kle = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
 
-    fle = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-    
-    nxX=dx/L
-    nyX=dy/L
-    nzX=dz/L
+    fle = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
+    nzX = dz/L
     G = np.array([
-        [nxX, nyX, nzX,  0,   0,   0],  
+        [nxX, nyX, nzX,  0,   0,   0],
         [  0,   0,   0, nxX, nyX, nzX]
     ])
-        
-    Ke = G.T @ Kle @ G   
+
+    Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
@@ -878,63 +868,62 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     """
     E, A = ep
     DEA = E*A
-  
-    qX = 0.
-    if eq is not None:
-        qX = _one_value(eq, "eq")
-     
-    ne = 2
-    if nep is not None: 
-       ne = nep
 
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
-    nzX  =dz/L
+    nzX = dz/L
 
     G = np.array([
-        [nxX, nyX, nzX,   0,   0,   0],  
+        [nxX, nyX, nzX,   0,   0,   0],
         [  0,   0,   0, nxX, nyX, nzX]
     ])
-   
+
     a1 = G @ np.reshape(ed, (6, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
 
-    X = np.linspace(0., L, ne).reshape(ne,1) 
-    #X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
- 
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
-    edi=u
-    eci=X
+    edi = u
+    eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 def beam1e(ex, ep, eq=None):
     """
@@ -964,12 +953,11 @@ def beam1e(ex, ep, eq=None):
     E, I = ep
     DEI = E*I
 
-    qY = 0.
-    if eq is not None:
-        qY = _one_value(eq, "eq")
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
 
     Ke = DEI/L**3*np.array([
@@ -978,13 +966,12 @@ def beam1e(ex, ep, eq=None):
         [-12, -6*L,  12, -6*L],
         [6*L,  2*L**2,  -6*L, 4*L**2]
     ])
- 
-    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4,1)
-  
+
+    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4, 1)
+
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam1s(ex, ep, ed, eq=None, nep=None):
@@ -1018,60 +1005,55 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2021-09-01
                    O Dahlblom  2022-10-25 (Python version)
     """
- 
     E, I = ep
     DEI = E*I
-  
-    qY=0.
-  
-    if eq is not None:
-        qY = _one_value(eq, "eq")
-     
-    ne = 2
-    if nep is not None: 
-       ne = nep
-     
+
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-       
+
     a2 = np.reshape(ed, (4, 1))
-    
+
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
-    
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
+
     C2a = C2 @ a2
-    
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1)   
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-#   dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
-   
+
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
+
     if DEI != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-#      dv = dv+(2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
-       d2v = d2v+(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v+(2*X - L*one)*qY/(2*DEI)
- 
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
+        d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEI)
+        d3v = d3v + (2*X - L)*qY/(2*DEI)
+
+    # Section forces
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((V, M), 1)
+    V = -DEI*d3v
+    es = np.hstack((V, M))
     edi = v
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 def beam1we(ex, ep, eq=None):
     """
@@ -1098,38 +1080,36 @@ def beam1we(ex, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2016-02-17
                    O Dahlblom   2022-10-18 (Python version)
     """
-    E, I, kY =ep
-    DEI = E*I;
+    E, I, kY = ep
+    DEI = E*I
 
-    qY = 0
-    if eq is not None:
-        qY = _one_value(eq, "eq")
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-    
+
     K0 = DEI/L**3*np.array([
         [12,  6*L,    -12,  6*L],
         [6*L, 4*L**2, -6*L, 2*L**2],
         [-12, -6*L,   12,   -6*L],
         [6*L, 2*L**2, -6*L, 4*L**2]
-    ])    
-         
+    ])
+
     Ks = kY*L/420*np.array([
         [156,   22*L,    54,   -13*L],
         [22*L,  4*L**2,  13*L, -3*L**2],
         [54,    13*L,    156,  -22*L],
         [-13*L, -3*L**2, -22*L, 4*L**2]
     ])
-   
-    Ke = K0+Ks
- 
-    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4,1)
+
+    Ke = K0 + Ks
+
+    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4, 1)
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam1ws(ex, ep, ed, eq=None, nep=None):
@@ -1165,69 +1145,68 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
     """
     E, I, kY = ep
     DEI = E*I
-  
-    qY = 0.
-    
-    if eq is not None:
-        qY = _one_value(eq, "eq")
-           
-    ne = 2
-    if nep is not None: 
-        ne = nep
-  
+
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
 
-    a2 = np.reshape(ed, (4, 1))  
-    
+    a2 = np.reshape(ed, (4, 1))
+
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
 
     C2a = C2 @ a2
-  
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
 
     if DEI != 0:
-       v = v - kY/DEI*np.concatenate((
-       (X**4 - 2*L*X**3 + L**2*X**2)/24,
-       (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
-       (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360, 
-       (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840), 1) @ C2a + \
-       (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-       d2v = d2v - kY/DEI*np.concatenate((
-       (6*X**2 - 6*L*X + L**2*one)/12, 
-       (10*X**3 - 9*L**2*X + 2*L**3*one)/60, 
-       (5*X**4 - 4*L**3*X + L**4*one)/60, 
-       (21*X**5 - 15*L**4*X + 4*L**5*one)/420),1) @ C2a + \
-       (6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v - kY/DEI*np.concatenate((
-       (2*X - L*one)/2,
-       (10*X**2 - 3*L**2)/20, 
-       (5*X**3 - L**3*one)/15,
-       (7*X**4 - L**4*one)/28), 1) @ C2a + \
-       (2*X - L*one)*qY/(2*DEI)
+        v = (v + qY/(24*DEI)*(X**4 - 2*L*X**3 + L**2*X**2)
+             - kY/DEI*np.hstack((
+                 (X**4 - 2*L*X**3 + L**2*X**2)/24,
+                 (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
+                 (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360,
+                 (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840)) @ C2a)
+        d2v = (d2v + qY/(12*DEI)*(6*X**2 - 6*L*X + L**2)
+               - kY/DEI*np.hstack((
+                   (6*X**2 - 6*L*X + L**2)/12,
+                   (10*X**3 - 9*L**2*X + 2*L**3)/60,
+                   (5*X**4 - 4*L**3*X + L**4)/60,
+                   (21*X**5 - 15*L**4*X + 4*L**5)/420)) @ C2a)
+        d3v = (d3v + qY/(2*DEI)*(2*X - L)
+               - kY/DEI*np.hstack((
+                   (2*X - L)/2,
+                   (10*X**2 - 3*L**2)/20,
+                   (5*X**3 - L**3)/15,
+                   (7*X**4 - L**4)/28)) @ C2a)
+
+    # Section forces
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((V, M), 1)
+    V = -DEI*d3v
+    es = np.hstack((V, M))
     edi = v
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
@@ -1259,18 +1238,16 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
     E, A, I = ep
     DEA = E*A
     DEI = E*I
-  
-    qX = 0.
-    qY = 0.
-    if eq is not None:
-        qX, qY = eq
 
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     Kle = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
         [    0.,  12*DEI/L**3,  6*DEI/L**2,     0., -12*DEI/L**3,  6*DEI/L**2],
@@ -1280,8 +1257,9 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
         [    0.,   6*DEI/L**2,     2*DEI/L,     0.,  -6*DEI/L**2,     4*DEI/L]
     ])
 
-    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6,1)
+    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6, 1)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1300,8 +1278,7 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2s(ex, ey, ep, ed, eq=None, nep=None):
@@ -1340,22 +1317,19 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     E, A, I = ep
     DEA = E*A
     DEI = E*I
-  
-    qX = 0.
-    qY = 0.
-    if eq is not None:
-        qX, qY = eq
 
-    ne=2
-    if nep is not None: 
-       ne=nep
-    
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1371,62 +1345,55 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
 
     edl = G @ np.reshape(ed, (6, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-    if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-#   dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v=np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+    if DEA != 0:
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
     if DEI != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-#      dv = dv+(2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
-       d2v = d2v+(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v+(2*X - L*one)*qY/(2*DEI)
- 
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
+        d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEI)
+        d3v = d3v + (2*X - L)*qY/(2*DEI)
+
+    # Section forces
     N = DEA*du
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    V = -DEI*d3v
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
-  
+    return es, edi, eci
+
 
 def beam2we(ex, ey, ep, eq=None):
     """
@@ -1459,17 +1426,15 @@ def beam2we(ex, ey, ep, eq=None):
     DEA = E*A
     DEI = E*I
 
-    qX = 0
-    qY = 0
-    if eq is not None:
-        qX, qY = eq
+    qX, qY = (0.0, 0.0) if eq is None else eq
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     K0 = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
         [    0.,  12*DEI/L**3,  6*DEI/L**2,     0., -12*DEI/L**3,  6*DEI/L**2],
@@ -1478,7 +1443,7 @@ def beam2we(ex, ey, ep, eq=None):
         [    0., -12*DEI/L**3, -6*DEI/L**2,     0.,  12*DEI/L**3, -6*DEI/L**2],
         [     0.,  6*DEI/L**2.,     2*DEI/L,     0.,  -6*DEI/L**2,     4*DEI/L]
     ])
-  
+
     Ks = L/420*np.array([
         [140*kX, 0,       0,          70*kX,  0,       0],
         [0,      156*kY,  22*kY*L,    0,      54*kY,  -13*kY*L],
@@ -1487,11 +1452,12 @@ def beam2we(ex, ey, ep, eq=None):
         [0,      54*kY,   13*kY*L,    0,      156*kY, -22*kY*L],
         [0,     -13*kY*L, -3*kY*L**2, 0,     -22*kY*L, 4*kY*L**2]
     ])
-   
-    Kle = K0+Ks
-    
-    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6,1)
 
+    Kle = K0 + Ks
+
+    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6, 1)
+
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1510,8 +1476,7 @@ def beam2we(ex, ey, ep, eq=None):
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
@@ -1551,21 +1516,18 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    qX = 0
-    qY = 0
-    if eq is not None:
-        qX, qY = eq
+    qX, qY = (0.0, 0.0) if eq is None else eq
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
-    ne = 2
-    if nep is not None: 
-       ne = nep
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    ne = 2 if nep is None else nep
+
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1581,76 +1543,70 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
 
     edl = G @ np.reshape(ed, (6, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
     if DEA != 0:
-       u = u +kX/DEA*np.concatenate(((X**2-L*X)/2, (X**3-L**2*X)/6),1) @ C1a-(X**2-L*X)*qX/(2*DEA)
-       du = du +kX/DEA*np.concatenate(((2*X-L)/2, (3*X**2-L**2)/6),1) @ C1a-(2*X-L)*qX/(2*DEA)
+        u = u + kX/DEA*np.hstack(((X**2 - L*X)/2, (X**3 - L**2*X)/6)) @ C1a - (X**2 - L*X)*qX/(2*DEA)
+        du = du + kX/DEA*np.hstack(((2*X - L)/2, (3*X**2 - L**2)/6)) @ C1a - (2*X - L)*qX/(2*DEA)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-#   dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
     if DEI != 0:
-       v = v - kY/DEI*np.concatenate((
-       (X**4 - 2*L*X**3 + L**2*X**2)/24,
-       (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
-       (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360, 
-       (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840), 1) @ C2a + \
-       (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-       d2v = d2v - kY/DEI*np.concatenate((
-       (6*X**2 - 6*L*X + L**2*one)/12, 
-       (10*X**3 - 9*L**2*X + 2*L**3*one)/60, 
-       (5*X**4 - 4*L**3*X + L**4*one)/60, 
-       (21*X**5 - 15*L**4*X + 4*L**5*one)/420),1) @ C2a + \
-       (6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v - kY/DEI*np.concatenate((
-       (2*X - L*one)/2,
-       (10*X**2 - 3*L**2)/20, 
-       (5*X**3 - L**3*one)/15,
-       (7*X**4 - L**4*one)/28), 1) @ C2a + \
-       (2*X - L*one)*qY/(2*DEI)
+        v = (v + qY/(24*DEI)*(X**4 - 2*L*X**3 + L**2*X**2)
+             - kY/DEI*np.hstack((
+                 (X**4 - 2*L*X**3 + L**2*X**2)/24,
+                 (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
+                 (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360,
+                 (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840)) @ C2a)
+        d2v = (d2v + qY/(12*DEI)*(6*X**2 - 6*L*X + L**2)
+               - kY/DEI*np.hstack((
+                   (6*X**2 - 6*L*X + L**2)/12,
+                   (10*X**3 - 9*L**2*X + 2*L**3)/60,
+                   (5*X**4 - 4*L**3*X + L**4)/60,
+                   (21*X**5 - 15*L**4*X + 4*L**5)/420)) @ C2a)
+        d3v = (d3v + qY/(2*DEI)*(2*X - L)
+               - kY/DEI*np.hstack((
+                   (2*X - L)/2,
+                   (10*X**2 - 3*L**2)/20,
+                   (5*X**3 - L**3)/15,
+                   (7*X**4 - L**4)/28)) @ C2a)
 
+    # Section forces
     N = DEA*du
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    V = -DEI*d3v
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
-  
+    return es, edi, eci
+
 
 def beam2ge(ex, ey, ep, QX, eq=None):
     """
@@ -1685,17 +1641,16 @@ def beam2ge(ex, ey, ep, QX, eq=None):
     DEA = E*A
     DEI = E*I
 
-    qY = 0
-    if eq is not None:
-        qY = _one_value(eq, "eq")
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
-    K0le = np.array([
+    K0 = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
         [    0.,  12*DEI/L**3,  6*DEI/L**2,     0., -12*DEI/L**3,  6*DEI/L**2],
         [    0.,   6*DEI/L**2,     4*DEI/L,     0.,  -6*DEI/L**2,     2*DEI/L],
@@ -1704,7 +1659,7 @@ def beam2ge(ex, ey, ep, QX, eq=None):
         [    0.,   6*DEI/L**2,     2*DEI/L,     0.,  -6*DEI/L**2,     4*DEI/L]
     ])
 
-    Ksle = QX/(30*L)*np.array([
+    Ks = QX/(30*L)*np.array([
         [   0.,   0.,     0.,   0.,   0.,     0.],
         [   0.,  36.,    3*L,   0., -36.,    3*L],
         [   0.,  3*L, 4*L**2,   0., -3*L,  -L**2],
@@ -1712,9 +1667,10 @@ def beam2ge(ex, ey, ep, QX, eq=None):
         [   0., -36.,   -3*L,   0.,  36.,   -3*L],
         [   0.,  3*L,  -L**2,   0., -3*L, 4*L**2]
     ])
-    
-    fle = qY*L*np.array([0, 1/2, L/12, 0, 1/2, -L/12]).reshape(6,1)
 
+    fle = qY*L*np.array([0, 1/2, L/12, 0, 1/2, -L/12]).reshape(6, 1)
+
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1728,14 +1684,13 @@ def beam2ge(ex, ey, ep, QX, eq=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    Kle = K0le+Ksle 
+    Kle = K0 + Ks
     Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
@@ -1779,20 +1734,18 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    qY = 0
-    if eq is not None:
-        qY = _one_value(eq, "eq")
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
-    ne = 2
-    if nep is not None: 
-       ne = nep
+    ne = 2 if nep is None else nep
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1808,66 +1761,70 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
 
     edl = G @ np.reshape(ed, (6, 1))
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
-    if DEI != 0:
-       v = v + QX/DEI*np.concatenate((zero, zero, (X**4-2*L*X**3+L**2*X**2)/12, (X**5-3*L**2*X**3+2*L**3*X**2)/20), 1) @ C2a + \
-       (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-       dv = dv + QX/DEI*np.concatenate((zero, zero, (2*X**3-3*L*X**2+L**2*X)/6, (5*X**4-9*L**2*X**2+4*L**3*X)/20), 1) @ C2a + \
-       (2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
-       d2v = d2v + QX/DEI*np.concatenate((zero, zero, (6*X**2-6*L*X+L**2*one)/6, (10*X**3-9*L**2*X+2*L**3*one)/10), 1) @ C2a + \
-       (6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v + QX/DEI*np.concatenate((zero, zero, (2*X-L*one), (30*X**2-9*L**2*one)/10), 1) @ C2a + \
-       (2*X - L*one)*qY/(2*DEI)
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
 
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    dv = np.hstack((zero, one, 2*X, 3*X**2)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
+    if DEI != 0:
+        v = (v + qY/(24*DEI)*(X**4 - 2*L*X**3 + L**2*X**2)
+             + QX/DEI*np.hstack((
+                 zero, zero,
+                 (X**4 - 2*L*X**3 + L**2*X**2)/12,
+                 (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/20)) @ C2a)
+        dv = (dv + qY/(12*DEI)*(2*X**3 - 3*L*X**2 + L**2*X)
+              + QX/DEI*np.hstack((
+                  zero, zero,
+                  (2*X**3 - 3*L*X**2 + L**2*X)/6,
+                  (5*X**4 - 9*L**2*X**2 + 4*L**3*X)/20)) @ C2a)
+        d2v = (d2v + qY/(12*DEI)*(6*X**2 - 6*L*X + L**2)
+               + QX/DEI*np.hstack((
+                   zero, zero,
+                   (6*X**2 - 6*L*X + L**2)/6,
+                   (10*X**3 - 9*L**2*X + 2*L**3)/10)) @ C2a)
+        d3v = (d3v + qY/(2*DEI)*(2*X - L)
+               + QX/DEI*np.hstack((
+                   zero, zero,
+                   2*X - L,
+                   (30*X**2 - 9*L**2)/10)) @ C2a)
+
+    # Section forces
     QX = DEA*du.item(0)
     M = DEI*d2v
     V = -DEI*d3v
-    N=QX+dv*V
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    N = QX + dv*V
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
-    
+
     if nep is None:
         return es, QX
-    else:
-        return es, QX, edi, eci
+    return es, QX, edi, eci
 
 
 def beam2gxe(ex, ey, ep, QX, eq=None):
@@ -1903,19 +1860,18 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
     DEA = E*A
     DEI = E*I
 
-    qY = 0
-    if eq is not None:
-        qY = _one_value(eq, "eq")
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
     eps = 1e-12
 
-    if QX < -eps*DEI/L**2: 
+    if QX < -eps*DEI/L**2:
         kL = np.sqrt(-QX/DEI)*L
         f1 = (kL/2)/np.tan(kL/2)
         f2 = kL**2/(12*(1-f1))
@@ -1935,16 +1891,17 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
         f1 = f2 = f3 = f4 = f5 = h = 1
 
     Kle = np.array([
-         [DEA/L,              0.,             0., -DEA/L, 0.,                          0.],
+        [ DEA/L,              0.,             0., -DEA/L,              0.,             0.],
         [    0.,  12*DEI*f5/L**3,  6*DEI*f2/L**2,     0., -12*DEI*f5/L**3,  6*DEI*f2/L**2],
         [    0.,   6*DEI*f2/L**2,     4*DEI*f3/L,     0.,  -6*DEI*f2/L**2,     2*DEI*f4/L],
         [-DEA/L,              0.,             0.,  DEA/L,              0.,             0.],
         [    0., -12*DEI*f5/L**3, -6*DEI*f2/L**2,     0.,  12*DEI*f5/L**3, -6*DEI*f2/L**2],
-            [0.,   6*DEI*f2/L**2,     2*DEI*f4/L,     0.,  -6*DEI*f2/L**2,     4*DEI*f3/L]
+        [    0.,   6*DEI*f2/L**2,     2*DEI*f4/L,     0.,  -6*DEI*f2/L**2,     4*DEI*f3/L]
     ])
 
-    fle = qY*L*np.array([0., 1/2., L*h/12, 0., 1/2., -L*h/12]).reshape(6,1)
+    fle = qY*L*np.array([0., 1/2., L*h/12, 0., 1/2., -L*h/12]).reshape(6, 1)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1963,8 +1920,7 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
@@ -2009,20 +1965,18 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    qY = 0
-    if eq is not None:
-        qY = _one_value(eq, "eq")
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
-    ne = 2
-    if nep is not None: 
-       ne = nep
+    ne = 2 if nep is None else nep
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -2038,32 +1992,29 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
 
     edl = G @ np.reshape(ed, (6, 1))
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    C1a = C1 @ a1
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
+        [   1,   0],
+        [-1/L, 1/L]
     ])
+    C1a = C1 @ a1
 
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
+    a2 = edl[[1, 2, 4, 5]]
+
+    # Deflection v and its derivatives
     eps = 1e-12
 
     if QX < -eps*DEI/L**2:
+        # Compression
         k = np.sqrt(-QX/DEI)
         kL = k*L
         C2 = 1/(k*(-2*(1-np.cos(kL))+kL*np.sin(kL)))*np.array([
@@ -2071,19 +2022,20 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
             [-(k**2)*np.sin(kL), -k*(1-np.cos(kL)), (k**2)*np.sin(kL), -k*(1-np.cos(kL))],
             [-k*(1-np.cos(kL)), kL*np.cos(kL)-np.sin(kL),  k*(1-np.cos(kL)), np.sin(kL)-kL],
             [k*np.sin(kL), (kL*np.sin(kL)+np.cos(kL)-1), -k*np.sin(kL), (1-np.cos(kL))]
-        ]) 
+        ])
 
         C2a = C2 @ a2
-        v = np.concatenate((one,  X, np.cos(k*X), np.sin(k*X)), 1) @ C2a
-        dv = np.concatenate((zero, one, -k*np.sin(k*X), k*np.cos(k*X)), 1) @ C2a
-        d2v = np.concatenate((zero, zero, -k**2*np.cos(k*X), -k**2*np.sin(k*X)), 1) @ C2a
-        d3v = np.concatenate((zero, zero, k**3*np.sin(k*X), -k**3*np.cos(k*X)), 1) @ C2a
+        v = np.hstack((one, X, np.cos(k*X), np.sin(k*X))) @ C2a
+        dv = np.hstack((zero, one, -k*np.sin(k*X), k*np.cos(k*X))) @ C2a
+        d2v = np.hstack((zero, zero, -k**2*np.cos(k*X), -k**2*np.sin(k*X))) @ C2a
+        d3v = np.hstack((zero, zero, k**3*np.sin(k*X), -k**3*np.cos(k*X))) @ C2a
         if DEI != 0:
-          v = v+qY*L**4/(2*DEI)*((1+np.cos(kL))/(kL**3*np.sin(kL))*(-1+np.cos(k*X))+np.sin(k*X)/kL**3+X*(-1+X/L)/(kL**2*L))
-          dv = dv+qY*L**3/(2*DEI)*((1+np.cos(kL))/(kL**2*np.sin(kL))*(-np.sin(k*X))+np.cos(k*X)/kL**2+(-1+2*X/L)/kL**2)
-          d2v = d2v+qY*L**2/(2*DEI)*((1+np.cos(kL))/(kL*np.sin(kL))*(-np.cos(k*X))-np.sin(k*X)/kL+2/(kL**2)) 
-          d3v = d3v+qY*L/(2*DEI)*((1+np.cos(kL))/np.sin(kL)*(np.sin(k*X))-np.cos(k*X))
+            v = v + qY*L**4/(2*DEI)*((1+np.cos(kL))/(kL**3*np.sin(kL))*(-1+np.cos(k*X))+np.sin(k*X)/kL**3+X*(-1+X/L)/(kL**2*L))
+            dv = dv + qY*L**3/(2*DEI)*((1+np.cos(kL))/(kL**2*np.sin(kL))*(-np.sin(k*X))+np.cos(k*X)/kL**2+(-1+2*X/L)/kL**2)
+            d2v = d2v + qY*L**2/(2*DEI)*((1+np.cos(kL))/(kL*np.sin(kL))*(-np.cos(k*X))-np.sin(k*X)/kL+2/(kL**2))
+            d3v = d3v + qY*L/(2*DEI)*((1+np.cos(kL))/np.sin(kL)*(np.sin(k*X))-np.cos(k*X))
     elif QX > eps*DEI/L**2:
+        # Tension
         k = np.sqrt(QX/DEI)
         kL = k*L
         C2 = 1/(k*(-2*(1-np.cosh(kL))-kL*np.sinh(kL)))*np.array([
@@ -2091,47 +2043,48 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
             [(k**2)*np.sinh(kL), -k*(1-np.cosh(kL)), -(k**2)*np.sinh(kL), -k*(1-np.cosh(kL))],
             [-k*(1-np.cosh(kL)), kL*np.cosh(kL)-np.sinh(kL),  k*(1-np.cosh(kL)), np.sinh(kL)-kL],
             [-k*np.sinh(kL), (-kL*np.sinh(kL)+np.cosh(kL)-1), k*np.sinh(kL), (1-np.cosh(kL))]
-        ]) 
+        ])
         C2a = C2 @ a2
-        v = np.concatenate((one,  X, np.cosh(k*X), np.sinh(k*X)), 1) @ C2a
-        dv = np.concatenate((zero, one, k*np.sinh(k*X), k*np.cosh(k*X)), 1) @ C2a
-        d2v = np.concatenate((zero, zero, k**2*np.cosh(k*X), k**2*np.sinh(k*X)), 1) @ C2a
-        d3v = np.concatenate((zero, zero, k**3*np.sinh(k*X), k**3*np.cosh(k*X)), 1) @ C2a
+        v = np.hstack((one, X, np.cosh(k*X), np.sinh(k*X))) @ C2a
+        dv = np.hstack((zero, one, k*np.sinh(k*X), k*np.cosh(k*X))) @ C2a
+        d2v = np.hstack((zero, zero, k**2*np.cosh(k*X), k**2*np.sinh(k*X))) @ C2a
+        d3v = np.hstack((zero, zero, k**3*np.sinh(k*X), k**3*np.cosh(k*X))) @ C2a
         if DEI != 0:
-          v = v+qY*L**4/(2*DEI)*((1+np.cosh(kL))/(kL**3*np.sinh(kL))*(-1+np.cosh(k*X))-np.sinh(k*X)/kL**3+X*(1-X/L)/(kL**2*L))
-          dv = dv+qY*L**3/(2*DEI)*((1+np.cosh(kL))/(kL**2*np.sinh(kL))*(np.sinh(k*X))-np.cosh(k*X)/kL**2+(1-2*X/L)/kL**2)
-          d2v = d2v+qY*L**2/(2*DEI)*((1+np.cosh(kL))/(kL*np.sinh(kL))*(np.cosh(k*X))-np.sinh(k*X)/kL-2/(kL**2)) 
-          d3v = d3v+qY*L/(2*DEI)*((1+np.cosh(kL))/np.sinh(kL)*(np.sinh(k*X))-np.cosh(k*X))
+            v = v + qY*L**4/(2*DEI)*((1+np.cosh(kL))/(kL**3*np.sinh(kL))*(-1+np.cosh(k*X))-np.sinh(k*X)/kL**3+X*(1-X/L)/(kL**2*L))
+            dv = dv + qY*L**3/(2*DEI)*((1+np.cosh(kL))/(kL**2*np.sinh(kL))*(np.sinh(k*X))-np.cosh(k*X)/kL**2+(1-2*X/L)/kL**2)
+            d2v = d2v + qY*L**2/(2*DEI)*((1+np.cosh(kL))/(kL*np.sinh(kL))*(np.cosh(k*X))-np.sinh(k*X)/kL-2/(kL**2))
+            d3v = d3v + qY*L/(2*DEI)*((1+np.cosh(kL))/np.sinh(kL)*(np.sinh(k*X))-np.cosh(k*X))
     else:
+        # No axial force, the same as beam2s
         C2 = np.array([
-            [1.,      0.,    0.,     0.],
-            [0.,      1.,    0.,     0.],
-            [-3/L**2, -2/L,  3/L**2, -1/L],
-            [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-        ]) 
+            [      1,       0,       0,       0],
+            [      0,       1,       0,       0],
+            [-3/L**2,    -2/L,  3/L**2,    -1/L],
+            [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+        ])
         C2a = C2 @ a2
-        v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-        dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-        d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-        d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+        v = np.hstack((one, X, X**2, X**3)) @ C2a
+        dv = np.hstack((zero, one, 2*X, 3*X**2)) @ C2a
+        d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+        d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
         if DEI != 0:
-           v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-           dv = dv+(2*X**3 -3*L*X**2 +L**2*X)*qY/(12*DEI)
-           d2v = d2v +(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-           d3v = d3v +(2*X - L*one)*qY/(2*DEI)
+            v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
+            dv = dv + (2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
+            d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEI)
+            d3v = d3v + (2*X - L)*qY/(2*DEI)
 
+    # Section forces
     QX = DEA*du.item(0)
     M = DEI*d2v
     V = -DEI*d3v
-    N=QX+dv*V
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    N = QX + dv*V
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
-    
+
     if nep is None:
         return es, QX
-    else:
-        return es, QX, edi, eci
+    return es, QX, edi, eci
 
 
 def beam2te(ex, ey, ep, eq=None):
@@ -2166,22 +2119,19 @@ def beam2te(ex, ey, ep, eq=None):
     DEA = E*A
     DEI = E*I
     DGAks = Gm*A*ks
-  
-    qX = 0.
-    qY = 0.
-    if eq is not None:
-        qX, qY = eq
 
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
     m = (12*DEI)/(L**2*DGAks)
-    f1=1/(1+m)
-    f2=f1*(1+m/4)
-    f3=f1*(1-m/2)
-
+    f1 = 1/(1+m)
+    f2 = f1*(1+m/4)
+    f3 = f1*(1-m/2)
 
     Kle = np.array([
         [ DEA/L,              0.,             0., -DEA/L,              0.,              0.],
@@ -2192,8 +2142,9 @@ def beam2te(ex, ey, ep, eq=None):
         [    0.,   6*DEI*f1/L**2,     2*DEI*f3/L,     0.,   -6*DEI*f1/L**2,     4*DEI*f2/L]
     ])
 
-    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6,1)
+    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6, 1)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -2212,9 +2163,8 @@ def beam2te(ex, ey, ep, eq=None):
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
-    
+    return Ke, fe
+
 
 def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     """
@@ -2257,23 +2207,20 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
     DGAks = Gm*A*ks
-    alpha=DEI/DGAks
-  
-    qX = 0.
-    qY = 0.
-    if eq is not None:
-        qX, qY = eq
+    alpha = DEI/DGAks
 
-    ne=2
-    if nep is not None: 
-       ne=nep
-    
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -2289,62 +2236,57 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
 
     edl = G @ np.reshape(ed, (6, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = 1/(L**2+12*alpha)*np.array([
         [L**2+12*alpha,             0.,         0.,           0.],
         [  -12*alpha/L,   L**2+6*alpha, 12*alpha/L,     -6*alpha],
         [          -3., -2*L-6*alpha/L,         3., -L+6*alpha/L],
         [          2/L,             1.,       -2/L,           1.]
-    ]) 
+    ])
     C2a = C2 @ a2
 
-    X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    theta = np.concatenate((zero, one, 2*X, 3*X**2+6*alpha), 1) @ C2a
-    dtheta=np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    dv = np.hstack((zero, one, 2*X, 3*X**2)) @ C2a
+    theta = np.hstack((zero, one, 2*X, 3*X**2+6*alpha)) @ C2a
+    dtheta = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
     if DEI != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)+(-X**2/2+L*X/2)*qY/DGAks
-       dv = dv+(2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)+(-X+L/2)*qY/DGAks
-       theta = theta+(2*X**3-3*L*X**2+L**2*X)*qY/(12*DEI)
-       dtheta = dtheta+(6*X**2-6*L*X+L**2)*qY/(12*DEI)
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)+(-X**2/2+L*X/2)*qY/DGAks
+        dv = dv + (2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)+(-X+L/2)*qY/DGAks
+        theta = theta + (2*X**3-3*L*X**2+L**2*X)*qY/(12*DEI)
+        dtheta = dtheta + (6*X**2-6*L*X+L**2)*qY/(12*DEI)
 
+    # Section forces
     N = DEA*du
     M = DEI*dtheta
-    V = DGAks*(dv-theta) 
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v, theta), 1)
+    V = DGAks*(dv-theta)
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v, theta))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
-  
+    return es, edi, eci
+
 
 def beam2de(ex, ey, ep):
     """
@@ -2375,49 +2317,54 @@ def beam2de(ex, ey, ep):
     LAST MODIFIED: K Persson    1995-08-23
                    O Dahlblom   2022-12-08 (Python version)
     """
-    b = np.array([
-        [ex[1]-ex[0]],
-        [ey[1]-ey[0]]
-    ])
-    L = np.sqrt(b.T @ b).item(0)
-    n = np.array(b/L).reshape(2,)
-
-    a = 0
-    b = 0
     if np.size(ep) == 4:
         E, A, I, m = ep
+        a, b = 0.0, 0.0
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
     else:
         raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
+    # Length and direction of the element
+    x1, x2 = ex
+    y1, y2 = ey
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     Kle = np.array([
-        [E*A/L, 0,           0,         -E*A/L, 0,           0],
-        [0,     12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
-        [0,     6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
-        [-E*A/L, 0,           0,          E*A/L, 0,           0],
-        [0,    -12*E*I/L**3, -6*E*I/L**2, 0,     12*E*I/L**3, -6*E*I/L**2],
-        [0,     6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
+        [ E*A/L,            0,           0, -E*A/L,            0,           0],
+        [     0,  12*E*I/L**3,  6*E*I/L**2,      0, -12*E*I/L**3,  6*E*I/L**2],
+        [     0,   6*E*I/L**2,     4*E*I/L,      0,  -6*E*I/L**2,     2*E*I/L],
+        [-E*A/L,            0,           0,  E*A/L,            0,           0],
+        [     0, -12*E*I/L**3, -6*E*I/L**2,      0,  12*E*I/L**3, -6*E*I/L**2],
+        [     0,   6*E*I/L**2,     2*E*I/L,      0,  -6*E*I/L**2,     4*E*I/L]
     ])
 
     Mle = m*L/420*np.array([
-        [140, 0,    0,      70,  0,    0],
-        [0,   156,  22*L,   0,   54,  -13*L],
-        [0,   22*L, 4*L**2, 0,   13*L, -3*L**2],
-        [70,  0,    0,      140, 0,    0],
-        [0,   54,   13*L,   0,   156, -22*L],
-        [0,  -13*L, -3*L**2, 0,  -22*L, 4*L**2]
+        [140,     0,       0,  70,     0,       0],
+        [  0,   156,    22*L,   0,    54,   -13*L],
+        [  0,  22*L,  4*L**2,   0,  13*L, -3*L**2],
+        [ 70,     0,       0, 140,     0,       0],
+        [  0,    54,    13*L,   0,   156,   -22*L],
+        [  0, -13*L, -3*L**2,   0, -22*L,  4*L**2]
     ])
 
-    Cle = a*Mle+b*Kle
+    # Rayleigh damping
+    Cle = a*Mle + b*Kle
 
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
+    nxY = -dy/L
+    nyY = dx/L
     G = np.array([
-        [n[0], n[1], 0, 0,    0,    0],
-        [-n[1], n[0], 0, 0,    0,    0],
-        [0,    0,    1, 0,    0,    0],
-        [0,    0,    0, n[0], n[1], 0],
-        [0,    0,    0, -n[1], n[0], 0],
-        [0,    0,    0, 0,    0,    1]
+        [nxX, nyX,   0,   0,   0,   0],
+        [nxY, nyY,   0,   0,   0,   0],
+        [  0,   0,   1,   0,   0,   0],
+        [  0,   0,   0, nxX, nyX,   0],
+        [  0,   0,   0, nxY, nyY,   0],
+        [  0,   0,   0,   0,   0,   1]
     ])
 
     Ke = G.T @ Kle @ G
@@ -2426,8 +2373,7 @@ def beam2de(ex, ey, ep):
 
     if np.size(ep) == 4:
         return Ke, Me
-    elif np.size(ep) == 6:
-        return Ke, Me, Ce
+    return Ke, Me, Ce
 
 
 def beam2ds(ex, ey, ep, ed, ev, ea):
@@ -2462,69 +2408,63 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
     LAST MODIFIED: K Persson    1995-08-23
                    O Dahlblom   2022-12-08 (Python version)
     """
-    b = np.array([
-        [ex[1]-ex[0]],
-        [ey[1]-ey[0]]
-    ])
-    L = np.sqrt(b.T @ b).item(0)
-    n = np.array(b/L).reshape(2,)
-
-    a = 0
-    b = 0
     if np.size(ep) == 4:
         E, A, I, m = ep
+        a, b = 0.0, 0.0
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
     else:
         raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
+    # Length and direction of the element
+    x1, x2 = ex
+    y1, y2 = ey
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     Kle = np.array([
-        [E*A/L, 0,           0,         -E*A/L, 0,           0],
-        [0,     12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
-        [0,     6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
-        [-E*A/L, 0,           0,          E*A/L, 0,           0],
-        [0,    -12*E*I/L**3, -6*E*I/L**2, 0,     12*E*I/L**3, -6*E*I/L**2],
-        [0,     6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
+        [ E*A/L,            0,           0, -E*A/L,            0,           0],
+        [     0,  12*E*I/L**3,  6*E*I/L**2,      0, -12*E*I/L**3,  6*E*I/L**2],
+        [     0,   6*E*I/L**2,     4*E*I/L,      0,  -6*E*I/L**2,     2*E*I/L],
+        [-E*A/L,            0,           0,  E*A/L,            0,           0],
+        [     0, -12*E*I/L**3, -6*E*I/L**2,      0,  12*E*I/L**3, -6*E*I/L**2],
+        [     0,   6*E*I/L**2,     2*E*I/L,      0,  -6*E*I/L**2,     4*E*I/L]
     ])
 
     Mle = m*L/420*np.array([
-        [140, 0,    0,      70,  0,    0],
-        [0,   156,  22*L,   0,   54,  -13*L],
-        [0,   22*L, 4*L**2, 0,   13*L, -3*L**2],
-        [70,  0,    0,      140, 0,    0],
-        [0,   54,   13*L,   0,   156, -22*L],
-        [0,  -13*L, -3*L**2, 0,  -22*L, 4*L**2]
+        [140,     0,       0,  70,     0,       0],
+        [  0,   156,    22*L,   0,    54,   -13*L],
+        [  0,  22*L,  4*L**2,   0,  13*L, -3*L**2],
+        [ 70,     0,       0, 140,     0,       0],
+        [  0,    54,    13*L,   0,   156,   -22*L],
+        [  0, -13*L, -3*L**2,   0, -22*L,  4*L**2]
     ])
 
-    Cle = a*Mle+b*Kle
+    # Rayleigh damping
+    Cle = a*Mle + b*Kle
 
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
+    nxY = -dy/L
+    nyY = dx/L
     G = np.array([
-        [n[0], n[1], 0, 0,    0,    0],
-        [-n[1], n[0], 0, 0,    0,    0],
-        [0,    0,    1, 0,    0,    0],
-        [0,    0,    0, n[0], n[1], 0],
-        [0,    0,    0, -n[1], n[0], 0],
-        [0,    0,    0, 0,    0,    1]
+        [nxX, nyX,   0,   0,   0,   0],
+        [nxY, nyY,   0,   0,   0,   0],
+        [  0,   0,   1,   0,   0,   0],
+        [  0,   0,   0, nxX, nyX,   0],
+        [  0,   0,   0, nxY, nyY,   0],
+        [  0,   0,   0,   0,   0,   1]
     ])
 
     ed = np.atleast_2d(np.asarray(ed, dtype=float))
     ev = np.atleast_2d(np.asarray(ev, dtype=float))
     ea = np.atleast_2d(np.asarray(ea, dtype=float))
 
-    nie, ned = ed.shape
-    es = np.array(np.zeros((nie, 6)))
-    for i in range(nie):
-       d = ed[i,:].reshape(6,1)
-       v = ev[i,:].reshape(6,1)
-       a = ea[i,:].reshape(6,1)
-       es[i,:] = (Kle @ G @ d + Cle @ G @ v + Mle @ G @ a).T
-
-#   [nie,ned]=size(ed);
-#   for i=1:nie
-#        d=ed(i,:)';
-#        v=ev(i,:)';
-#        a=ea(i,:)';
-#        es(i,:)=(Kle*G*d+Cle*G*v+Mle*G*a)';
+    es = np.zeros((len(ed), 6))
+    for i in range(len(ed)):
+        es[i] = Kle @ G @ ed[i] + Cle @ G @ ev[i] + Mle @ G @ ea[i]
 
     return es
 
@@ -2562,26 +2502,22 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, Gs, A, Iy, Iz, Kv = ep
-    DEA = E*A 
+    E, Gm, A, Iy, Iz, Kv = ep
+    DEA = E*A
     DEIz = E*Iz
     DEIy = E*Iy
-    DGK = Gs*Kv
+    DGK = Gm*Kv
 
-    qX = 0.
-    qY = 0.
-    qZ = 0.
-    qW = 0.
-    if eq is not None:
-        qX, qY, qZ, qW = eq
+    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else eq
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
 
     a = DEA/L
     b = 12*DEIz/L**3
@@ -2593,68 +2529,44 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     h = 2*DEIz/L
 
     Kle = np.array([
-        [a, 0, 0, 0, 0,   0,  -a, 0, 0, 0, 0,   0],
-        [0, b, 0, 0, 0,   c,   0, -b, 0, 0, 0,   c],
-        [0, 0, d, 0, -e,   0,   0, 0, -d, 0, -e,   0],
-        [0, 0, 0, f, 0,   0,   0, 0, 0, -f, 0,   0],
-        [0, 0, -e, 0, 2*g, 0,   0, 0, e, 0, g,   0],
-        [0, c, 0, 0, 0,   2*h, 0, -c, 0, 0, 0,   h],
-        [-a, 0, 0, 0, 0,   0,   a, 0, 0, 0, 0,   0],
-        [0, -b, 0, 0, 0,  -c,   0, b, 0, 0, 0,  -c],
-        [0, 0, -d, 0, e,   0,   0, 0, d, 0, e,   0],
-        [0, 0, 0, -f, 0,   0,   0, 0, 0, f, 0,   0],
-        [0, 0, -e, 0, g,   0,   0, 0, e, 0, 2*g, 0],
-        [0, c, 0, 0, 0,   h,   0, -c, 0, 0, 0,   2*h]
+        [  a,   0,   0,   0,   0,   0,  -a,   0,   0,   0,   0,   0],
+        [  0,   b,   0,   0,   0,   c,   0,  -b,   0,   0,   0,   c],
+        [  0,   0,   d,   0,  -e,   0,   0,   0,  -d,   0,  -e,   0],
+        [  0,   0,   0,   f,   0,   0,   0,   0,   0,  -f,   0,   0],
+        [  0,   0,  -e,   0, 2*g,   0,   0,   0,   e,   0,   g,   0],
+        [  0,   c,   0,   0,   0, 2*h,   0,  -c,   0,   0,   0,   h],
+        [ -a,   0,   0,   0,   0,   0,   a,   0,   0,   0,   0,   0],
+        [  0,  -b,   0,   0,   0,  -c,   0,   b,   0,   0,   0,  -c],
+        [  0,   0,  -d,   0,   e,   0,   0,   0,   d,   0,   e,   0],
+        [  0,   0,   0,  -f,   0,   0,   0,   0,   0,   f,   0,   0],
+        [  0,   0,  -e,   0,   g,   0,   0,   0,   e,   0, 2*g,   0],
+        [  0,   c,   0,   0,   0,   h,   0,  -c,   0,   0,   0, 2*h]
     ])
 
     fle = L/2*np.array([qX, qY, qZ, qW, -qZ*L/6, qY*L/6,
-                     qX, qY, qZ, qW, qZ*L/6, -qY*L/6]).reshape(12,1)
+                     qX, qY, qZ, qW, qZ*L/6, -qY*L/6]).reshape(12, 1)
 
-    n1 = np.array([dx, dy, dz])/L
-    
+    # Local directions: n1 along the element, n2 perpendicular to n1 and eo
     eo = np.asarray(eo, dtype=float).reshape(3)
-    lc = np.sqrt(eo @ eo)
-    eo1= np.array(eo/lc)
-    n2a = np.cross(eo1,n1)
-    n2al = np.sqrt(n2a @ n2a.T)
-    n2=n2a/n2al
-    
-    n3 = np.cross(n1,n2)
-    
-    G = np.array([
-        [n1[0], n1[1], n1[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n2[0], n2[1], n2[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n3[0], n3[1], n3[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n1[0], n1[1], n1[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n2[0], n2[1], n2[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n3[0], n3[1], n3[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n1[0], n1[1], n1[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n2[0], n2[1], n2[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n3[0], n3[1], n3[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n1[0], n1[1], n1[2]],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n2[0], n2[1], n2[2]],
-        [0,     0,     0,     0,     0,     0,
-            0,     0,     0,     n3[0], n3[1], n3[2]]
-    ])
+    n1 = np.array([dx, dy, dz])/L
+    n2 = np.cross(eo, n1)
+    n2 = n2/np.sqrt(n2 @ n2)
+    n3 = np.cross(n1, n2)
+
+    # Transformation from global to local directions, for the displacements and
+    # rotations in each node
+    G = np.zeros((12, 12))
+    for i in (0, 3, 6, 9):
+        G[i, i:i+3] = n1
+        G[i+1, i:i+3] = n2
+        G[i+2, i:i+3] = n3
 
     Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
@@ -2698,92 +2610,56 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-23 (Python version)
     """
-    E, Gs, A, Iy, Iz, Kv = ep
-    DEA = E*A 
+    E, Gm, A, Iy, Iz, Kv = ep
+    DEA = E*A
     DEIz = E*Iz
     DEIy = E*Iy
-    DGK = Gs*Kv
+    DGK = Gm*Kv
 
-    qX = 0.
-    qY = 0.
-    qZ = 0.
-    qW = 0.
-    if eq is not None:
-        qX, qY, qZ, qW = eq
+    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else eq
 
-    ne = 2
-    if nep is not None:
-        ne = nep
+    ne = 2 if nep is None else nep
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
-    n1 = np.array([dx, dy, dz])/L
-    
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
+
+    # Local directions: n1 along the element, n2 perpendicular to n1 and eo
     eo = np.asarray(eo, dtype=float).reshape(3)
-    lc = np.sqrt(eo @ eo)
-    eo1= np.array(eo/lc)
-    n2a = np.cross(eo1,n1)
-    n2al = np.sqrt(n2a @ n2a.T)
-    n2=n2a/n2al
-    
-    n3 = np.cross(n1,n2)
-        
-    G = np.array([
-        [n1[0], n1[1], n1[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n2[0], n2[1], n2[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n3[0], n3[1], n3[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n1[0], n1[1], n1[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n2[0], n2[1], n2[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n3[0], n3[1], n3[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n1[0], n1[1], n1[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n2[0], n2[1], n2[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n3[0], n3[1], n3[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n1[0], n1[1], n1[2]],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n2[0], n2[1], n2[2]],
-        [0,     0,     0,     0,     0,     0,
-            0,     0,     0,     n3[0], n3[1], n3[2]]
-    ])
+    n1 = np.array([dx, dy, dz])/L
+    n2 = np.cross(eo, n1)
+    n2 = n2/np.sqrt(n2 @ n2)
+    n3 = np.cross(n1, n2)
+
+    # Transformation from global to local directions, for the displacements and
+    # rotations in each node
+    G = np.zeros((12, 12))
+    for i in (0, 3, 6, 9):
+        G[i, i:i+3] = n1
+        G[i+1, i:i+3] = n2
+        G[i+2, i:i+3] = n3
 
     edl = G @ np.reshape(ed, (12, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[6]
-    ])
+    a1 = edl[[0, 6]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[5],
-        edl[7],
-        edl[11]
-    ])
+    a2 = edl[[1, 5, 7, 11]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
     a3 = np.array([
@@ -2794,61 +2670,63 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     ])
     C3 = C2
     C3a = C3 @ a3
-  
-    a4 = np.array([
-        edl[3],
-        edl[9]
-    ])
+
+    a4 = edl[[3, 9]]
     C4 = C1
     C4a = C4 @ a4
-  
-    X = np.linspace(0., L, ne).reshape(ne,1)  
-    #X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-    if DEA != 0:
-       u = u-(X**2-L*X)*qX/(2*DEA)
-       du = du-(2*X-L)*qX/(2*DEA)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    d2v=np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+    if DEA != 0:
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
     if DEIz != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEIz)
-       d2v = d2v+(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEIz)
-       d3v = d3v+(2*X - L*one)*qY/(2*DEIz)
- 
-    w = np.concatenate((one,  X, X**2, X**3), 1) @ C3a
-    d2w = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C3a
-    d3w = np.concatenate((zero, zero, zero, 6*one), 1) @ C3a
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEIz)
+        d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEIz)
+        d3v = d3v + (2*X - L)*qY/(2*DEIz)
+
+    # Deflection w and its derivatives
+    w = np.hstack((one, X, X**2, X**3)) @ C3a
+    d2w = np.hstack((zero, zero, 2*one, 6*X)) @ C3a
+    d3w = np.hstack((zero, zero, zero, 6*one)) @ C3a
     if DEIy != 0:
-       w = w+(X**4 - 2*L*X**3 + L**2*X**2)*qZ/(24*DEIy)
-       d2w = d2w+(6*X**2 - 6*L*X + L**2*one)*qZ/(12*DEIy)
-       d3w = d3w+(2*X - L*one)*qZ/(2*DEIy)
- 
-    fi = np.concatenate((one,  X), 1) @ C4a
-    dfi = np.concatenate((zero,  one), 1) @ C4a
+        w = w + (X**4 - 2*L*X**3 + L**2*X**2)*qZ/(24*DEIy)
+        d2w = d2w + (6*X**2 - 6*L*X + L**2)*qZ/(12*DEIy)
+        d3w = d3w + (2*X - L)*qZ/(2*DEIy)
+
+    # Rotation fi around the element and its derivative
+    fi = np.hstack((one, X)) @ C4a
+    dfi = np.hstack((zero, one)) @ C4a
     if DGK != 0:
-       fi = fi-(X**2-L*X)*qW/(2*DGK)
-       dfi = dfi-(2*X-L)*qW/(2*DGK)
+        fi = fi - (X**2 - L*X)*qW/(2*DGK)
+        dfi = dfi - (2*X - L)*qW/(2*DGK)
+
+    # Section forces
     N = DEA*du
     Mz = DEIz*d2v
-    Vy = -DEIz*d3v 
+    Vy = -DEIz*d3v
     My = -DEIy*d2w
     Vz = -DEIy*d3w
     T = DGK*dfi
-    es = np.concatenate((N, Vy, Vz, T, My, Mz), 1)
-    edi = np.concatenate((u, v, w, fi), 1)
+    es = np.hstack((N, Vy, Vz, T, My, Mz))
+    edi = np.hstack((u, v, w, fi))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 _DETJ_ERROR = ("ex, ey: detJ is not positive. Number the nodes counterclockwise (in 3D: bottom "
                "face first, then the top face), and check that the element is not too distorted")

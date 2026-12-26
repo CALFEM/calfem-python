@@ -270,6 +270,14 @@ def test_ep_as_float_array(name):
         np.testing.assert_array_equal(x, y)
 
 
+@pytest.mark.parametrize("name", FORCES)
+def test_points_along_element(name):
+    """Rounding used to give one point too many, for example for L=3.3, nep=11."""
+    args = [[0.0, 3.3], *([0.0, 0.0] if a in (Y2, Z2) else a for a in FORCES[name][1:])]
+    *_, eci = getattr(cfc, name)(*args, nep=11)
+    np.testing.assert_allclose(eci, np.linspace(0, 3.3, 11).reshape(11, 1))
+
+
 def test_other_invalid_input():
     with pytest.raises(ValueError, match="ep must have"):
         cfc.beam2de(X2, Y2, [2.0, 1.0, 1.0])
