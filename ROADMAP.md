@@ -62,13 +62,13 @@ element loop.
   - [x] Triangles and quads made of triangles, `ValueError` for clockwise nodes
   - [x] Springs, bars and beams: names and layout
   - [x] `platre`: explain where the formula comes from (`tests/test_platre.py`)
-- [ ] 1.2 Docstrings with a tested example and a link to the function's page in the
+- [x] 1.2 Docstrings with a tested example and a link to the function's page in the
       CALFEM manual. The theory is in the manual, not in the docstrings
   - [x] Pattern: `plante`
   - [x] Springs and bars
   - [x] Beams
   - [x] Flow elements
-  - [ ] Solid elements and `platre`
+  - [x] Solid elements and `platre`
 - [ ] 1.3 Public shape functions, Gauss points and Jacobians
 - [ ] 1.4 Template and checker for writing your own element
 - [ ] 1.5 New elements, only when a course needs them

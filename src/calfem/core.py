@@ -4553,9 +4553,11 @@ def plante(ex, ey, ep, D, eq=None):
 
 def plants(ex, ey, ep, D, ed):
     """
-    Calculate element normal and shear stress for a triangular plane stress or plane strain element.
+    Calculate stresses and strains in a triangular plane stress or plane strain element.
 
     The shape of ex decides if the input is one or several elements.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plants.html
 
     Parameters
     ----------
@@ -4564,21 +4566,44 @@ def plants(ex, ey, ep, D, ed):
     ey : array_like
         Element node y-coordinates [y1, y2, y3], or one such row per element.
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u6], or one such row per
-        element.
+        Displacements [u1, u2, ..., u6], or one such row per element.
 
     Returns
     -------
     es : ndarray
-        Element stress matrix, one row for each element.
-        Each row contains [sigx, sigy, [sigz], tauxy].
+        Stresses, one row per element. A row is [sigx, sigy, tauxy] if D is
+        3x3 and [sigx, sigy, sigz, tauxy] if D is 4x4. A 6x6 D adds two zeros.
     et : ndarray
-        Element strain matrix, one row for each element.
-        Each row contains [epsx, epsy, [epsz], gamxy].
+        Strains, same shape as es. A row is [epsx, epsy, gamxy] or
+        [epsx, epsy, epsz, gamxy].
+
+    Raises
+    ------
+    ValueError
+        If ptype is not 1 or 2, or the arrays do not have the same number of elements.
+
+    See Also
+    --------
+    plante : Stiffness matrix of the element.
+    plantf : Internal forces from the stresses.
+
+    Examples
+    --------
+    Node 2 moves 0.1 in the x-direction, so the strain epsx is 0.1. In plane strain the
+    4x4 D also gives the stress sigz:
+
+    >>> import calfem.core as cfc
+    >>> D = cfc.hooke(2, 10, 0.25)
+    >>> es, et = cfc.plants([0, 1, 0], [0, 0, 1], [2, 1], D, [0, 0, 0.1, 0, 0, 0])
+    >>> print(et.round(3))
+    [[0.1 0.  0.  0. ]]
+    >>> print(es.round(3))
+    [[1.2 0.4 0.4 0. ]]
     """
     ptype = ep[0]
     D = np.asarray(D, dtype=float)
@@ -4630,23 +4655,47 @@ def plants(ex, ey, ep, D, ed):
 
 def plantf(ex, ey, ep, es):
     """
-    Compute internal element force vector in a triangular element in plane stress or plane strain.
+    Compute the internal forces in a triangular plane stress or plane strain element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plantf.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     es : array_like
-        Element stress matrix [[sigx, sigy, [sigz], tauxy], [...]], one row for each element.
+        Stresses from plants, [sigx, sigy, tauxy] or [sigx, sigy, sigz, tauxy].
 
     Returns
     -------
     fe : ndarray
-        Internal force vector [[f1], [f2], ..., [f6]], shape (6, 1).
+        Internal forces [[f1], [f2], ..., [f6]], shape (6, 1).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, ptype is not 1 or 2, or es does
+        not have 3 or 4 values.
+
+    See Also
+    --------
+    plants : Stresses and strains in the element.
+    plante : Stiffness matrix of the element.
+
+    Examples
+    --------
+    The stress sigx = 4 on the vertical side with length 1 and thickness 1 gives the
+    force -4, shared by nodes 1 and 3. Node 2 balances them:
+
+    >>> import calfem.core as cfc
+    >>> fe = cfc.plantf([0, 1, 0], [0, 0, 1], [1, 1], [4, 0, 0])
+    >>> print(fe[0::2].T)
+    [[-2.  2.  0.]]
     """
     ptype, t = ep
     if ptype not in (1, 2):
@@ -4694,29 +4743,59 @@ def platre(ex, ey, ep, D, eq=None):
     """
     Calculate the stiffness matrix for a rectangular plate element.
 
-    NOTE! Element sides must be parallel to the coordinate axis.
+    The sides of the element must be parallel to the x- and y-axis. The degrees of freedom
+    in each node are the deflection and the rotations about the x- and y-axis.
 
     Theory: https://calfem-python-manual.readthedocs.io/en/latest/platre.html
 
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise from the lower
+        left corner.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
-    ep : array_like
-        Element properties [t], where t is thickness.
+        Element node y-coordinates [y1, y2, y3, y4].
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix for plane stress.
-    eq : array_like, optional
-        Load per unit area [qz].
+        Constitutive matrix for plane stress from hooke, 3x3, with D13 = D23 = 0.
+    eq : float or array_like, optional
+        Load qz per unit area.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (12, 12).
     fe : ndarray, optional
-        Equivalent nodal forces, shape (12, 1), if eq is not None.
+        Element load vector, shape (12, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the element is not a rectangle with sides parallel to the axes, the nodes
+        are in the wrong order, D13 or D23 is not zero, or eq has more than one
+        value.
+
+    See Also
+    --------
+    hooke : Constitutive matrix D.
+
+    Examples
+    --------
+    A square with side 2 and the load 3. Each node carries a quarter of the total load 12
+    and two moments:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(1, 12, 0)
+    >>> Ke, fe = cfc.platre(ex, ey, 1, D, 3)
+    >>> print(Ke.shape)
+    (12, 12)
+    >>> print(fe.reshape(4, 3))
+    [[ 3.  1. -1.]
+     [ 3.  1.  1.]
+     [ 3. -1.  1.]
+     [ 3. -1. -1.]]
     """
     x1, x2, x3, x4 = np.asarray(ex, dtype=float).reshape(-1)
     y1, y2, y3, y4 = np.asarray(ey, dtype=float).reshape(-1)
@@ -4811,25 +4890,54 @@ def planqe(ex, ey, ep, D, eq=None):
     """
     Calculate the stiffness matrix for a quadrilateral plane stress or plane strain element.
 
+    The element is made of four triangles that meet in the middle.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/planqe.html
+
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is element thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
+        Body force [bx, by], force per unit volume.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (8, 8).
     fe : ndarray, optional
-        Equivalent nodal forces, if eq is provided.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, or ptype is not 1 or 2.
+
+    See Also
+    --------
+    planqs : Stresses and strains in the element.
+    plante : The triangles in the element.
+
+    Examples
+    --------
+    A square with side 2, thickness 1 and weight 3 per unit volume. Each node carries a
+    quarter of the total weight 12. The small horizontal forces add up to zero:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(1, 8, 0)
+    >>> Ke, fe = cfc.planqe(ex, ey, [1, 1], D, [0, -3])
+    >>> print(Ke[0].round(3))
+    [ 4.333  1.    -2.333 -1.    -1.667 -1.    -0.333  1.   ]
+    >>> print(fe.T.round(3))
+    [[-0.333 -3.     0.333 -3.    -0.333 -3.     0.333 -3.   ]]
     """
     b = [0.0, 0.0] if eq is None else eq
 
@@ -4862,30 +4970,61 @@ def planqe(ex, ey, ep, D, eq=None):
 
 def planqs(ex, ey, ep, D, ed, eq=None):
     """
-    Calculate element normal and shear stress for a quadrilateral plane stress or plane strain element.
+    Calculate stresses and strains in a quadrilateral plane stress or plane strain element.
+
+    The result is the mean value of the four triangles in the element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/planqs.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u8].
+        Displacements [u1, u2, ..., u8].
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
+        Body force [bx, by], force per unit volume.
 
     Returns
     -------
     es : ndarray
-        Element stresses [[sigx, sigy, (sigz), tauxy]], one row, shape (1, 3)
-        or (1, 4) depending on the size of D.
+        Stresses, one row. A row is [sigx, sigy, tauxy] if D is
+        3x3 and [sigx, sigy, sigz, tauxy] if D is 4x4. A 6x6 D adds two zeros.
     et : ndarray
-        Element strains [[epsx, epsy, (epsz), gamxy]], same shape as es.
+        Strains, same shape as es. A row is [epsx, epsy, gamxy] or
+        [epsx, epsy, epsz, gamxy].
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, ptype is not 1 or 2, or ex, ey or
+        ed has the wrong number of values.
+
+    See Also
+    --------
+    planqe : Stiffness matrix of the element.
+
+    Examples
+    --------
+    A square with side 2 is stretched 0.2 in the x-direction, so epsx is 0.1.
+    The stresses are sigx, sigy and sigz:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(2, 10, 0.25)
+    >>> ed = [0, 0, 0.2, 0, 0.2, 0, 0, 0]
+    >>> es, et = cfc.planqs(ex, ey, [2, 1], D, ed)
+    >>> print(et[0, 0].round(3))
+    0.1
+    >>> print(es[0, :3].round(3))
+    [1.2 0.4 0.4]
     """
     b = [0.0, 0.0] if eq is None else eq
     if np.size(ex) != 4 or np.size(ey) != 4 or np.size(ed) != 8:
@@ -4931,27 +5070,56 @@ def planqs(ex, ey, ep, D, ed, eq=None):
 
 def plani4e(ex, ey, ep, D, eq=None):
     """
-    Calculate the stiffness matrix for a 4 node isoparametric element in plane strain or plane stress.
-    
+    Calculate the stiffness matrix for a 4 node isoparametric plane stress or plane strain
+    element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plani4e.html
+
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t, ir], where ptype is analysis type, t is thickness, and ir is integration rule.
+        Element properties [ptype, t, ir], where ptype is 1 for plane stress and
+        2 for plane strain, t is the thickness and ir is the number of Gauss points
+        in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
-    
+        Body force [bx, by], force per unit volume.
+
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (8, 8).
     fe : ndarray, optional
-        Equivalent nodal forces, shape (8, 1), if eq is provided.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ptype or
+        ir is not allowed.
+
+    See Also
+    --------
+    plani4s : Stresses and strains in the element.
+
+    Examples
+    --------
+    A square with side 2, thickness 1 and weight 3 per unit volume. Each node carries a
+    quarter of the total weight 12:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(2, 21.6, 0.2)
+    >>> Ke, fe = cfc.plani4e(ex, ey, [2, 1, 2], D, [0, -3])
+    >>> print(Ke[0].round(3))
+    [11.    3.75 -6.5  -0.75 -5.5  -3.75  1.    0.75]
+    >>> print(fe.T.round(3))
+    [[ 0. -3.  0. -3.  0. -3.  0. -3.]]
     """
     ptype, t, ir = ep
     D = _plane_D(D, ptype)
@@ -5002,39 +5170,64 @@ def plani4e(ex, ey, ep, D, eq=None):
 
 def plani4s(ex, ey, ep, D, ed):
     """
-    Calculate element stresses and strains for a 4 node isoparametric
-    element in plane strain or plane stress.
+    Calculate stresses and strains in a 4 node isoparametric plane stress or plane strain
+    element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plani4s.html
 
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t, ir], where ptype is analysis type
-        (1: plane stress, 2: plane strain), t is thickness, and ir is
-        integration rule.
+        Element properties [ptype, t, ir], where ptype is 1 for plane stress and
+        2 for plane strain, t is the thickness and ir is the number of Gauss points
+        in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix, 3x3, or 4x4/6x6 to also obtain the
-        out-of-plane components.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u8].
+        Displacements [u1, u2, ..., u8].
 
     Returns
     -------
     es : ndarray
-        Element stress matrix, one row for each integration point, in the
-        same order as in plani4e. Each row contains [sigx, sigy, tauxy] if
-        D is 3x3, otherwise [sigx, sigy, sigz, tauxy] (followed by zeros
-        for a 6x6 D).
+        Stresses, one row per Gauss point. A row is [sigx, sigy, tauxy] if D is
+        3x3 and [sigx, sigy, sigz, tauxy] if D is 4x4. A 6x6 D adds two zeros.
     et : ndarray
-        Element strain matrix, one row for each integration point.
-        Each row contains [epsx, epsy, gamxy] if D is 3x3, otherwise
-        [epsx, epsy, epsz, gamxy] (followed by zeros for a 6x6 D).
+        Strains, same shape as es. A row is [epsx, epsy, gamxy] or
+        [epsx, epsy, epsz, gamxy].
     eci : ndarray
-        Integration point coordinates, one row [x, y] for each integration
-        point.
+        Coordinates of the Gauss points [x, y], shape (ngp, 2), where ngp is the
+        number of Gauss points.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ptype or
+        ir is not allowed.
+
+    See Also
+    --------
+    plani4e : Stiffness matrix of the element.
+
+    Examples
+    --------
+    Bending of a square with side 2. The strain epsx varies with y and is zero in the
+    middle, y = 1:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(1, 10, 0)
+    >>> ed = [0.1, 0, -0.1, 0, 0.1, 0, -0.1, 0]
+    >>> es, et, eci = cfc.plani4s(ex, ey, [1, 1, 2], D, ed)
+    >>> print(eci[:, 1].round(3))
+    [0.423 0.423 1.577 1.577]
+    >>> print(et[:, 0].round(3))
+    [-0.058 -0.058  0.058  0.058]
+    >>> print(es[:, 0].round(3))
+    [-0.577 -0.577  0.577  0.577]
     """
     ptype, t, ir = ep
     D = np.asarray(D, dtype=float)
@@ -5099,29 +5292,57 @@ def plani4s(ex, ey, ep, D, ed):
 
 def soli8e(ex, ey, ez, ep, D, eq=None):
     """
-    Calculate the stiffness matrix (and optionally load vector) for an 8-node (brick) isoparametric element.
+    Calculate the stiffness matrix for an 8 node isoparametric solid element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/soli8e.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
-    ep : array_like
-        Element properties [ir], where ir is the integration rule.
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 6x6.
     eq : array_like, optional
-        Body force vector [bx, by, bz], where bx, by, bz are body forces in x, y, z directions.
+        Body force [bx, by, bz], force per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element stiffness matrix.
+        Element stiffness matrix, shape (24, 24).
     fe : ndarray, optional
-        Equivalent nodal forces, if eq is not None.
+        Element load vector, shape (24, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    soli8s : Stresses and strains in the element.
+
+    Examples
+    --------
+    A cube with side 2 and weight 3 per unit volume. Each node carries an eighth of the
+    total weight 24. The forces in the first two nodes:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = cfc.hooke(4, 10, 0.25)
+    >>> Ke, fe = cfc.soli8e(ex, ey, ez, 2, D, [0, 0, -3])
+    >>> print(Ke.shape)
+    (24, 24)
+    >>> print(fe[:6].T.round(3))
+    [[ 0.  0. -3.  0.  0. -3.]]
 
     History
     -------
@@ -5189,38 +5410,66 @@ def soli8e(ex, ey, ez, ep, D, eq=None):
 
 def soli8s(ex, ey, ez, ep, D, ed):
     """
-    Calculate element normal and shear stress for an 8-node (brick) isoparametric element.
+    Calculate stresses and strains in an 8 node isoparametric solid element.
+
+    The return order was (et, es, eci) before version 4.0.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/soli8s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
-    ep : array_like
-        Element properties [Ir], where Ir is the integration rule.
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 6x6.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u24].
+        Displacements [u1, u2, ..., u24].
 
     Returns
     -------
     es : ndarray
-        Element stress matrix, one row for each integration point.
-        Each row contains [sigx, sigy, sigz, sigxy, sigxz, sigyz].
+        Stresses [sigx, sigy, sigz, tauxy, tauxz, tauyz] in each Gauss point, shape
+        (ngp, 6), where ngp is the number of Gauss points.
     et : ndarray
-        Element strain matrix, one row for each integration point.
-        Each row contains [epsx, epsy, epsz, gamxy, gamxz, gamyz].
+        Strains [epsx, epsy, epsz, gamxy, gamxz, gamyz], same shape as es.
     eci : ndarray
-        Integration point coordinates, one row [x, y, z] for each
-        integration point.
+        Coordinates of the Gauss points [x, y, z], shape (ngp, 3).
 
-    Note
-    ----
-    The return order was (et, es, eci) before version 4.0.
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    soli8e : Stiffness matrix of the element.
+
+    Examples
+    --------
+    A cube with side 2, where the top face moves up 0.2, so epsz is 0.1 everywhere.
+    The strain epsz and the stresses sigx, sigy and sigz in the first of the 8 Gauss
+    points:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = cfc.hooke(4, 10, 0.25)
+    >>> ed = [0, 0, 0]*4 + [0, 0, 0.2]*4
+    >>> es, et, eci = cfc.soli8s(ex, ey, ez, 2, D, ed)
+    >>> print(es.shape)
+    (8, 6)
+    >>> print(et[0, 2].round(3))
+    0.1
+    >>> print(es[0, :3].round(3))
+    [0.4 0.4 1.2]
 
     History
     -------
