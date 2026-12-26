@@ -221,6 +221,31 @@ def test_one_value_property(name):
     np.testing.assert_array_equal(a, b)
 
 
+ISOPARAMETRIC = ["flw2i4e", "flw2i8e", "flw3i8e", "plani4e", "soli8e",
+                 "flw2i4s", "flw2i8s", "flw3i8s", "plani4s", "soli8s"]
+
+
+@pytest.mark.parametrize("name", ISOPARAMETRIC)
+def test_clockwise_nodes(name):
+    """Mirrored elements have detJ < 0 and would give Ke with the wrong sign."""
+    args = STIFFNESS[name] if name in STIFFNESS else STRESSES[name][0]
+    mirrored = ([-x for x in args[0]], *args[1:])
+    getattr(cfc, name)(*args)
+    with pytest.raises(ValueError, match="detJ is not positive"):
+        getattr(cfc, name)(*mirrored)
+
+
+@pytest.mark.parametrize("name", ISOPARAMETRIC)
+def test_ep_as_float_array(name):
+    """ir can be 2.0, which it becomes when ep is an array."""
+    args = STIFFNESS[name] if name in STIFFNESS else STRESSES[name][0]
+    i = 3 if "3i8" in name or "soli8" in name else 2
+    a = getattr(cfc, name)(*args)
+    b = getattr(cfc, name)(*args[:i], np.array(args[i], dtype=float), *args[i + 1:])
+    for x, y in zip(np.atleast_1d(a), np.atleast_1d(b)) if not isinstance(a, tuple) else zip(a, b):
+        np.testing.assert_array_equal(x, y)
+
+
 def test_other_invalid_input():
     with pytest.raises(ValueError, match="ep must have"):
         cfc.beam2de(X2, Y2, [2.0, 1.0, 1.0])

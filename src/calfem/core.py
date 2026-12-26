@@ -2850,6 +2850,65 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
         return es, edi, eci
  
 
+_DETJ_ERROR = ("ex, ey: detJ is not positive. Number the nodes counterclockwise (in 3D: bottom "
+               "face first, then the top face), and check that the element is not too distorted")
+
+
+def _gauss_points(ir, dim):
+    """
+    Return the Gauss points of a square (dim=2) or a cube (dim=3) as a list of
+    (xsi, eta, w) or (xsi, eta, zet, w), with ir points in each direction.
+    """
+    if ir == 1:
+        x = [0.0]
+        w = [2.0]
+    elif ir == 2:
+        x = [-1/np.sqrt(3), 1/np.sqrt(3)]
+        w = [1.0, 1.0]
+    elif ir == 3:
+        x = [-np.sqrt(3/5), 0.0, np.sqrt(3/5)]
+        w = [5/9, 8/9, 5/9]
+    else:
+        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
+
+    n = len(x)
+
+    if dim == 2:
+        # xsi varies fastest, then eta
+        return [(x[i], x[j], w[i]*w[j]) for j in range(n) for i in range(n)]
+
+    if ir == 2:
+        # The same order as the nodes of the 8 node element
+        g = x[1]
+        return [(-g, -g, -g, 1.0), (g, -g, -g, 1.0), (g, g, -g, 1.0), (-g, g, -g, 1.0),
+                (-g, -g,  g, 1.0), (g, -g,  g, 1.0), (g, g,  g, 1.0), (-g, g,  g, 1.0)]
+
+    # xsi varies fastest, then eta, then zet
+    return [(x[i], x[j], x[k], w[i]*w[j]*w[k])
+            for k in range(n) for j in range(n) for i in range(n)]
+
+
+def _plane_D(D, ptype):
+    """
+    Return the 3x3 constitutive matrix for sigx, sigy and tauxy.
+
+    A larger D also contains sigz. It is reduced with sigz = 0 for plane stress
+    (ptype=1) and epsz = 0 for plane strain (ptype=2).
+    """
+    if ptype not in (1, 2):
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
+
+    D = np.asarray(D, dtype=float)
+    if len(D) == 3:
+        return D
+
+    xy = np.ix_([0, 1, 3], [0, 1, 3])
+    if ptype == 1:
+        C = np.linalg.inv(D)
+        return np.linalg.inv(C[xy])
+    return D[xy]
+
+
 def flw2te(ex, ey, ep, D, eq=None):
     """
     Compute element stiffness (conductivity) matrix for a triangular field element.
@@ -3192,123 +3251,40 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector, shape (4, 1), if eq is not None.
     """
+    t, ir = ep
     D = np.asarray(D)
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
+    q = 0.0 if eq is None else _one_value(eq, "eq")
+    coords = np.array([ex, ey]).reshape(2, 4).T
+
+    Ke = np.zeros((4, 4))
+    fe = np.zeros((4, 1))
+
+    for xsi, eta, w in _gauss_points(ir, 2):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ]])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
+
+        Ke += B.T @ D @ B * t*detJ*w
+        fe += N.T * q * t*detJ*w
 
     if eq is None:
-        q = 0
-    else:
-        q = _one_value(eq, "eq")
+        return Ke
+    return Ke, fe
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
-    
-    # Make sure w is a 2D array
-    w = np.asarray(w)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-        
-    # Compute the weight products - handle both matrix and array cases safely
-    if w.shape[1] >= 2:
-        wp = w[:, 0] * w[:, 1]
-    else:
-        # Handle the case where w might only have one column
-        wp = w[:, 0]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
-
-    # Calculate shape functions and derivatives
-    N = np.multiply((1-xsi), (1-eta))/4.
-    N = np.column_stack((N, np.multiply((1+xsi), (1-eta))/4.))
-    N = np.column_stack((N, np.multiply((1+xsi), (1+eta))/4.))
-    N = np.column_stack((N, np.multiply((1-xsi), (1+eta))/4.))
-
-    dNr = np.zeros((r2, 4))
-    dNr[0:r2:2, 0] = -(1-eta)/4.
-    dNr[0:r2:2, 1] = (1-eta)/4.
-    dNr[0:r2:2, 2] = (1+eta)/4.
-    dNr[0:r2:2, 3] = -(1+eta)/4.
-    dNr[1:r2+1:2, 0] = -(1-xsi)/4.
-    dNr[1:r2+1:2, 1] = -(1+xsi)/4.
-    dNr[1:r2+1:2, 2] = (1+xsi)/4.
-    dNr[1:r2+1:2, 3] = (1-xsi)/4.
-
-    Ke1 = np.zeros((4, 4))
-    fe1 = np.zeros((4, 1))
-    
-    # Convert ex and ey to arrays and combine for JT calculation
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    JT = dNr @ coords
-
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant == 0")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-
-        Ke1 = Ke1 + B.T @ D @ B * detJ * wp[i]
-        fe1 = fe1 + N[i, :].reshape(-1, 1) * detJ * wp[i]
-
-    if eq is None:
-        return Ke1 * t
-    else:
-        return Ke1 * t, fe1 * t * q
 
 def flw2i4s(ex, ey, ep, D, ed):
     """
@@ -3338,127 +3314,43 @@ def flw2i4s(ex, ey, ep, D, ed):
     eci : ndarray
         Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
     """
+    t, ir = ep
     D = np.asarray(D)
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
+    coords = np.array([ex, ey]).reshape(2, 4).T
+    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
-    
-    # Make sure w is a 2D array
-    w = np.asarray(w)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-        
-    # We don't need wp for this function, so no need to compute it
+    points = _gauss_points(ir, 2)
+    ngp = len(points)
+    es = np.zeros((len(ed)*ngp, 2))
+    et = np.zeros((len(ed)*ngp, 2))
+    eci = np.zeros((ngp, 2))
 
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
+    for i, (xsi, eta, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ]])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
 
-    N = np.multiply((1-xsi), (1-eta))/4.
-    N = np.column_stack((N, np.multiply((1+xsi), (1-eta))/4.))
-    N = np.column_stack((N, np.multiply((1+xsi), (1+eta))/4.))
-    N = np.column_stack((N, np.multiply((1-xsi), (1+eta))/4.))
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    dNr = np.zeros((r2, 4))
-    dNr[0:r2:2, 0] = -(1-eta)/4.
-    dNr[0:r2:2, 1] = (1-eta)/4.
-    dNr[0:r2:2, 2] = (1+eta)/4.
-    dNr[0:r2:2, 3] = -(1+eta)/4.
-    dNr[1:r2+1:2, 0] = -(1-xsi)/4.
-    dNr[1:r2+1:2, 1] = -(1+xsi)/4.
-    dNr[1:r2+1:2, 2] = (1+xsi)/4.
-    dNr[1:r2+1:2, 3] = (1-xsi)/4.
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
 
-    # Calculate Gauss point locations (for output)
-    # Use numpy arrays instead of matrix multiplication
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    eci = N @ coords
-    
-    # Ensure ed is properly shaped for calculations
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    # Get the number of rows in ed
-    red = ed.shape[0]
-    
-    JT = dNr @ coords
-
-    es = np.zeros((ngp*red, 2))
-    et = np.zeros((ngp*red, 2))
-    
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant == 0")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-
-        # Process each row of ed
-        for j in range(red):
-            # Ensure ed row is a column vector for matrix multiplications
-            ed_row = np.asarray(ed[j]).reshape(-1, 1)  # (8,1)
-            # Compute flow (es) and gradient (et)
-            p1 = -D @ B @ ed_row    # (2,1)
-            p2 = B @ ed_row         # (2,1)
-            # Flatten to shape (2,) before assigning to row slices
-            es[i + j*ngp, :] = p1.flatten()
-            et[i + j*ngp, :] = p2.flatten()
+        eci[i] = N @ coords
+        for j, a in enumerate(ed):
+            et[j*ngp + i] = B @ a
+            es[j*ngp + i] = -D @ B @ a
 
     return es, et, eci
+
 
 def flw2i8e(ex, ey, ep, D, eq=None):
     """
@@ -3486,162 +3378,50 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector, shape (8, 1), if eq is not None.
     """
+    t, ir = ep
     D = np.asarray(D)
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
+    q = 0.0 if eq is None else _one_value(eq, "eq")
+    coords = np.array([ex, ey]).reshape(2, 8).T
+
+    Ke = np.zeros((8, 8))
+    fe = np.zeros((8, 1))
+
+    for xsi, eta, w in _gauss_points(ir, 2):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
+            -(1+xsi)*(1-eta)*(1-xsi+eta)/4,
+            -(1+xsi)*(1+eta)*(1-xsi-eta)/4,
+            -(1-xsi)*(1+eta)*(1+xsi-eta)/4,
+            (1-xsi**2)*(1-eta)/2,
+            (1+xsi)*(1-eta**2)/2,
+            (1-xsi**2)*(1+eta)/2,
+            (1-xsi)*(1-eta**2)/2
+        ]])
+        dNr = np.array([
+            [(1-eta)*(2*xsi+eta)/4, (1-eta)*(2*xsi-eta)/4,
+             (1+eta)*(2*xsi+eta)/4, (1+eta)*(2*xsi-eta)/4,
+             -xsi*(1-eta), (1-eta**2)/2, -xsi*(1+eta), -(1-eta**2)/2],
+            [(1-xsi)*(2*eta+xsi)/4, (1+xsi)*(2*eta-xsi)/4,
+             (1+xsi)*(2*eta+xsi)/4, (1-xsi)*(2*eta-xsi)/4,
+             -(1-xsi**2)/2, -eta*(1+xsi), (1-xsi**2)/2, -eta*(1-xsi)]
+        ])
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
+
+        Ke += B.T @ D @ B * t*detJ*w
+        fe += N.T * q * t*detJ*w
 
     if eq is None:
-        q = 0
-    else:
-        q = _one_value(eq, "eq")
+        return Ke
+    return Ke, fe
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
-    
-    # Make sure w is a 2D array
-    w = np.asarray(w)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-        
-    # Compute the weight products - handle both matrix and array cases safely
-    if w.shape[1] >= 2:
-        wp = w[:, 0] * w[:, 1]
-    else:
-        # Handle the case where w might only have one column
-        wp = w[:, 0]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
-
-    N = np.multiply(np.multiply(-(1-xsi), (1-eta)), (1+xsi+eta))/4.
-    N = np.column_stack((
-        N, 
-        np.multiply(np.multiply(-(1+xsi), (1-eta)), (1-xsi+eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1+xsi), (1+eta)), (1-xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1-xsi), (1+eta)), (1+xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1-eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1+xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1+eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-
-    dNr = np.zeros((r2, 8))
-    dNr[0:r2:2, 0] = -(-np.multiply((1-eta), (1+xsi+eta)) +
-                       np.multiply((1-xsi), (1-eta)))/4.
-    dNr[0:r2:2, 1] = -(np.multiply((1-eta), (1-xsi+eta)) -
-                       np.multiply((1+xsi), (1-eta)))/4.
-    dNr[0:r2:2, 2] = -(np.multiply((1+eta), (1-xsi-eta)) -
-                       np.multiply((1+xsi), (1+eta)))/4.
-    dNr[0:r2:2, 3] = -(-np.multiply((1+eta), (1+xsi-eta)) +
-                       np.multiply((1-xsi), (1+eta)))/4.
-    dNr[0:r2:2, 4] = -np.multiply(xsi, (1-eta))
-    dNr[0:r2:2, 5] = (1-np.multiply(eta, eta))/2.
-    dNr[0:r2:2, 6] = -np.multiply(xsi, (1+eta))
-    dNr[0:r2:2, 7] = -(1-np.multiply(eta, eta))/2.
-    dNr[1:r2+1:2, 0] = -(-np.multiply((1-xsi), (1+xsi+eta)) +
-                         np.multiply((1-xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 1] = -(-np.multiply((1+xsi), (1-xsi+eta)) +
-                         np.multiply((1+xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 2] = -(np.multiply((1+xsi), (1-xsi-eta)) -
-                         np.multiply((1+xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 3] = -(np.multiply((1-xsi), (1+xsi-eta)) -
-                         np.multiply((1-xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 4] = -(1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 5] = -np.multiply(eta, (1+xsi))
-    dNr[1:r2+1:2, 6] = (1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 7] = -np.multiply(eta, (1-xsi))
-
-    Ke1 = np.zeros((8, 8))
-    fe1 = np.zeros((8, 1))
-    
-    # Convert ex and ey to arrays and combine for JT calculation
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    JT = dNr @ coords
-
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobideterminanten lika med noll!")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-        Ke1 = Ke1 + B.T @ D @ B * detJ * wp[i]
-        fe1 = fe1 + N[i, :].reshape(-1, 1) * detJ * wp[i]
-
-    if eq is not None:
-        return Ke1*t, fe1*t*q
-    else:
-        return Ke1*t
 
 def flw2i8s(ex, ey, ep, D, ed):
     """
@@ -3671,167 +3451,53 @@ def flw2i8s(ex, ey, ep, D, ed):
     eci : ndarray
         Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
     """
+    t, ir = ep
     D = np.asarray(D)
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
+    coords = np.array([ex, ey]).reshape(2, 8).T
+    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
+    points = _gauss_points(ir, 2)
+    ngp = len(points)
+    es = np.zeros((len(ed)*ngp, 2))
+    et = np.zeros((len(ed)*ngp, 2))
+    eci = np.zeros((ngp, 2))
+
+    for i, (xsi, eta, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
+            -(1+xsi)*(1-eta)*(1-xsi+eta)/4,
+            -(1+xsi)*(1+eta)*(1-xsi-eta)/4,
+            -(1-xsi)*(1+eta)*(1+xsi-eta)/4,
+            (1-xsi**2)*(1-eta)/2,
+            (1+xsi)*(1-eta**2)/2,
+            (1-xsi**2)*(1+eta)/2,
+            (1-xsi)*(1-eta**2)/2
+        ]])
+        dNr = np.array([
+            [(1-eta)*(2*xsi+eta)/4, (1-eta)*(2*xsi-eta)/4,
+             (1+eta)*(2*xsi+eta)/4, (1+eta)*(2*xsi-eta)/4,
+             -xsi*(1-eta), (1-eta**2)/2, -xsi*(1+eta), -(1-eta**2)/2],
+            [(1-xsi)*(2*eta+xsi)/4, (1+xsi)*(2*eta-xsi)/4,
+             (1+xsi)*(2*eta+xsi)/4, (1-xsi)*(2*eta-xsi)/4,
+             -(1-xsi**2)/2, -eta*(1+xsi), (1-xsi**2)/2, -eta*(1-xsi)]
         ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
-    
-    # We don't need wp for this function, so no need to compute it
 
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    N = np.multiply(np.multiply(-(1-xsi), (1-eta)), (1+xsi+eta))/4.
-    N = np.column_stack((
-        N, 
-        np.multiply(np.multiply(-(1+xsi), (1-eta)), (1-xsi+eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1+xsi), (1+eta)), (1-xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1-xsi), (1+eta)), (1+xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1-eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1+xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1+eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-xsi), (1-np.multiply(eta, eta)))/2.
-    ))
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
 
-    dNr = np.zeros((r2, 8))
-    dNr[0:r2:2, 0] = -(-np.multiply((1-eta), (1+xsi+eta)) +
-                       np.multiply((1-xsi), (1-eta)))/4.
-    dNr[0:r2:2, 1] = -(np.multiply((1-eta), (1-xsi+eta)) -
-                       np.multiply((1+xsi), (1-eta)))/4.
-    dNr[0:r2:2, 2] = -(np.multiply((1+eta), (1-xsi-eta)) -
-                       np.multiply((1+xsi), (1+eta)))/4.
-    dNr[0:r2:2, 3] = -(-np.multiply((1+eta), (1+xsi-eta)) +
-                       np.multiply((1-xsi), (1+eta)))/4.
-    dNr[0:r2:2, 4] = -np.multiply(xsi, (1-eta))
-    dNr[0:r2:2, 5] = (1-np.multiply(eta, eta))/2.
-    dNr[0:r2:2, 6] = -np.multiply(xsi, (1+eta))
-    dNr[0:r2:2, 7] = -(1-np.multiply(eta, eta))/2.
-    dNr[1:r2+1:2, 0] = -(-np.multiply((1-xsi), (1+xsi+eta)) +
-                         np.multiply((1-xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 1] = -(-np.multiply((1+xsi), (1-xsi+eta)) +
-                         np.multiply((1+xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 2] = -(np.multiply((1+xsi), (1-xsi-eta)) -
-                         np.multiply((1+xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 3] = -(np.multiply((1-xsi), (1+xsi-eta)) -
-                         np.multiply((1-xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 4] = -(1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 5] = -np.multiply(eta, (1+xsi))
-    dNr[1:r2+1:2, 6] = (1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 7] = -np.multiply(eta, (1-xsi))
-
-    # Calculate Gauss point locations (for output)
-    # Use numpy arrays instead of matrix multiplication
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    eci = N @ coords
-    
-    # Ensure ed is properly shaped for calculations
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    # Get the number of rows in ed
-    red = ed.shape[0]
-    
-    JT = dNr @ coords
-
-    es = np.zeros((ngp*red, 2))
-    et = np.zeros((ngp*red, 2))
-    
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant == 0")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-
-        # Process each row of ed
-        for j in range(red):
-            # Ensure row vector is column shaped (n,1)
-            ed_row = np.asarray(ed[j]).reshape(-1, 1)
-            # Flow vector (negative conductivity * grad)
-            p1 = -D @ B @ ed_row   # shape (2,1)
-            # Gradient vector
-            p2 = B @ ed_row        # shape (2,1)
-            # Convert to 1D arrays
-            p1_arr = np.asarray(p1, dtype=float).flatten()
-            p2_arr = np.asarray(p2, dtype=float).flatten()
-            # Assign first two components (expected size 2)
-            es[i + j*ngp, :] = p1_arr[:2]
-            et[i + j*ngp, :] = p2_arr[:2]
+        eci[i] = N @ coords
+        for j, a in enumerate(ed):
+            et[j*ngp + i] = B @ a
+            es[j*ngp + i] = -D @ B @ a
 
     return es, et, eci
+
 
 def flw3i8e(ex, ey, ez, ep, D, eq=None):
     """
@@ -3861,126 +3527,48 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector, shape (8, 1), if eq is not None.
     """
-    D = np.asarray(D)
     ir = np.atleast_1d(ep)[0]
-    ngp = ir*ir*ir
-
-    if eq is None:
-        q = 0
-    else:
-        q = _one_value(eq, "eq")
-
-    if ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-1, -1, -1],
-            [1, -1, -1],
-            [1, 1, -1],
-            [-1, 1, -1],
-            [-1, -1, 1],
-            [1, -1, 1],
-            [1, 1, 1],
-            [-1, 1, 1]
-        ])*g1
-        w = np.ones((8, 3))*w1
-    elif ir == 3:
-        g1 = 0.774596669241483
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        # Points and weights in one direction
-        g = np.array([-g1, 0., g1])
-        wg = np.array([w1, w2, w1])
-        # 3x3x3 points, xsi varies fastest, then eta, then zet
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-        gp[:, 0] = np.tile(g, 9)
-        gp[:, 1] = np.tile(np.repeat(g, 3), 3)
-        gp[:, 2] = np.repeat(g, 9)
-        w[:, 0] = np.tile(wg, 9)
-        w[:, 1] = np.tile(np.repeat(wg, 3), 3)
-        w[:, 2] = np.repeat(wg, 9)
-    else:
-        raise ValueError("ir must be 2 or 3, but is %s" % ir)
-
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
-
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
-
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
+    if ir == 1:
+        raise ValueError("ir must be 2 or 3, but is 1")
+    D = np.asarray(D)
+    q = 0.0 if eq is None else _one_value(eq, "eq")
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
 
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
 
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
-    coords = np.hstack((ex, ey, ez))
+    for xsi, eta, zet, w in _gauss_points(ir, 3):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        N = np.array([[
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ]])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
 
-    JT = dNr @ coords
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    eps = np.finfo(float).eps
+        # Derivatives with respect to x, y and z
+        B = np.linalg.inv(JT) @ dNr
 
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            info("Jacobi determinant equal or less than zero!")
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv @ dNr[indx, :]
+        Ke += B.T @ D @ B * detJ*w
+        fe += N.T * q * detJ*w
 
-        B = np.zeros((3, 8))
-        B[0, :] = dNx[0, :]
-        B[1, :] = dNx[1, :]
-        B[2, :] = dNx[2, :]
-
-        Ke = Ke + B.T @ D @ B * detJ * wp[i]
-        fe = fe + (N[i, :].reshape(-1, 1) * detJ * wp[i]).reshape(-1, 1)
-
-    if eq is not None:
-        return Ke, fe*q
-    else:
+    if eq is None:
         return Ke
+    return Ke, fe
+
 
 def flw3i8s(ex, ey, ez, ep, D, ed):
     """
@@ -4010,132 +3598,51 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     eci : ndarray
         Gauss point location vector [[ix1, iy1, iz1], [..., ..., ...], [ix(nint), iy(nint), iz(nint)]].
     """
-    D = np.asarray(D)
     ir = np.atleast_1d(ep)[0]
-    ngp = ir*ir*ir
+    if ir == 1:
+        raise ValueError("ir must be 2 or 3, but is 1")
+    D = np.asarray(D)
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    if ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-1, -1, -1],
-            [1, -1, -1],
-            [1, 1, -1],
-            [-1, 1, -1],
-            [-1, -1, 1],
-            [1, -1, 1],
-            [1, 1, 1],
-            [-1, 1, 1]
-        ])*g1
-        w = np.ones((8, 3))*w1
-    elif ir == 3:
-        g1 = 0.774596669241483
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        # Points and weights in one direction
-        g = np.array([-g1, 0., g1])
-        wg = np.array([w1, w2, w1])
-        # 3x3x3 points, xsi varies fastest, then eta, then zet
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-        gp[:, 0] = np.tile(g, 9)
-        gp[:, 1] = np.tile(np.repeat(g, 3), 3)
-        gp[:, 2] = np.repeat(g, 9)
-        w[:, 0] = np.tile(wg, 9)
-        w[:, 1] = np.tile(np.repeat(wg, 3), 3)
-        w[:, 2] = np.repeat(wg, 9)
-    else:
-        raise ValueError("ir must be 2 or 3, but is %s" % ir)
+    points = _gauss_points(ir, 3)
+    ngp = len(points)
+    es = np.zeros((len(ed)*ngp, 3))
+    et = np.zeros((len(ed)*ngp, 3))
+    eci = np.zeros((ngp, 3))
 
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
+    for i, (xsi, eta, zet, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        N = np.array([[
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ]])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
 
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
+        # Derivatives with respect to x, y and z
+        B = np.linalg.inv(JT) @ dNr
 
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
-
-    # Calculate Gauss point locations (for output)
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
-    coords = np.hstack((ex, ey, ez))
-    
-    eci = N @ coords
-    
-    # Ensure ed is properly shaped for calculations
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    # Get the number of rows in ed
-    red = ed.shape[0]
-    
-    JT = dNr @ coords
-
-    es = np.zeros((ngp*red, 3))
-    et = np.zeros((ngp*red, 3))
-    
-    eps = np.finfo(float).eps
-    
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            info("Jacobi determinant equal or less than zero!")
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv @ dNr[indx, :]
-
-        B = np.zeros((3, 8))
-        B[0, :] = dNx[0, :]
-        B[1, :] = dNx[1, :]
-        B[2, :] = dNx[2, :]
-
-        # Process each row of ed
-        for j in range(red):
-            p1 = -D @ B @ ed[j].T
-            p2 = B @ ed[j].T
-            es[i + j*ngp, :] = p1.T
-            et[i + j*ngp, :] = p2.T
+        eci[i] = N @ coords
+        for j, a in enumerate(ed):
+            et[j*ngp + i] = B @ a
+            es[j*ngp + i] = -D @ B @ a
 
     return es, et, eci
+
 
 def plante(ex, ey, ep, D, eq=None):
     """
@@ -4720,182 +4227,51 @@ def plani4e(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Equivalent nodal forces, shape (8, 1), if eq is provided.
     """
-    ptype = ep[0]
-    t = ep[1]
-    ir = ep[2]
-    ngp = ir*ir
-    D = np.asarray(D, dtype=float)
-    ex = np.asarray(ex, dtype=float).reshape(-1)
-    ey = np.asarray(ey, dtype=float).reshape(-1)
+    ptype, t, ir = ep
+    D = _plane_D(D, ptype)
+    b = np.zeros((2, 1)) if eq is None else np.asarray(eq).reshape(2, 1)
+    coords = np.array([ex, ey]).reshape(2, 4).T
+
+    Ke = np.zeros((8, 8))
+    fe = np.zeros((8, 1))
+
+    for xsi, eta, w in _gauss_points(ir, 2):
+        # Shape functions and their derivatives with respect to xsi and eta
+        Ni = np.array([
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x and y
+        dNx = np.linalg.inv(JT) @ dNr
+
+        # Strains epsx, epsy and gamxy
+        B = np.zeros((3, 8))
+        B[0, 0::2] = dNx[0]
+        B[1, 1::2] = dNx[1]
+        B[2, 0::2] = dNx[1]
+        B[2, 1::2] = dNx[0]
+
+        # Displacements in x and y
+        N = np.zeros((2, 8))
+        N[0, 0::2] = Ni
+        N[1, 1::2] = Ni
+
+        Ke += B.T @ D @ B * t*detJ*w
+        fe += N.T @ b * t*detJ*w
+
     if eq is None:
-        q = np.zeros((2, 1))
-    else:
-        q = np.reshape(eq, (2, 1))
-#--------- gauss points --------------------------------------
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])
-        w = np.array([[w1, w1]])
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]])
-    else:
-        raise ValueError("Used number of integration points not implemented, ir=1, 2 or 3 allowed")
-    wp = np.multiply(np.asarray(w[:, 0]).reshape(-1, 1), np.asarray(w[:, 1]).reshape(-1, 1))
-    xsi_col = np.asarray(gp[:, 0]).reshape(-1, 1)
-    eta_col = np.asarray(gp[:, 1]).reshape(-1, 1)
-    xsi = xsi_col.reshape(-1)
-    eta = eta_col.reshape(-1)
-    r2 = ngp*2
-    # Shape Functions
-    N = np.multiply((1-xsi_col), (1-eta_col))/4.
-    N = np.append(N, np.multiply((1+xsi_col), (1-eta_col))/4., axis=1)
-    N = np.append(N, np.multiply((1+xsi_col), (1+eta_col))/4., axis=1)
-    N = np.append(N, np.multiply((1-xsi_col), (1+eta_col))/4., axis=1)
-
-    dNr = np.zeros((r2, 4))
-    dNr[0:r2:2, 0] = -(1-eta)/4.
-    dNr[0:r2:2, 1] = (1-eta)/4.
-    dNr[0:r2:2, 2] = (1+eta)/4.
-    dNr[0:r2:2, 3] = -(1+eta)/4.
-    dNr[1:r2+1:2, 0] = -(1-xsi)/4.
-    dNr[1:r2+1:2, 1] = -(1+xsi)/4.
-    dNr[1:r2+1:2, 2] = (1+xsi)/4.
-    dNr[1:r2+1:2, 3] = (1-xsi)/4.
-
-#
-    Ke1 = np.zeros((8, 8))
-    fe1 = np.zeros((8, 1))
-    JT = dNr @ np.array([ex, ey]).T
-    # --------- plane stress --------------------------------------
-    if ptype == 1:
-        colD = np.shape(D)[0]
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_([0, 1, 3], [0, 1, 3])])
-        else:
-            Dm = D
-#
-        B = np.zeros((3, 8))
-        N2 = np.zeros((2, 8))
-        for i in range(ngp):
-            indx = np.array([2*(i+1)-1, 2*(i+1)])
-            detJ = np.linalg.det(JT[indx-1, :])
-            if detJ < 10*np.finfo(float).eps:
-                info("Jacobi determinant equal or less than zero!")
-            JTinv = np.linalg.inv(JT[indx-1, :])
-            dNx = JTinv @ dNr[indx-1, :]
-#
-            index_array_even = np.array([0, 2, 4, 6])
-            index_array_odd = np.array([1, 3, 5, 7])
-#
-            counter = 0
-            for index in index_array_even:
-                B[0, index] = dNx[0, counter]
-                B[2, index] = dNx[1, counter]
-                N2[0, index] = N[i, counter]
-                counter = counter+1
-#
-            counter = 0
-            for index in index_array_odd:
-                B[1, index] = dNx[1, counter]
-                B[2, index] = dNx[0, counter]
-                N2[1, index] = N[i, counter]
-                counter = counter+1
-#
-            detJ_val = float(np.asarray(detJ).reshape(-1)[0])
-            wp_val = float(np.asarray(wp).reshape(-1)[i])
-            t_val = float(np.asarray(t).reshape(-1)[0])
-            Ke1 = Ke1 + B.T @ Dm @ B * detJ_val * wp_val * t_val
-            fe1 = fe1 + N2.T @ q * detJ_val * wp_val * t_val
-
-        if eq is None:
-            return Ke1
-        return Ke1, fe1
-#--------- plane strain --------------------------------------
-    elif ptype == 2:
-        #
-        colD = np.shape(D)[0]
-        if colD > 3:
-            Dm = D[np.ix_([0, 1, 3], [0, 1, 3])]
-        else:
-            Dm = D
-#
-        B = np.zeros((3, 8))
-        N2 = np.zeros((2, 8))
-        for i in range(ngp):
-            indx = np.array([2*(i+1)-1, 2*(i+1)])
-            detJ = np.linalg.det(JT[indx-1, :])
-            if detJ < 10*np.finfo(float).eps:
-                info("Jacobideterminant equal or less than zero!")
-            JTinv = np.linalg.inv(JT[indx-1, :])
-            dNx = JTinv @ dNr[indx-1, :]
-#
-            index_array_even = np.array([0, 2, 4, 6])
-            index_array_odd = np.array([1, 3, 5, 7])
-#
-            counter = 0
-            for index in index_array_even:
-                #
-                B[0, index] = dNx[0, counter]
-                B[2, index] = dNx[1, counter]
-                N2[0, index] = N[i, counter]
-#
-                counter = counter+1
-#
-            counter = 0
-            for index in index_array_odd:
-                B[1, index] = dNx[1, counter]
-                B[2, index] = dNx[0, counter]
-                N2[1, index] = N[i, counter]
-                counter = counter+1
-#
-            detJ_val = float(np.asarray(detJ).reshape(-1)[0])
-            wp_val = float(np.asarray(wp).reshape(-1)[i])
-            t_val = float(np.asarray(t).reshape(-1)[0])
-            Ke1 = Ke1 + B.T @ Dm @ B * detJ_val * wp_val * t_val
-            fe1 = fe1 + N2.T @ q * detJ_val * wp_val * t_val
-        if eq is None:
-            return Ke1
-        return Ke1, fe1
-    else:
-        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
+        return Ke
+    return Ke, fe
 
 
 def plani4s(ex, ey, ep, D, ed):
@@ -4934,87 +4310,65 @@ def plani4s(ex, ey, ep, D, ed):
         Integration point coordinates, one row [x, y] for each integration
         point.
     """
-    ptype = ep[0]
-    ir = ep[2]
+    ptype, t, ir = ep
     D = np.asarray(D, dtype=float)
-    ex = np.asarray(ex, dtype=float).reshape(-1)
-    ey = np.asarray(ey, dtype=float).reshape(-1)
-    ed = np.asarray(ed, dtype=float).reshape(-1)
+    Dm = _plane_D(D, ptype)
+    coords = np.array([ex, ey]).reshape(2, 4).T
+    a = np.asarray(ed).reshape(8)
 
-    #--------- gauss points (same order as plani4e) ---------------
-    if ir == 1:
-        g = np.array([0.0])
-    elif ir == 2:
-        g = np.array([-0.577350269189626, 0.577350269189626])
-    elif ir == 3:
-        g = np.array([-0.774596669241483, 0.0, 0.774596669241483])
-    else:
-        raise ValueError("Used number of integration points not implemented, ir=1, 2 or 3 allowed")
-
-    xsi = np.tile(g, ir)
-    eta = np.repeat(g, ir)
-    ngp = ir*ir
-
-    colD = D.shape[0]
-    plane = [0, 1, 3]
-    if ptype == 1:
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_(plane, plane)])
-        else:
-            Dm = D
-    elif ptype == 2:
-        Dm = D
-    else:
-        raise ValueError("Check first argument, ptype=1 or 2 allowed")
-
-    es = np.zeros((ngp, colD))
-    et = np.zeros((ngp, colD))
+    points = _gauss_points(ir, 2)
+    ngp = len(points)
+    es = np.zeros((ngp, 3))
+    et = np.zeros((ngp, 3))
     eci = np.zeros((ngp, 2))
 
-    for i in range(ngp):
-        N = np.array([
-            (1-xsi[i])*(1-eta[i]), (1+xsi[i])*(1-eta[i]),
-            (1+xsi[i])*(1+eta[i]), (1-xsi[i])*(1+eta[i])])/4.
-        eci[i, :] = N @ np.column_stack((ex, ey))
-
+    for i, (xsi, eta, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi and eta
+        Ni = np.array([
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ])/4
         dNr = np.array([
-            [-(1-eta[i]), (1-eta[i]), (1+eta[i]), -(1+eta[i])],
-            [-(1-xsi[i]), -(1+xsi[i]), (1+xsi[i]), (1-xsi[i])]])/4.
-        JT = dNr @ np.column_stack((ex, ey))
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
+
+        JT = dNr @ coords
         detJ = np.linalg.det(JT)
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant equal or less than zero!")
-        dNx = np.linalg.solve(JT, dNr)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
+        # Derivatives with respect to x and y
+        dNx = np.linalg.inv(JT) @ dNr
+
+        # Strains epsx, epsy and gamxy
         B = np.zeros((3, 8))
-        B[0, 0::2] = dNx[0, :]
-        B[1, 1::2] = dNx[1, :]
-        B[2, 0::2] = dNx[1, :]
-        B[2, 1::2] = dNx[0, :]
+        B[0, 0::2] = dNx[0]
+        B[1, 1::2] = dNx[1]
+        B[2, 0::2] = dNx[1]
+        B[2, 1::2] = dNx[0]
 
-        ee = B @ ed
+        eci[i] = Ni @ coords
+        et[i] = B @ a
+        es[i] = Dm @ B @ a
 
-        if colD > 3:
-            if ptype == 1:
-                # Plane stress: in-plane stresses, out-of-plane strain from
-                # the compliance relation with sigz = 0.
-                ss = np.zeros(colD)
-                ss[plane] = Dm @ ee
-                ee = Cm @ ss
-            else:
-                # Plane strain: epsz = 0, sigz from the full D matrix.
-                e = np.zeros(colD)
-                e[plane] = ee
-                ee = e
-                ss = D @ ee
-        else:
-            ss = Dm @ ee
+    if len(D) == 3:
+        return es, et, eci
 
-        es[i, :] = ss
-        et[i, :] = ee
+    # A larger D also gives sigz and epsz
+    es_all = np.zeros((ngp, len(D)))
+    et_all = np.zeros((ngp, len(D)))
 
-    return es, et, eci
+    if ptype == 1:
+        # Plane stress: sigz = 0, and the strains follow from the stresses
+        es_all[:, [0, 1, 3]] = es
+        et_all = es_all @ np.linalg.inv(D).T
+    else:
+        # Plane strain: epsz = 0, and the stresses follow from the strains
+        et_all[:, [0, 1, 3]] = et
+        es_all = et_all @ D.T
+
+    return es_all, et_all, eci
 
 
 def soli8e(ex, ey, ez, ep, D, eq=None):
@@ -5048,165 +4402,63 @@ def soli8e(ex, ey, ez, ep, D, eq=None):
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-01-24 (Python version)
     """
-    D = np.asarray(D)
     ir = np.atleast_1d(ep)[0]
-    ngp = ir*ir*ir
-
-    if eq is None:
-        q = np.zeros((3, 1))
-    else:
-        q = np.reshape(eq, (3, 1))
-
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([g1, g1, g1]).reshape(1, 3)
-        w = np.array([w1, w1, w1]).reshape(1, 3)
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.zeros((8, 3))
-        w = np.zeros((8, 3))
-        gp[:, 0] = np.array([-1, 1, 1, -1, -1, 1, 1, -1])*g1
-        w[:, 0] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 1] = np.array([-1, -1, 1, 1, -1, -1, 1, 1])*g1
-        w[:, 1] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 2] = np.array([-1, -1, -1, -1, 1, 1, 1, 1])*g1
-        w[:, 2] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.0
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1]).reshape(1, 9)
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0]).reshape(1, 9)
-
-        gp[:, 0] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 0] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 0]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 0] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 0] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 0]
-
-        I1 = np.array([-1, -1, -1, 0, 0, 0, 1, 1, 1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 1, 1, 1, 0, 0, 0]).reshape(1, 9)
-
-        gp[:, 1] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 1] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 1]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 1] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 1] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 1]
-
-        I1 = np.array([-1, -1, -1, -1, -1, -1, -1, -1, -1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]).reshape(1, 9)
-        I3 = np.abs(I1)
-
-        gp[:, 2] = np.concatenate((I1, I2, I3), axis=1)*g1
-        gp[:, 2] = np.concatenate((I2, I3, I2), axis=1)*g2 + gp[:, 2]
-
-        w[:, 2] = np.concatenate((I3, I2, I3), axis=1)*w1
-        w[:, 2] = np.concatenate((I2, I3, I2), axis=1)*w2 + w[:, 2]
-    else:
-        raise ValueError("Used number of integration points not implemented, ir=1, 2 or 3 allowed")
-
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
-
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
-
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
+    D = np.asarray(D)
+    b = np.zeros((3, 1)) if eq is None else np.asarray(eq).reshape(3, 1)
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
 
     Ke = np.zeros((24, 24))
     fe = np.zeros((24, 1))
 
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
+    for xsi, eta, zet, w in _gauss_points(ir, 3):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        Ni = np.array([
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
 
-    JT = dNr@np.concatenate((ex, ey, ez), axis=1)
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    eps = np.finfo(float).eps
+        # Derivatives with respect to x, y and z
+        dNx = np.linalg.inv(JT) @ dNr
 
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            print('Jacobideterminant equal or less than zero!')
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv@dNr[indx, :]
-
+        # Strains epsx, epsy, epsz, gamxy, gamxz and gamyz
         B = np.zeros((6, 24))
-        N2 = np.zeros((3, 24))
+        B[0, 0::3] = dNx[0]
+        B[1, 1::3] = dNx[1]
+        B[2, 2::3] = dNx[2]
+        B[3, 0::3] = dNx[1]
+        B[3, 1::3] = dNx[0]
+        B[4, 0::3] = dNx[2]
+        B[4, 2::3] = dNx[0]
+        B[5, 1::3] = dNx[2]
+        B[5, 2::3] = dNx[1]
 
-        B[0, 0:24:3] = dNx[0, :]
-        B[1, 1:25:3] = dNx[1, :]
-        B[2, 2:26:3] = dNx[2, :]
-        B[3, 0:24:3] = dNx[1, :]
-        B[3, 1:25:3] = dNx[0, :]
-        B[4, 0:24:3] = dNx[2, :]
-        B[4, 2:26:3] = dNx[0, :]
-        B[5, 1:25:3] = dNx[2, :]
-        B[5, 2:26:3] = dNx[1, :]
+        # Displacements in x, y and z
+        N = np.zeros((3, 24))
+        N[0, 0::3] = Ni
+        N[1, 1::3] = Ni
+        N[2, 2::3] = Ni
 
-        N2[0, 0:24:3] = N[i, :]
-        N2[1, 1:25:3] = N[i, :]
-        N2[2, 2:26:3] = N[i, :]
+        Ke += B.T @ D @ B * detJ*w
+        fe += N.T @ b * detJ*w
 
-        Ke = Ke + (np.transpose(B)@D@B)*detJ*wp[i]
-        fe = fe + (np.transpose(N2)@q)*detJ*wp[i]
-
-    if eq is not None:
-        return Ke, fe
-    else:
+    if eq is None:
         return Ke
+    return Ke, fe
 
 
 def soli8s(ex, ey, ez, ep, D, ed):
@@ -5249,161 +4501,57 @@ def soli8s(ex, ey, ez, ep, D, ed):
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-02-23 (Python version)
     """
-
     ir = np.atleast_1d(ep)[0]
-    ngp = ir*ir*ir
+    D = np.asarray(D)
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+    a = np.asarray(ed).reshape(24)
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([g1, g1, g1]).reshape(1, 3)
-        w = np.array([w1, w1, w1]).reshape(1, 3)
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.zeros((8, 3))
-        w = np.zeros((8, 3))
-        gp[:, 0] = np.array([-1, 1, 1, -1, -1, 1, 1, -1])*g1
-        w[:, 0] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 1] = np.array([-1, -1, 1, 1, -1, -1, 1, 1])*g1
-        w[:, 1] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 2] = np.array([-1, -1, -1, -1, 1, 1, 1, 1])*g1
-        w[:, 2] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.0
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1]).reshape(1, 9)
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0]).reshape(1, 9)
-
-        gp[:, 0] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 0] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 0]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 0] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 0] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 0]
-
-        I1 = np.array([-1, -1, -1, 0, 0, 0, 1, 1, 1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 1, 1, 1, 0, 0, 0]).reshape(1, 9)
-
-        gp[:, 1] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 1] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 1]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 1] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 1] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 1]
-
-        I1 = np.array([-1, -1, -1, -1, -1, -1, -1, -1, -1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]).reshape(1, 9)
-        I3 = np.abs(I1)
-
-        gp[:, 2] = np.concatenate((I1, I2, I3), axis=1)*g1
-        gp[:, 2] = np.concatenate((I2, I3, I2), axis=1)*g2 + gp[:, 2]
-
-        w[:, 2] = np.concatenate((I3, I2, I3), axis=1)*w1
-        w[:, 2] = np.concatenate((I2, I3, I2), axis=1)*w2 + w[:, 2]
-    else:
-        raise ValueError("Used number of integration points not implemented, ir=1, 2 or 3 allowed")
-
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
-
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
-
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
-
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
-
-    JT = dNr@np.concatenate((ex, ey, ez), axis=1)
-
-    eps = np.finfo(float).eps
-    
-    eci = N@np.concatenate((ex, ey, ez), axis=1)
-    et = np.zeros((ngp, 6))
+    points = _gauss_points(ir, 3)
+    ngp = len(points)
     es = np.zeros((ngp, 6))
+    et = np.zeros((ngp, 6))
+    eci = np.zeros((ngp, 3))
 
-    ed = np.asarray(ed, dtype=float).reshape(1, 24)
+    for i, (xsi, eta, zet, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        Ni = np.array([
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
 
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            print('Jacobideterminant equal or less than zero!')
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv@dNr[indx, :]
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
+        # Derivatives with respect to x, y and z
+        dNx = np.linalg.inv(JT) @ dNr
+
+        # Strains epsx, epsy, epsz, gamxy, gamxz and gamyz
         B = np.zeros((6, 24))
-        N2 = np.zeros((3, 24))
+        B[0, 0::3] = dNx[0]
+        B[1, 1::3] = dNx[1]
+        B[2, 2::3] = dNx[2]
+        B[3, 0::3] = dNx[1]
+        B[3, 1::3] = dNx[0]
+        B[4, 0::3] = dNx[2]
+        B[4, 2::3] = dNx[0]
+        B[5, 1::3] = dNx[2]
+        B[5, 2::3] = dNx[1]
 
-        B[0, 0:24:3] = dNx[0, :]
-        B[1, 1:25:3] = dNx[1, :]
-        B[2, 2:26:3] = dNx[2, :]
-        B[3, 0:24:3] = dNx[1, :]
-        B[3, 1:25:3] = dNx[0, :]
-        B[4, 0:24:3] = dNx[2, :]
-        B[4, 2:26:3] = dNx[0, :]
-        B[5, 1:25:3] = dNx[2, :]
-        B[5, 2:26:3] = dNx[1, :]
-
-        N2[0, 0:24:3] = N[i, :]
-        N2[1, 1:25:3] = N[i, :]
-        N2[2, 2:26:3] = N[i, :]
-
-        # [6x24] x [24,1]
-        ee = B@np.transpose(ed)
-
-        et[i, :] = ee.reshape(6,)
-        es[i, :] = (D@ee).reshape(6,)
+        eci[i] = Ni @ coords
+        et[i] = B @ a
+        es[i] = D @ B @ a
 
     return es, et, eci
 

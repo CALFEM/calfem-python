@@ -125,6 +125,14 @@ The other changes normally give an error in old scripts:
 - An invalid `ptype` or number of integration points `ir`, or a wrong number of
   values in `ep` for `beam2de` and `beam2ds`, raises a `ValueError`. Several
   functions used to print a message and return `None`.
+- The isoparametric elements (`flw2i4`, `flw2i8`, `flw3i8`, `plani4` and `soli8`)
+  raise a `ValueError` if the nodes are numbered clockwise or the element is too
+  distorted (`detJ` is not positive). They used to write a message and return a
+  matrix with the wrong sign. Number the nodes counterclockwise. In 3D, start with
+  the bottom face and continue with the top face. Meshes from `calfem.mesh` already
+  follow this order.
+- `ep` must have exactly two values, `[t, ir]`, in `flw2i4` and `flw2i8`, and three,
+  `[ptype, t, ir]`, in `plani4`. More values used to be ignored.
 - `beam2de` no longer prints its input.
 
 ## One or several elements in plants and flw2ts

@@ -163,6 +163,9 @@ the questions that are still open.
    `ex`. All other functions handle one element per call. Examples and course
    material show the element loop.
 7. Invalid input raises `ValueError` with a message that names the argument.
+8. N, dNr, JT, dNx and B are written out in each isoparametric element, even when
+   that repeats code. Only the Gauss points (`_gauss_points`) and the reduction of
+   `D` to 3x3 (`_plane_D`) are shared.
 
 ## Decisions
 
