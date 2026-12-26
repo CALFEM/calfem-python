@@ -14,16 +14,17 @@ documentation.
    `platre` used to return `MatrixCompat`, where `*` is the matrix product.
 2. **Done: `plani4e` returns only `Ke` when `eq` is left out,** like all other
    functions with an optional load. It used to return `(Ke, fe)`.
-3. **`plante` returns `fe` as a row (1, 6).** All other `fe` are columns.
+3. **Done: `fe` is always a column.** `plante` used to return a row (1, 6), and
+   `plantf` a vector (6,) for plane stress.
 4. **Done: `soli8s` returns `(es, et, eci)`,** stress first like all other
    functions and MATLAB CALFEM. It used to return strain first.
 5. **Done: stresses always have one row for each evaluation point,** `(1, 3)`
    from `plants` and `planqs`, `(n_gauss, 3)` from `plani4s`. `planqs` and
    `flw2qs` used to return `(3,)` and `(2,)`.
-6. **Some functions reject lists,** although their docstrings allow them:
-   `flw2qs`, `beam3e`, `beam3s`, `spring1s` and `beam2ds`.
-7. **Some errors return `None` or print a message** instead of raising an
-   exception. The student then gets a confusing error further down.
+6. **Done: all functions accept lists.** `flw2qs`, `flw2i4s`, `flw2i8s`, `beam3e`,
+   `spring1s` and the section force functions used to need arrays.
+7. **Done: invalid `ptype`, `ir`, `ep` and `eq` raise `ValueError`.** Some functions
+   used to return `None` or print a message.
 
 `assem` accepts all these variants of `Ke` and `fe`. The differences show when
 students print, compare or calculate with the results.
@@ -48,21 +49,21 @@ students print, compare or calculate with the results.
 | `beam2te` | `ex, ey, ep, eq` | `[E, G, A, I, ks]` | `[qX, qY]` | 6 | Standard |
 | `beam2ge` | `ex, ey, ep, QX, eq` | `[E, A, I]` | `[qY]` | 6 | Standard |
 | `beam2gxe` | `ex, ey, ep, QX, eq` | `[E, A, I]` | `[qY]` | 6 | Standard |
-| `beam2de` | `ex, ey, ep` | `[E, A, I, m]` or `[E, A, I, m, a, b]` | none | 6 | `(Ke, Me)`, or `(Ke, Me, Ce)` with `a, b`. Prints its input |
-| `beam3e` | `ex, ey, ez, eo, ep, eq` | `[E, G, A, Iy, Iz, Kv]` | 4 values | 12 | Standard. `eo` must be an array |
+| `beam2de` | `ex, ey, ep` | `[E, A, I, m]` or `[E, A, I, m, a, b]` | none | 6 | `(Ke, Me)`, or `(Ke, Me, Ce)` with `a, b` |
+| `beam3e` | `ex, ey, ez, eo, ep, eq` | `[E, G, A, Iy, Iz, Kv]` | `[qX, qY, qZ, qW]` | 12 | Standard |
 | `flw2te` | `ex, ey, ep, D, eq` | `[t]` | `q` or `[q]` | 3 | Standard |
 | `flw2qe` | `ex, ey, ep, D, eq` | `[t]` | `q` or `[q]` | 4 | Standard |
 | `flw2i4e` | `ex, ey, ep, D, eq` | `[t, ir]` | `q` or `[q]` | 4 | Standard |
 | `flw2i8e` | `ex, ey, ep, D, eq` | `[t, ir]` | `q` or `[q]` | 8 | Standard |
 | `flw3i8e` | `ex, ey, ez, ep, D, eq` | `[ir]` | `q` or `[q]` | 8 | Standard |
-| `plante` | `ex, ey, ep, D, eq` | `[ptype, t]` | `[bx, by]` | 6 | **`fe` is (1, 6)** |
+| `plante` | `ex, ey, ep, D, eq` | `[ptype, t]` | `[bx, by]` | 6 | Standard |
 | `planqe` | `ex, ey, ep, D, eq` | `[ptype, t]` | `[bx, by]` | 8 | Standard |
 | `plani4e` | `ex, ey, ep, D, eq` | `[ptype, t, ir]` | `[bx, by]` | 8 | Standard |
 | `platre` | `ex, ey, ep, D, eq` | `[t]` | `qz` or `[qz]` | 12 | Standard |
-| `soli8e` | `ex, ey, ez, ep, D, eqp` | `[ir]` | `[bx, by, bz]` | 24 | Standard. The load is named **`eqp`** |
+| `soli8e` | `ex, ey, ez, ep, D, eq` | `[ir]` | `[bx, by, bz]` | 24 | Standard |
 
-For bars and beams, a load with one value must be a list or array: `eq=5.0`
-gives a `TypeError`. For heat flow, both `5.0` and `[5.0]` work.
+A load with one value can be a number or a list: `eq=5.0` or `eq=[5.0]`. More
+values raise a `ValueError`.
 
 ## Section force functions
 
@@ -71,7 +72,7 @@ row for each evaluation point, two rows by default. `eci` is (nep, 1).
 
 | Function | Arguments | Columns in es | Columns in edi | Returns |
 | --- | --- | --- | --- | --- |
-| `spring1s` | `ep, ed` | | | A number. `ep=[k]` fails, although documented; `ep=k` works |
+| `spring1s` | `ep, ed` | | | A number. `ep` is `k` or `[k]` |
 | `bar1s` | `ex, ep, ed, eq, nep` | 1 | 1 | Standard |
 | `bar1ws` | `ex, ep, ed, eq, nep` | 1 | 1 | Standard |
 | `bar2s` | `ex, ey, ep, ed, eq, nep` | 1 | 1 | Standard |
@@ -84,8 +85,8 @@ row for each evaluation point, two rows by default. `eci` is (nep, 1).
 | `beam2ts` | `ex, ey, ep, ed, eq, nep` | 3 | 3 | Standard, `edi` includes the rotation |
 | `beam2gs` | `ex, ey, ep, ed, QX, eq, nep` | 3 | 2 | `(es, QX)` or `(es, QX, edi, eci)`. `QX` is a number |
 | `beam2gxs` | `ex, ey, ep, ed, QX, eq, nep` | 3 | 2 | Same as `beam2gs` |
-| `beam2ds` | `ex, ey, ep, ed, ev, ea` | 6 | | `es`, one row for each row in `ed`. **`ed` must have two dimensions** |
-| `beam3s` | `ex, ey, ez, eo, ep, ed, eq, nep` | 6 | 4 | Standard. `eo` must be an array |
+| `beam2ds` | `ex, ey, ep, ed, ev, ea` | 6 | | `es`, one row for each row in `ed` |
+| `beam3s` | `ex, ey, ez, eo, ep, ed, eq, nep` | 6 | 4 | Standard |
 
 Except for `spring1s` and `beam2ds`, `ed` can have shape (n,), (1, n) or (n, 1),
 for one element at a time.
@@ -98,15 +99,15 @@ and 4 columns with a 4x4 `D`.
 | Function | Arguments | Returns | One element | Several elements in one call |
 | --- | --- | --- | --- | --- |
 | `flw2ts` | `ex, ey, D, ed` (**no `ep`**) | `(es, et)` | (1, 2) | (nel, 2). Done |
-| `flw2qs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (1, 2) | Fails |
+| `flw2qs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (1, 2) | `ValueError` |
 | `flw2i4s` | `ex, ey, ep, D, ed` | `(es, et, eci)` | (ng, 2) | Fails. Several rows in `ed` are several solutions for the same element: (ng*rows, 2) |
 | `flw2i8s` | `ex, ey, ep, D, ed` | `(es, et, eci)` | (ng, 2) | Same as `flw2i4s` |
 | `flw3i8s` | `ex, ey, ez, ep, D, ed` | `(es, et, eci)` | (ng, 3) | Same as `flw2i4s` |
 | `plants` | `ex, ey, ep, D, ed` | `(es, et)` | (1, 3) | (nel, 3). Done |
 | `planqs` | `ex, ey, ep, D, ed, eq` | `(es, et)` | (1, 3) | `ValueError` |
-| `plani4s` | `ex, ey, ep, D, ed` | `(es, et)`, **no `eci`** | (ng, 3) | Fails |
+| `plani4s` | `ex, ey, ep, D, ed` | `(es, et, eci)` | (ng, 3) | Fails |
 | `soli8s` | `ex, ey, ez, ep, D, ed` | `(es, et, eci)` | (ng, 6) | `ValueError` |
-| `plantf` | `ex, ey, ep, es` | `fe`, **(6,) for plane stress, (6, 1) for plane strain** | | `ValueError` |
+| `plantf` | `ex, ey, ep, es` | `fe`, (6, 1) | | `ValueError` |
 
 `platre` has no matching stress function.
 
@@ -132,24 +133,28 @@ returned zeros for all rows except the first.
 
 ## Invalid input
 
-| Input | Result today |
+These raise a `ValueError` that names the argument:
+
+| Input | Functions |
 | --- | --- |
-| Wrong `ir` in `flw2i4e`, `flw2i8e`, `flw3i8e` | Returns `None` |
-| Wrong `ptype` in `plante`, `plani4e` | Returns `None` |
-| Two loads in `beam2ge` | Returns `None` |
-| Wrong `ir` in `plani4e`, `soli8e` | `ValueError` |
+| Wrong `ptype` | `plante`, `plantf`, `planqe`, `plani4e`, `hooke` |
+| Wrong `ir` | All functions with Gauss points |
+| More than one load value | All functions with a one-value load |
+| Wrong number of values in `ep` | `beam2de`, `beam2ds` |
 
-## Proposed convention
+Other input with the wrong size still gives an error from NumPy or Python.
+Clearer messages for these belong to track 4.1.
 
-A starting point for discussion. Points 3 and 6 are implemented, and most of points 4
-and 5. See the table below for
-other decisions.
+## Convention
+
+Implemented for all element functions. The table below lists the decisions, and
+the questions that are still open.
 
 1. Argument order: coordinates, `eo`, `ep`, `D`, `ed`, `QX`, `eq`, `nep`. This is
    what almost all functions use today.
 2. All input may be lists or arrays. One-value properties and loads may also be
    plain numbers.
-3. All matrices are `ndarray`. Done, `MatrixCompat` is removed.
+3. All matrices are `ndarray`.
 4. `Ke` is (n, n) and `fe` is (n, 1), also from `plantf`. `fe` is returned only when `eq` is given.
 5. Stress and flow functions return `es, et` in that order, with one row for each
    evaluation point: (1, 3) for `planqs`, (1, 2) for `flw2qs`, (ng, 3) for `plani4s`. Functions with
@@ -166,8 +171,9 @@ other decisions.
 | Should `fe` be returned only when `eq` is given? | **Done** | `Ke, fe = plani4e(...)` without `eq` must change |
 | Swap `soli8s` to `(es, et, eci)`? | **Done** | **Old scripts run but mix up stress and strain.** Needs a clear note in the migration guide |
 | Should `es` for one element have one row in `planqs` and `flw2qs`? | **Done**, (1, 3) and (1, 2) | `es[0]` must become `es[0, 0]` |
-| Should `plani4s` return `eci`? | Yes | `es, et = plani4s(...)` must change |
+| Should `plani4s` return `eci`? | **Done** | `es, et = plani4s(...)` must change |
 | Keep several rows in `ed` for one element in the `flw*i*s` functions? | Decide after checking course material | Only scripts that pass several solutions, such as time steps |
 | Add an unused `ep` to `flw2ts`? | No, keep it as in MATLAB CALFEM | None |
-| Rename `eqp` to `eq` in `soli8e`? | Yes | Only calls that use `eqp=` |
+| Rename `eqp` to `eq` in `soli8e`? | **Done** | Only calls that use `eqp=` |
+| Should `QX` from `bar2gs` be a number, as from `beam2gs`? | Open. It is an array (1,) | `QX[0]` must become `QX` |
 | Return named tuples? | Decide last; the shapes matter more | None, unpacking still works |

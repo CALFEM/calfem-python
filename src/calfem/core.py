@@ -77,6 +77,17 @@ def check_length(v, length, error_string):
     if len(v) != length:
         raise ValueError("%s (%s)" % (error_string, fname))
 
+def _one_value(value, name):
+    """
+    Return value as a float. A number, or a list or array with one value, is
+    accepted.
+    """
+    if np.size(value) != 1:
+        raise ValueError("%s must be one value, but has %d values" % (name, np.size(value)))
+
+    return float(np.asarray(value).item())
+
+
 def user_warning(msg: str) -> None:
     """
     Print a user warning message.
@@ -138,7 +149,7 @@ def spring1e(ep: ArrayLike) -> NDArray[np.floating]:
     LAST MODIFIED: P-E Austrell 1994-11-02
                    O Dahlblom   2022-11-15 (Python version)
     """
-    k = ep  
+    k = _one_value(ep, "ep")
 
     Ke = k * np.array([
         [1, -1],
@@ -174,9 +185,10 @@ def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
     LAST MODIFIED: P-E Austrell 1994-11-02
                    O Dahlblom   2022-11-14 (Python version)
     """
-    k = ep
+    k = _one_value(ep, "ep")
+    u1, u2 = np.asarray(ed, dtype=float).reshape(-1)
 
-    N = k*(ed[1]-ed[0])
+    N = k*(u2-u1)
     es = N
 
     return es
@@ -217,8 +229,8 @@ def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union
     DEA=E*A
 
     qX=0.
-    if not eq is None:
-        qX=eq[0]
+    if eq is not None:
+        qX = _one_value(eq, "eq")
 
     x1, x2 = ex
     dx = x2-x1
@@ -278,18 +290,18 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
     DEA=E*A
   
     qX=0.
-    if not eq is None:  
-       qX=eq[0] 
+    if eq is not None:
+        qX = _one_value(eq, "eq")
      
     ne=2
-    if nep != None: 
+    if nep is not None: 
        ne=nep
      
     x1, x2 = ex
     dx = x2-x1
     L = abs(dx)
        
-    a1 = ed.reshape(2,1)
+    a1 = np.reshape(ed, (2, 1))
 
     C1 = np.array([
         [1.,      0.],
@@ -349,8 +361,8 @@ def bar1we(ex, ep, eq=None):
     DEA = E*A;
 
     qX = 0.
-    if not eq is None:
-        qX = eq[0]
+    if eq is not None:
+        qX = _one_value(eq, "eq")
 
     x1, x2 = ex
     dx = x2-x1
@@ -411,18 +423,18 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
     DEA = E*A
   
     qX = 0.
-    if not eq is None:  
-       qX = eq[0] 
+    if eq is not None:
+        qX = _one_value(eq, "eq")
      
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne = nep
      
     x1, x2 = ex
     dx = x2-x1
     L = abs(dx)
        
-    a1 = ed.reshape(2,1)
+    a1 = np.reshape(ed, (2, 1))
 
     C1 = np.array([
         [1.,      0.],
@@ -484,8 +496,8 @@ def bar2e(ex, ey, ep, eq=None):
     DEA = E*A
 
     qX = 0.
-    if not eq is None:
-        qX=eq[0]
+    if eq is not None:
+        qX = _one_value(eq, "eq")
 
     x1, x2 = ex
     y1, y2 = ey
@@ -553,11 +565,11 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     DEA = E*A
   
     qX = 0.
-    if not eq is None:  
-       qX = eq[0] 
+    if eq is not None:
+        qX = _one_value(eq, "eq")
      
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne=nep
 
     x1, x2 = ex
@@ -574,7 +586,7 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0, nxX, nyX]
     ])
    
-    a1 = G @ ed.reshape(4,1)
+    a1 = G @ np.reshape(ed, (4, 1))
 
     C1 = np.array([
         [1.,      0.],
@@ -709,7 +721,7 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     DEA = E*A
   
     ne=2
-    if nep != None: 
+    if nep is not None: 
        ne=nep
 
     x1, x2 = ex
@@ -730,7 +742,7 @@ def bar2gs(ex, ey, ep, ed, nep=None):
         [  0,   0, nxY, nyY]
     ])
    
-    edl = G @ ed.reshape(4,1)
+    edl = G @ np.reshape(ed, (4, 1))
     a1 = np.array([
         edl[0],
         edl[2]
@@ -794,8 +806,8 @@ def bar3e(ex, ey, ez, ep, eq=None):
     DEA=E*A
 
     qX=0.
-    if not eq is None:
-        qX=eq[0]
+    if eq is not None:
+        qX = _one_value(eq, "eq")
 
     x1, x2 = ex
     y1, y2 = ey
@@ -868,11 +880,11 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     DEA = E*A
   
     qX = 0.
-    if not eq is None:  
-       qX = eq[0] 
+    if eq is not None:
+        qX = _one_value(eq, "eq")
      
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne = nep
 
     x1, x2 = ex
@@ -892,7 +904,7 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
         [  0,   0,   0, nxX, nyX, nzX]
     ])
    
-    a1 = G @ ed.reshape(6,1)
+    a1 = G @ np.reshape(ed, (6, 1))
 
     C1 = np.array([
         [1.,      0.],
@@ -953,8 +965,8 @@ def beam1e(ex, ep, eq=None):
     DEI = E*I
 
     qY = 0.
-    if not eq is None:
-        qY = eq[0]
+    if eq is not None:
+        qY = _one_value(eq, "eq")
 
     x1, x2 = ex
     dx = x2-x1
@@ -1012,18 +1024,18 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
   
     qY=0.
   
-    if not eq is None:  
-       qY = eq[0] 
+    if eq is not None:
+        qY = _one_value(eq, "eq")
      
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne = nep
      
     x1, x2 = ex
     dx = x2-x1
     L = abs(dx)
        
-    a2 = ed.reshape(4,1)
+    a2 = np.reshape(ed, (4, 1))
     
     C2 = np.array([
         [1.,      0.,    0.,     0.],
@@ -1090,8 +1102,8 @@ def beam1we(ex, ep, eq=None):
     DEI = E*I;
 
     qY = 0
-    if not eq is None:
-        qY = eq[0]
+    if eq is not None:
+        qY = _one_value(eq, "eq")
 
     x1, x2 = ex
     dx = x2-x1
@@ -1156,18 +1168,18 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
   
     qY = 0.
     
-    if not eq is None:  
-       qY = eq[0] 
+    if eq is not None:
+        qY = _one_value(eq, "eq")
            
     ne = 2
-    if nep != None: 
+    if nep is not None: 
         ne = nep
   
     x1, x2 = ex
     dx = x2-x1
     L = abs(dx)
 
-    a2 = ed.reshape(4,1)  
+    a2 = np.reshape(ed, (4, 1))  
     
     C2 = np.array([
         [1.,      0.,    0.,     0.],
@@ -1250,7 +1262,7 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
   
     qX = 0.
     qY = 0.
-    if not eq is None:
+    if eq is not None:
         qX, qY = eq
 
     x1, x2 = ex
@@ -1331,11 +1343,11 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
   
     qX = 0.
     qY = 0.
-    if not eq is None:
+    if eq is not None:
         qX, qY = eq
 
     ne=2
-    if nep != None: 
+    if nep is not None: 
        ne=nep
     
     x1, x2 = ex
@@ -1357,7 +1369,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
     a1 = np.array([
         edl[0],
@@ -1449,7 +1461,7 @@ def beam2we(ex, ey, ep, eq=None):
 
     qX = 0
     qY = 0
-    if not eq is None:
+    if eq is not None:
         qX, qY = eq
 
     x1, x2 = ex
@@ -1541,7 +1553,7 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
 
     qX = 0
     qY = 0
-    if not eq is None:
+    if eq is not None:
         qX, qY = eq
 
     x1, x2 = ex
@@ -1551,7 +1563,7 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     L = np.sqrt(dx*dx+dy*dy)
    
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne = nep
 
     nxX = dx/L
@@ -1567,7 +1579,7 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
     a1 = np.array([
         edl[0],
@@ -1673,14 +1685,9 @@ def beam2ge(ex, ey, ep, QX, eq=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0
+    if eq is not None:
+        qY = _one_value(eq, "eq")
 
     x1, x2 = ex
     y1, y2 = ey
@@ -1772,14 +1779,9 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0
+    if eq is not None:
+        qY = _one_value(eq, "eq")
 
     x1, x2 = ex
     y1, y2 = ey
@@ -1788,7 +1790,7 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     L = np.sqrt(dx*dx+dy*dy)
 
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne = nep
 
     nxX = dx/L
@@ -1804,7 +1806,7 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
     X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
@@ -1901,14 +1903,9 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0
+    if eq is not None:
+        qY = _one_value(eq, "eq")
 
     x1, x2 = ex
     y1, y2 = ey
@@ -2012,14 +2009,9 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0
+    if eq is not None:
+        qY = _one_value(eq, "eq")
 
     x1, x2 = ex
     y1, y2 = ey
@@ -2028,7 +2020,7 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     L = np.sqrt(dx*dx+dy*dy)
 
     ne = 2
-    if nep != None: 
+    if nep is not None: 
        ne = nep
 
     nxX = dx/L
@@ -2044,7 +2036,7 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
     X = np.arange(0., L+L/(ne-1), L/(ne-1)).reshape(ne,1) 
     zero = np.zeros(ne).reshape(ne,1)    
@@ -2177,7 +2169,7 @@ def beam2te(ex, ey, ep, eq=None):
   
     qX = 0.
     qY = 0.
-    if not eq is None:
+    if eq is not None:
         qX, qY = eq
 
     x1, x2 = ex
@@ -2269,11 +2261,11 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
   
     qX = 0.
     qY = 0.
-    if not eq is None:
+    if eq is not None:
         qX, qY = eq
 
     ne=2
-    if nep != None: 
+    if nep is not None: 
        ne=nep
     
     x1, x2 = ex
@@ -2295,7 +2287,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
     a1 = np.array([
         edl[0],
@@ -2396,10 +2388,8 @@ def beam2de(ex, ey, ep):
         E, A, I, m = ep
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
-
-    print ("E, A, I, m, a, b, L")    
-    print (E, A, I, m, a, b, L) 
-
+    else:
+        raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
     Kle = np.array([
         [E*A/L, 0,           0,         -E*A/L, 0,           0],
@@ -2485,6 +2475,8 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
         E, A, I, m = ep
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
+    else:
+        raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
     Kle = np.array([
         [E*A/L, 0,           0,         -E*A/L, 0,           0],
@@ -2514,6 +2506,10 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
         [0,    0,    0, -n[1], n[0], 0],
         [0,    0,    0, 0,    0,    1]
     ])
+
+    ed = np.atleast_2d(np.asarray(ed, dtype=float))
+    ev = np.atleast_2d(np.asarray(ev, dtype=float))
+    ea = np.atleast_2d(np.asarray(ea, dtype=float))
 
     nie, ned = ed.shape
     es = np.array(np.zeros((nie, 6)))
@@ -2576,7 +2572,7 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     qY = 0.
     qZ = 0.
     qW = 0.
-    if not eq is None:
+    if eq is not None:
         qX, qY, qZ, qW = eq
 
     x1, x2 = ex
@@ -2616,7 +2612,8 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
 
     n1 = np.array([dx, dy, dz])/L
     
-    lc = np.sqrt(eo @ eo.T)
+    eo = np.asarray(eo, dtype=float).reshape(3)
+    lc = np.sqrt(eo @ eo)
     eo1= np.array(eo/lc)
     n2a = np.cross(eo1,n1)
     n2al = np.sqrt(n2a @ n2a.T)
@@ -2711,11 +2708,11 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     qY = 0.
     qZ = 0.
     qW = 0.
-    if not eq is None:
+    if eq is not None:
         qX, qY, qZ, qW = eq
 
     ne = 2
-    if nep != None:
+    if nep is not None:
         ne = nep
 
     x1, x2 = ex
@@ -2727,7 +2724,8 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     L = np.sqrt(dx*dx+dy*dy+dz*dz)
     n1 = np.array([dx, dy, dz])/L
     
-    lc = np.sqrt(eo @ eo.T)
+    eo = np.asarray(eo, dtype=float).reshape(3)
+    lc = np.sqrt(eo @ eo)
     eo1= np.array(eo/lc)
     n2a = np.cross(eo1,n1)
     n2al = np.sqrt(n2a @ n2a.T)
@@ -2762,7 +2760,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
             0,     0,     0,     n3[0], n3[1], n3[2]]
     ])
 
-    edl = G @ ed.reshape(12,1)
+    edl = G @ np.reshape(ed, (12, 1))
 
     a1 = np.array([
         edl[0],
@@ -2900,7 +2898,7 @@ def flw2te(ex, ey, ep, D, eq=None):
     if eq is None:
         return Ke
 
-    q = np.asarray(eq).item()
+    q = _one_value(eq, "eq")
     fe = q*A*t/3*np.ones((3, 1))
 
     return Ke, fe
@@ -3147,8 +3145,11 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
         k1, f1 = flw2te(ex4, ey4, ep, D, q)
         K, f = assem(En[3], K, k1, f, f1)
 
-    if ed.ndim == 1:
-        ed = np.array([ed])
+    ed = np.asarray(ed, dtype=float)
+    if ed.size != 4:
+        raise ValueError(
+            "ed must have 4 values, one element at a time, but has shape %s" % (ed.shape,))
+    ed = ed.reshape(1, 4)
 
     ni, nj = np.shape(ed)
 
@@ -3199,7 +3200,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     if eq is None:
         q = 0
     else:
-        q = eq
+        q = _one_value(eq, "eq")
 
     if ir == 1:
         g1 = 0.0
@@ -3249,8 +3250,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
             [w1, w1]
         ])
     else:
-        info("Used number of integration points not implemented")
-        return
+        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
     
     # Make sure w is a 2D array
     w = np.asarray(w)
@@ -3338,6 +3338,7 @@ def flw2i4s(ex, ey, ep, D, ed):
     eci : ndarray
         Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
     """
+    D = np.asarray(D)
     t = ep[0]
     ir = ep[1]
     ngp = ir*ir
@@ -3390,7 +3391,7 @@ def flw2i4s(ex, ey, ep, D, ed):
             [w1, w1]
         ])
     else:
-        info("Used number of integration points not implemented")
+        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
     
     # Make sure w is a 2D array
     w = np.asarray(w)
@@ -3493,7 +3494,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     if eq is None:
         q = 0
     else:
-        q = eq
+        q = _one_value(eq, "eq")
 
     if ir == 1:
         g1 = 0.0
@@ -3543,8 +3544,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
             [w1, w1]
         ])
     else:
-        info("Used number of integration points not implemented")
-        return
+        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
     
     # Make sure w is a 2D array
     w = np.asarray(w)
@@ -3638,7 +3638,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
         Ke1 = Ke1 + B.T @ D @ B * detJ * wp[i]
         fe1 = fe1 + N[i, :].reshape(-1, 1) * detJ * wp[i]
 
-    if eq != None:
+    if eq is not None:
         return Ke1*t, fe1*t*q
     else:
         return Ke1*t
@@ -3671,6 +3671,7 @@ def flw2i8s(ex, ey, ep, D, ed):
     eci : ndarray
         Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
     """
+    D = np.asarray(D)
     t = ep[0]
     ir = ep[1]
     ngp = ir*ir
@@ -3723,8 +3724,7 @@ def flw2i8s(ex, ey, ep, D, ed):
             [w1, w1]
         ])
     else:
-        info("Used number of integration points not implemented")
-        return
+        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
     
     # We don't need wp for this function, so no need to compute it
 
@@ -3868,7 +3868,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     if eq is None:
         q = 0
     else:
-        q = eq
+        q = _one_value(eq, "eq")
 
     if ir == 2:
         g1 = 0.577350269189626
@@ -3916,8 +3916,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
         w[:, 2] = I3*w1
         w[:, 2] = w[:, 2] + I2*w2
     else:
-        info("Used number of integration points not implemented")
-        return
+        raise ValueError("ir must be 2 or 3, but is %s" % ir)
 
     wp = w[:, 0]*w[:, 1]*w[:, 2]
 
@@ -4076,8 +4075,7 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
         w[:, 2] = I3*w1
         w[:, 2] = w[:, 2] + I2*w2
     else:
-        info("Used number of integration points not implemented")
-        return
+        raise ValueError("ir must be 2 or 3, but is %s" % ir)
 
     wp = w[:, 0]*w[:, 1]*w[:, 2]
 
@@ -4200,7 +4198,7 @@ def plante(ex, ey, ep, D, eq=None):
     bx = 0.0
     by = 0.0
 
-    if not eq is None:
+    if eq is not None:
         bx = eq[0]
         by = eq[1]
 
@@ -4246,7 +4244,7 @@ def plante(ex, ey, ep, D, eq=None):
         if eq is None:
             return Ke
         else:
-            return Ke, fe.T
+            return Ke, fe
 
     #--------- plane strain --------------------------------------
 
@@ -4270,14 +4268,10 @@ def plante(ex, ey, ep, D, eq=None):
         if eq is None:
             return Ke
         else:
-            return Ke, fe.T
+            return Ke, fe
 
     else:
-        info("Error ! Check first argument, ptype=1 or 2 allowed")
-        if eq is None:
-            return None
-        else:
-            return None, None
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
 def plants(ex, ey, ep, D, ed):
     """
@@ -4381,7 +4375,7 @@ def plantf(ex, ey, ep, es):
     Returns
     -------
     fe : ndarray
-        Internal force vector [[f1], [f2], ..., [f8]].
+        Internal force vector [[f1], [f2], ..., [f6]], shape (6, 1).
     """
 
     ptype, t = ep
@@ -4422,7 +4416,7 @@ def plantf(ex, ey, ep, es):
 
         ef = A*t*(B.T @ stress)
 
-        return np.reshape(np.asarray(ef), 6)
+        return np.reshape(np.asarray(ef), (6,1))
 
     #--------- plane strain --------------------------------------
 
@@ -4454,8 +4448,7 @@ def plantf(ex, ey, ep, es):
         return np.reshape(np.asarray(ef), (6,1))
 
     else:
-        info("Error ! Check first argument, ptype=1 or 2 allowed")
-        return None
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
 
 def platre(ex, ey, ep, D, eq=None):
@@ -4542,7 +4535,7 @@ def platre(ex, ey, ep, D, eq=None):
     if eq is None:
         return Keq
 
-    q = np.asarray(eq).item()
+    q = _one_value(eq, "eq")
     R1 = q*Lx*Ly/4
     R2 = q*Lx*Ly**2/24
     R3 = q*Ly*Lx**2/24
@@ -4932,7 +4925,7 @@ def plani4e(ex, ey, ep, D, eq=None):
             return Ke1
         return Ke1, fe1
     else:
-        info("Error ! Check first argument, ptype=1 or 2 allowed")
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
 
 def plani4s(ex, ey, ep, D, ed):
@@ -4967,6 +4960,9 @@ def plani4s(ex, ey, ep, D, ed):
         Element strain matrix, one row for each integration point.
         Each row contains [epsx, epsy, gamxy] if D is 3x3, otherwise
         [epsx, epsy, epsz, gamxy] (followed by zeros for a 6x6 D).
+    eci : ndarray
+        Integration point coordinates, one row [x, y] for each integration
+        point.
     """
     ptype = ep[0]
     ir = ep[2]
@@ -5004,8 +5000,14 @@ def plani4s(ex, ey, ep, D, ed):
 
     es = np.zeros((ngp, colD))
     et = np.zeros((ngp, colD))
+    eci = np.zeros((ngp, 2))
 
     for i in range(ngp):
+        N = np.array([
+            (1-xsi[i])*(1-eta[i]), (1+xsi[i])*(1-eta[i]),
+            (1+xsi[i])*(1+eta[i]), (1-xsi[i])*(1+eta[i])])/4.
+        eci[i, :] = N @ np.column_stack((ex, ey))
+
         dNr = np.array([
             [-(1-eta[i]), (1-eta[i]), (1+eta[i]), -(1+eta[i])],
             [-(1-xsi[i]), -(1+xsi[i]), (1+xsi[i]), (1-xsi[i])]])/4.
@@ -5042,10 +5044,10 @@ def plani4s(ex, ey, ep, D, ed):
         es[i, :] = ss
         et[i, :] = ee
 
-    return es, et
+    return es, et, eci
 
 
-def soli8e(ex, ey, ez, ep, D, eqp=None):
+def soli8e(ex, ey, ez, ep, D, eq=None):
     """
     Calculate the stiffness matrix (and optionally load vector) for an 8-node (brick) isoparametric element.
 
@@ -5061,7 +5063,7 @@ def soli8e(ex, ey, ez, ep, D, eqp=None):
         Element properties [ir], where ir is the integration rule.
     D : array_like
         Constitutive matrix.
-    eqp : array_like, optional
+    eq : array_like, optional
         Body force vector [bx, by, bz], where bx, by, bz are body forces in x, y, z directions.
 
     Returns
@@ -5069,7 +5071,7 @@ def soli8e(ex, ey, ez, ep, D, eqp=None):
     Ke : ndarray
         Element stiffness matrix.
     fe : ndarray, optional
-        Equivalent nodal forces, if eqp is not None.
+        Equivalent nodal forces, if eq is not None.
 
     History
     -------
@@ -5080,10 +5082,10 @@ def soli8e(ex, ey, ez, ep, D, eqp=None):
     ir = ep[0]
     ngp = ir*ir*ir
 
-    if eqp is None:
-        eq = np.zeros((3, 1))
+    if eq is None:
+        q = np.zeros((3, 1))
     else:
-        eq = np.reshape(eqp, (3, 1))
+        q = np.reshape(eq, (3, 1))
 
     if ir == 1:
         g1 = 0.0
@@ -5229,9 +5231,9 @@ def soli8e(ex, ey, ez, ep, D, eqp=None):
         N2[2, 2:26:3] = N[i, :]
 
         Ke = Ke + (np.transpose(B)@D@B)*detJ*wp[i]
-        fe = fe + (np.transpose(N2)@eq)*detJ*wp[i]
+        fe = fe + (np.transpose(N2)@q)*detJ*wp[i]
 
-    if eqp is not None:
+    if eq is not None:
         return Ke, fe
     else:
         return Ke
@@ -6497,7 +6499,7 @@ def hooke(ptype, E, v):
              [0, 0, 0, 0, 0, (1-2*v)/2]]
         )/(1+v)/(1-2*v)
     else:
-        info("ptype not supported.")
+        raise ValueError("ptype must be 1, 2, 3 or 4, but is %s" % ptype)
 
     return D
 

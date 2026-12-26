@@ -87,16 +87,37 @@ Two results changed at the same time:
 | `plani4e` without load | `Ke, fe` | `Ke` |
 | `planqs` | `es`, `et` with shape (3,) or (4,) | shape (1, 3) or (1, 4) |
 | `flw2qs` | `es`, `et` with shape (2,) | shape (1, 2) |
+| `plani4s` | `es, et` | `es, et, eci`, where `eci` has the Gauss point coordinates |
+| `plante` with load | `fe` with shape (1, 6) | shape (6, 1) |
+| `plantf` for plane stress | shape (6,) | shape (6, 1), as for plane strain |
 
 **Check every script that uses `soli8s`.** `et, es, eci = soli8s(...)` runs
 without an error, but `et` now holds the stresses and `es` the strains. The new
 order is the same as in MATLAB CALFEM and in the other stress functions.
+
+**Check scripts that calculate with `fe` from `plante` or `plantf`.** Adding
+arrays with the shapes (6,) and (6, 1) gives a (6, 6) matrix without an error.
+Remove `.T` or `reshape` that was used to get a column. `assem` works as before.
 
 The other changes normally give an error in old scripts:
 
 - Change `Ke, fe = plani4e(ex, ey, ep, D)` to `Ke = plani4e(ex, ey, ep, D)`.
 - Change `es[0]`, `es[1]`, `es[2]` from `planqs` and `flw2qs` to `es[0, 0]`,
   `es[0, 1]`, `es[0, 2]`.
+- Change `es, et = plani4s(...)` to `es, et, eci = plani4s(...)`.
+
+## Changed input to element functions
+
+- The load in `soli8e` is named `eq`, as in the other functions. Change
+  `soli8e(..., eqp=b)` to `soli8e(..., eq=b)`.
+- All element functions accept lists as well as arrays. A load with one value can
+  be a number, `eq=5.0`, or a list, `eq=[5.0]`.
+- Bars and beams with a one-value load raise a `ValueError` if `eq` has more
+  values. Most of them used the first value and ignored the rest.
+- An invalid `ptype` or number of integration points `ir`, or a wrong number of
+  values in `ep` for `beam2de` and `beam2ds`, raises a `ValueError`. Several
+  functions used to print a message and return `None`.
+- `beam2de` no longer prints its input.
 
 ## One or several elements in plants and flw2ts
 

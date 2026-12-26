@@ -37,15 +37,16 @@ element loop.
       See the [migration guide](docs/docs/migration_4.md).
 - [x] 0.2 Remove `solver`, which hid the element loop. The examples that used it
       now show the loop.
-- [ ] 0.3 One convention for arguments and return shapes in all element functions
+- [x] 0.3 One convention for arguments and return shapes in all element functions
   - [x] [Table of all element functions today](docs/design/element_functions.md)
   - [x] One or several elements in `plants` and `flw2ts`, decided by `ex`
   - [x] Arrays instead of `MatrixCompat` in all of `core`
   - [x] `soli8s` returns `(es, et, eci)`
   - [x] `plani4e` returns only `Ke` without a load
   - [x] `planqs` and `flw2qs` return one row per element
-  - [ ] Decide the rest of the convention
-  - [ ] Change the functions, with tests for shapes and types
+  - [x] `fe` is a column, `plani4s` returns `eci`, `soli8e` takes `eq`
+  - [x] Lists and one-value loads accepted, `ValueError` for invalid input
+  - [x] Tests for shapes, types and input (`tests/test_element_input.py`)
 - [ ] 0.4 A reference test against MATLAB CALFEM for every element
 - [ ] 0.5 Packaging: Python 3.10 or later, extras groups, CI on Windows, macOS
       and Linux
@@ -106,12 +107,13 @@ Optional, never a dependency of the core.
 - Publish the removed modules as a `calfem-legacy` package? Until decided they
   are available in the 3.6 releases.
 - Minimum Python version: 3.10?
+- Element functions: several rows of `ed` in `flw*i*s`, `QX` from `bar2gs` as a
+  number, named tuples. See the [table](docs/design/element_functions.md).
 - Which course tries the beta, and who reviews the element rewrites?
 - AI policy in advanced courses: hints only, or full tool access?
 
 ## Known issues
 
-- `beam2de` in `core.py` prints its input parameters on every call, a left-over
-  debug print.
-- Several functions in `core.py` test `eq != None`. It works for valid input, but
-  `eq is not None` is the correct form (0.3).
+- `flw3i8e` and `flw3i8s` with `ir=3` use wrong integration points and weights. An
+  element with volume 2.0 is integrated as 1.67. `ir=2` is correct. The code on
+  `maint/3.6` is the same.

@@ -28,6 +28,10 @@ lecture notes over short or fast code.
 - Element functions are named `<name><dim>e` (stiffness) and `<name><dim>s`
   (section forces, stresses) and take `ex, ey[, ez], ep, ...`.
 - Return plain `ndarray`; write matrix products with `@`.
+- `Ke` is (n, n) and `fe` (n, 1), returned only when `eq` is given. Stress functions
+  return `es, et[, eci]` with one row per evaluation point.
+- Accept lists as well as arrays. Raise `ValueError` that names the argument for
+  invalid input. Full convention: `docs/design/element_functions.md`.
 - New functions use snake_case. Existing camelCase aliases stay for old scripts.
 - Breaking changes go in `docs/docs/migration_4.md`.
 

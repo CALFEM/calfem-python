@@ -126,7 +126,7 @@ von_mises = np.zeros(n_el)
 
 for i in range(n_el):
     # Stresses in the Gauss points, averaged over the element
-    es, et = cfc.plani4s(ex[i, :], ey[i, :], ep, D, ed[i, :])
+    es, et, eci = cfc.plani4s(ex[i, :], ey[i, :], ep, D, ed[i, :])
     sigx, sigy, tauxy = np.mean(es, axis=0)
 
     stress[i, :] = [sigx, sigy, tauxy]

@@ -189,7 +189,7 @@ def linear_displacement_2d(ex, ey, eps):
 def test_plani4s_constant_strain_patch_3x3(ptype, ir):
     D = np.asarray(hooke(1, E, NU))
     ed = linear_displacement_2d(EX4, EY4, EPS0_2D)
-    es, et = plani4s(EX4, EY4, [ptype, 0.1, ir], D, ed)
+    es, et, _ = plani4s(EX4, EY4, [ptype, 0.1, ir], D, ed)
     assert es.shape == (ir*ir, 3)
     assert et.shape == (ir*ir, 3)
     assert np.allclose(et, np.tile(EPS0_2D, (ir*ir, 1)))
@@ -201,7 +201,7 @@ def test_plani4s_plane_stress_full_D(Dsize):
     """With a 4x4/6x6 D, sigz = 0 and epsz = -nu/E*(sigx + sigy)."""
     D = np.asarray(hooke(2, E, NU) if Dsize == 4 else hooke(4, E, NU))
     ed = linear_displacement_2d(EX4, EY4, EPS0_2D)
-    es, et = plani4s(EX4, EY4, [1, 0.1, 2], D, ed)
+    es, et, _ = plani4s(EX4, EY4, [1, 0.1, 2], D, ed)
     sig = np.asarray(hooke(1, E, NU)) @ EPS0_2D
     assert es.shape == (4, Dsize)
     assert np.allclose(es[:, [0, 1, 3]], sig)
@@ -216,7 +216,7 @@ def test_plani4s_plane_strain_full_D(Dsize):
     """With a 4x4/6x6 D, epsz = 0 and sigz = nu*(sigx + sigy)."""
     D = np.asarray(hooke(2, E, NU) if Dsize == 4 else hooke(4, E, NU))
     ed = linear_displacement_2d(EX4, EY4, EPS0_2D)
-    es, et = plani4s(EX4, EY4, [2, 0.1, 2], D, ed)
+    es, et, _ = plani4s(EX4, EY4, [2, 0.1, 2], D, ed)
     e_full = np.zeros(Dsize)
     e_full[[0, 1, 3]] = EPS0_2D
     assert es.shape == (4, Dsize)
@@ -231,10 +231,12 @@ def test_plani4s_integration_point_order():
     x = np.array([0.0, 1.0, 1.0, 0.0])
     y = np.array([0.0, 0.0, 1.0, 1.0])
     ed = np.column_stack([x*y, x*y]).ravel()
-    _, et = plani4s(x, y, [1, 1.0, 2], hooke(1, E, NU), ed)
+    _, et, eci = plani4s(x, y, [1, 1.0, 2], hooke(1, E, NU), ed)
     a = 0.5/np.sqrt(3)
     assert np.allclose(et[:, 0], 0.5 + a*np.array([-1, -1, 1, 1]))
     assert np.allclose(et[:, 1], 0.5 + a*np.array([-1, 1, -1, 1]))
+    # epsx = y and epsy = x, so eci must be [epsy, epsx]
+    assert np.allclose(eci, et[:, [1, 0]])
 
 
 @pytest.mark.parametrize("ptype", [1, 2])
@@ -247,13 +249,13 @@ def test_plani4s_consistent_with_plani4e(ptype):
     y = np.array([0.0, 0.0, 1.0, 1.0])
     ed = np.random.default_rng(2).standard_normal(8)*1e-3
     Ke = plani4e(x, y, [ptype, t, 2], D)
-    es, et = plani4s(x, y, [ptype, t, 2], D, ed)
+    es, et, _ = plani4s(x, y, [ptype, t, 2], D, ed)
     assert np.isclose(ed @ np.asarray(Ke) @ ed, t*np.sum(es*et)/4, rtol=1e-12)
 
 
 def test_plani4s_rigid_body_gives_zero_stress():
     ed = (np.column_stack([-EY4 + 1.0, EX4 + 2.0])*1e-3).ravel()
-    es, et = plani4s(EX4, EY4, [1, 0.1, 3], hooke(1, E, NU), ed)
+    es, et, _ = plani4s(EX4, EY4, [1, 0.1, 3], hooke(1, E, NU), ed)
     assert np.allclose(et, 0, atol=1e-15)
     assert np.allclose(es, 0, atol=1e-15*E)
 
@@ -262,8 +264,8 @@ def test_plani4s_rigid_body_gives_zero_stress():
 def test_plani4s_input_types(convert):
     D = hooke(1, E, NU)
     ed = linear_displacement_2d(EX4, EY4, EPS0_2D)
-    es_ref, et_ref = plani4s(EX4, EY4, [1, 0.1, 2], D, ed)
-    es, et = plani4s(convert(EX4), convert(EY4), [1, 0.1, 2], D, convert(ed))
+    es_ref, et_ref, _ = plani4s(EX4, EY4, [1, 0.1, 2], D, ed)
+    es, et, _ = plani4s(convert(EX4), convert(EY4), [1, 0.1, 2], D, convert(ed))
     assert np.allclose(es, es_ref)
     assert np.allclose(et, et_ref)
 

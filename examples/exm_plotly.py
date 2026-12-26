@@ -109,7 +109,7 @@ a, r = cfc.solveq(K, f, bc, bc_val)
 ed = cfc.extract_eldisp(edof, a)
 von_mises = np.zeros(edof.shape[0])
 for i, (elx, ely, eld) in enumerate(zip(ex, ey, ed)):
-    es, et = cfc.plani4s(elx, ely, ep, D, eld)
+    es, et, eci = cfc.plani4s(elx, ely, ep, D, eld)
     sigx, sigy, tauxy = np.mean(es, axis=0)
     von_mises[i] = np.sqrt(sigx**2 - sigx*sigy + sigy**2 + 3*tauxy**2)
 
