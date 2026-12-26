@@ -65,7 +65,7 @@ element loop.
       CALFEM manual. The theory is in the manual, not in the docstrings
   - [x] Pattern: `plante`
   - [x] Springs and bars
-  - [ ] Beams
+  - [x] Beams
   - [ ] Flow elements
   - [ ] Solid elements and `platre`
 - [ ] 1.3 Public shape functions, Gauss points and Jacobians

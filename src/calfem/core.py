@@ -1176,23 +1176,49 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
 
 def beam1e(ex, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D beam element.
+    Compute the element stiffness matrix for a 1D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1e.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I], where E is Young's modulus and I is moment of inertia.
-    eq : array_like, optional
-        Distributed load [qY].
+        Element properties [E, I], where E is Young's modulus and I is the moment of inertia.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Beam stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1s : Section forces in the beam.
+
+    Examples
+    --------
+    A beam with EI = 8 and length 2, so EI/L**3 = 1. The load 3 per unit length acts
+    downwards:
+
+    >>> import calfem.core as cfc
+    >>> Ke, fe = cfc.beam1e([0, 2], [8, 1], -3)
+    >>> print(Ke)
+    [[ 12.  12. -12.  12.]
+     [ 12.  16. -12.   8.]
+     [-12. -12.  12. -12.]
+     [ 12.   8. -12.  16.]]
+    >>> print(fe.T)
+    [[-3. -1. -3.  1.]]
 
     History
     -------
@@ -1225,29 +1251,55 @@ def beam1e(ex, ep, eq=None):
 
 def beam1s(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D beam element (beam1e).
+    Compute the section forces in a 1D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I], where E is Young's modulus and I is moment of inertia.
+        Element properties [E, I], where E is Young's modulus and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
-    eq : array_like, optional
-        Distributed loads [qy], local directions.
+        Element displacements [u1, u2, u3, u4], with v and the rotation in each node.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 2).
+        Section forces [V, M], one row for each evaluation point, shape (nep, 2).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Deflection v, one row for each evaluation point, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1e : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with length 2 and the load 12 per unit length downwards. First
+    V and M at the ends, then M at the ends and in the middle:
+
+    >>> import calfem.core as cfc
+    >>> es = cfc.beam1s([0, 2], [8, 1], [0, 0, 0, 0], -12)
+    >>> print(es)
+    [[-12.  -4.]
+     [ 12.  -4.]]
+    >>> es, edi, eci = cfc.beam1s([0, 2], [8, 1], [0, 0, 0, 0], -12, nep=3)
+    >>> print(es[:, 1])
+    [-4.  2. -4.]
 
     History
     -------
@@ -1306,23 +1358,46 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
 
 def beam1we(ex, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D beam element on elastic foundation.
+    Compute the element stiffness matrix for a 1D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1we.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I, kY], where E is Young's modulus, I is moment of inertia, and kY is transversal foundation stiffness.
-    eq : array_like, optional
-        Distributed load [qY].
+        Element properties [E, I, kY], where E is Young's modulus, I is the moment of
+        inertia and kY is the stiffness of the foundation per unit length.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Beam stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1ws : Section forces in the beam.
+
+    Examples
+    --------
+    The beam from beam1e on a foundation with stiffness 210 per unit length:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam1we([0, 2], [8, 1, 210]))
+    [[168.  56.  42. -14.]
+     [ 56.  32.  14.  -4.]
+     [ 42.  14. 168. -56.]
+     [-14.  -4. -56.  32.]]
 
     History
     -------
@@ -1363,29 +1438,52 @@ def beam1we(ex, ep, eq=None):
 
 def beam1ws(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D beam element on elastic foundation (beam1we).
+    Compute the section forces in a 1D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1ws.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I, kY], where E is Young's modulus, I is moment of inertia, and kY is transversal foundation stiffness.
+        Element properties [E, I, kY], where E is Young's modulus, I is the moment of
+        inertia and kY is the stiffness of the foundation per unit length.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
-    eq : array_like, optional
-        Distributed loads [qy], local directions.
+        Element displacements [u1, u2, u3, u4], with v and the rotation in each node.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 2).
+        Section forces [V, M], one row for each evaluation point, shape (nep, 2).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Deflection v, one row for each evaluation point, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1we : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A beam that moves 1 without bending. The force 3*2 from the foundation is shared
+    by the two ends:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam1ws([0, 2], [8, 1, 3], [1, 0, 1, 0]))
+    [[-3. -1.]
+     [ 3. -1.]]
 
     History
     -------
@@ -1459,7 +1557,9 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
 
 def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
-    Compute the stiffness matrix (and optionally load vector) for a 2D beam element.
+    Compute the element stiffness matrix for a 2D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2e.html
 
     Parameters
     ----------
@@ -1468,16 +1568,35 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    See Also
+    --------
+    beam2s : Section forces in the beam.
+
+    Examples
+    --------
+    A horizontal beam with EA = EI = 8 and length 2, so EA/L = 4 and EI/L**3 = 1:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2e([0, 2], [0, 0], [8, 1, 1]))
+    [[  4.   0.   0.  -4.   0.   0.]
+     [  0.  12.  12.   0. -12.  12.]
+     [  0.  12.  16.   0. -12.   8.]
+     [ -4.   0.   0.   4.   0.   0.]
+     [  0. -12. -12.   0.  12. -12.]
+     [  0.  12.   8.   0. -12.  16.]]
 
     History
     -------
@@ -1532,7 +1651,9 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
 
 def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 2D beam element (beam2e).
+    Compute the section forces in a 2D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2s.html
 
     Parameters
     ----------
@@ -1541,22 +1662,45 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam2e : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with length 2 and the load 12 per unit length downwards. First
+    N, V and M at the ends, then M at the ends and in the middle:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 0, 0, 0]
+    >>> es = cfc.beam2s([0, 2], [0, 0], [8, 1, 1], ed, [0, -12])
+    >>> print(es)
+    [[  0. -12.  -4.]
+     [  0.  12.  -4.]]
+    >>> es, edi, eci = cfc.beam2s([0, 2], [0, 0], [8, 1, 1], ed, [0, -12], nep=3)
+    >>> print(es[:, 2])
+    [-4.  2. -4.]
 
     History
     -------
@@ -1646,7 +1790,9 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
 
 def beam2we(ex, ey, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 2D beam element on elastic foundation.
+    Compute the element stiffness matrix for a 2D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2we.html
 
     Parameters
     ----------
@@ -1655,16 +1801,37 @@ def beam2we(ex, ey, ep, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is cross-sectional area, I is moment of inertia, kX is axial foundation stiffness, and kY is transversal foundation stiffness.
+        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is the
+        cross-sectional area, I is the moment of inertia, and kX and kY are the
+        stiffness of the foundation per unit length along and across the beam.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    See Also
+    --------
+    beam2ws : Section forces in the beam.
+
+    Examples
+    --------
+    The beam from beam2e on a foundation with stiffness 6 along and 210 across the
+    beam, per unit length:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2we([0, 2], [0, 0], [8, 1, 1, 6, 210]))
+    [[  8.   0.   0.  -2.   0.   0.]
+     [  0. 168.  56.   0.  42. -14.]
+     [  0.  56.  32.   0.  14.  -4.]
+     [ -2.   0.   0.   8.   0.   0.]
+     [  0.  42.  14.   0. 168. -56.]
+     [  0. -14.  -4.   0. -56.  32.]]
 
     History
     -------
@@ -1730,7 +1897,9 @@ def beam2we(ex, ey, ep, eq=None):
 
 def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 2D beam element on elastic foundation.
+    Compute the section forces in a 2D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ws.html
 
     Parameters
     ----------
@@ -1739,22 +1908,42 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is cross-sectional area, I is moment of inertia, kX is axial foundation stiffness, and kY is transversal foundation stiffness.
+        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is the
+        cross-sectional area, I is the moment of inertia, and kX and kY are the
+        stiffness of the foundation per unit length along and across the beam.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam2we : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A beam that moves 1 in the y-direction without bending. The force 3*2 from the
+    foundation is shared by the two ends:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 1, 0, 0, 1, 0]
+    >>> print(cfc.beam2ws([0, 2], [0, 0], [8, 1, 1, 0, 3], ed))
+    [[ 0. -3. -1.]
+     [ 0.  3. -1.]]
 
     History
     -------
@@ -1859,7 +2048,9 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
 
 def beam2ge(ex, ey, ep, QX, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 2D beam element with geometric nonlinearity.
+    Compute the element stiffness matrix for a 2D beam with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ge.html
 
     Parameters
     ----------
@@ -1868,18 +2059,43 @@ def beam2ge(ex, ey, ep, QX, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load [qY].
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2gs : Section forces in the beam.
+    beam2gxe : The same element with the exact solution.
+
+    Examples
+    --------
+    The beam from beam2e with a tensile force. The force makes the beam stiffer in
+    bending:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2ge([0, 2], [0, 0], [8, 1, 1], 60))
+    [[  4.   0.   0.  -4.   0.   0.]
+     [  0.  48.  18.   0. -48.  18.]
+     [  0.  18.  32.   0. -18.   4.]
+     [ -4.   0.   0.   4.   0.   0.]
+     [  0. -48. -18.   0.  48. -18.]
+     [  0.  18.   4.   0. -18.  32.]]
 
     History
     -------
@@ -1944,7 +2160,9 @@ def beam2ge(ex, ey, ep, QX, eq=None):
 
 def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     """
-    Calculate section forces in a 2D nonlinear beam element (beam2ge).
+    Compute the section forces in a 2D beam with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2gs.html
 
     Parameters
     ----------
@@ -1953,26 +2171,52 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load [qY].
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     QX : float
-        Axial force.
+        Axial force to use in the next iteration.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2ge : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with EA = 8 and length 2 that is 1 longer than before, with the
+    load 12 per unit length downwards:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 1, 0, 0]
+    >>> es, QX = cfc.beam2gs([0, 2], [0, 0], [8, 1, 1], ed, 4, -12)
+    >>> print(es)
+    [[  4. -12.  -4.]
+     [  4.  12.  -4.]]
+    >>> print(QX)
+    4.0
 
     History
     -------
@@ -2078,7 +2322,10 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
 
 def beam2gxe(ex, ey, ep, QX, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 2D beam element with geometric nonlinearity (exact solution).
+    Compute the element stiffness matrix for a 2D beam with geometric nonlinearity,
+    using the exact solution of the differential equation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2gxe.html
 
     Parameters
     ----------
@@ -2087,18 +2334,42 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load.
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2gxs : Section forces in the beam.
+    beam2ge : The same element with an approximate solution.
+
+    Examples
+    --------
+    The rotational stiffness is 4*EI/L = 16 without axial force, and lower in
+    compression:
+
+    >>> import calfem.core as cfc
+    >>> Ke = cfc.beam2gxe([0, 2], [0, 0], [8, 1, 1], 0)
+    >>> print(Ke[2, 2])
+    16.0
+    >>> Ke = cfc.beam2gxe([0, 2], [0, 0], [8, 1, 1], -10)
+    >>> print(Ke[2, 2].round(2))
+    13.14
 
     History
     -------
@@ -2174,8 +2445,10 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
 
 def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     """
+    Compute the section forces in a 2D beam with geometric nonlinearity, using the
+    exact solution of the differential equation.
 
-    Calculate section forces in a 2D nonlinear beam element (beam2gxe).
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2gxs.html
 
     Parameters
     ----------
@@ -2184,26 +2457,52 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load.
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     QX : float
-        Axial force.
+        Axial force to use in the next iteration.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2gxe : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with EA = 8 and length 2 that is 1 longer than before, with the
+    load 12 per unit length downwards:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 1, 0, 0]
+    >>> es, QX = cfc.beam2gxs([0, 2], [0, 0], [8, 1, 1], ed, 4, -12)
+    >>> print(es.round(2))
+    [[  4.   -12.    -3.87]
+     [  4.    12.    -3.87]]
+    >>> print(QX)
+    4.0
 
     History
     -------
@@ -2338,7 +2637,10 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
 
 def beam2te(ex, ey, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 2D Timoshenko beam element.
+    Compute the element stiffness matrix for a 2D Timoshenko beam, which also deforms in
+    shear.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2te.html
 
     Parameters
     ----------
@@ -2347,17 +2649,37 @@ def beam2te(ex, ey, ep, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, Gm, A, I, ks], where E is Young's modulus, Gm is shear modulus, 
-        A is cross-sectional area, I is moment of inertia, and ks is shear correction factor.
+        Element properties [E, G, A, I, ks], where E is Young's modulus, G is the shear
+        modulus, A is the cross-sectional area, I is the moment of inertia and ks
+        is the shear correction factor.
     eq : array_like, optional
-        Distributed loads in local directions [qX, qY].
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    See Also
+    --------
+    beam2ts : Section forces in the beam.
+
+    Examples
+    --------
+    The beam from beam2e with the shear stiffness G*A*ks = 24. It is softer than
+    in beam2e:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2te([0, 2], [0, 0], [8, 24, 1, 1, 1]))
+    [[ 4.  0.  0. -4.  0.  0.]
+     [ 0.  6.  6.  0. -6.  6.]
+     [ 0.  6. 10.  0. -6.  2.]
+     [-4.  0.  0.  4.  0.  0.]
+     [ 0. -6. -6.  0.  6. -6.]
+     [ 0.  6.  2.  0. -6. 10.]]
 
     History
     -------
@@ -2417,7 +2739,9 @@ def beam2te(ex, ey, ep, eq=None):
 
 def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 2D Timoshenko beam element (beam2te).
+    Compute the section forces in a 2D Timoshenko beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ts.html
 
     Parameters
     ----------
@@ -2426,26 +2750,47 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, G, A, I, ks], where E is Young's modulus, G is shear modulus,
-        A is cross-sectional area, I is moment of inertia, and ks is shear correction factor.
+        Element properties [E, G, A, I, ks], where E is Young's modulus, G is the shear
+        modulus, A is the cross-sectional area, I is the moment of inertia and ks
+        is the shear correction factor.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     eq : array_like, optional
-        Distributed loads in local directions [qx, qy].
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces in local directions at evaluation points, shape (nep, 3).
-        Each row contains [N, V, M] (normal force, shear force, moment).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     edi : ndarray, optional
-        Element displacements in local directions at evaluation points, shape (nep, 3), if nep is given.
-        Each row contains [u, v, theta]. Note: For Timoshenko beam element, the rotation of the 
-        cross section is not equal to dv/dx.
+        Local displacements [u, v] and rotation of the cross-section, one row for
+        each evaluation point, shape (nep, 3), if nep is given. The rotation is not
+        equal to dv/dx, since the beam also deforms in shear.
     eci : ndarray, optional
-        Local x-coordinates of the evaluation points, shape (nep, 1), if nep is given.
+        Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam2te : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with length 2 and the load 12 per unit length downwards. The
+    deflection in the middle is 0.0625 from bending and 0.25 from shear:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 0, 0, 0]
+    >>> es, edi, eci = cfc.beam2ts([0, 2], [0, 0], [8, 24, 1, 1, 1], ed, [0, -12], nep=3)
+    >>> print(es)
+    [[  0. -12.  -4.]
+     [  0.   0.   2.]
+     [  0.  12.  -4.]]
+    >>> print(edi[1, 1])
+    -0.3125
 
     History
     -------
@@ -2539,7 +2884,9 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
 
 def beam2de(ex, ey, ep):
     """
-    Calculate the stiffness matrix Ke, mass matrix Me, and optionally damping matrix Ce for a 2D elastic Bernoulli beam element.
+    Compute the element stiffness, mass and damping matrices for a 2D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2de.html
 
     Parameters
     ----------
@@ -2548,9 +2895,9 @@ def beam2de(ex, ey, ep):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, m, (a, b)], where E is Young's modulus, A is cross-sectional area,
-        I is moment of inertia, m is mass per unit length, and a, b are optional damping coefficients
-        where Ce = a*Me + b*Ke.
+        Element properties [E, A, I, m] or [E, A, I, m, a, b], where E is Young's modulus,
+        A is the cross-sectional area, I is the moment of inertia, m is the mass
+        per unit length, and a and b give the damping Ce = a*Me + b*Ke.
 
     Returns
     -------
@@ -2559,7 +2906,30 @@ def beam2de(ex, ey, ep):
     Me : ndarray
         Element mass matrix, shape (6, 6).
     Ce : ndarray, optional
-        Element damping matrix, shape (6, 6), if damping coefficients are provided.
+        Element damping matrix, shape (6, 6), if ep has a and b.
+
+    Raises
+    ------
+    ValueError
+        If ep does not have 4 or 6 values.
+
+    See Also
+    --------
+    beam2ds : Forces at the ends of the beam.
+
+    Examples
+    --------
+    The mass matrix of a beam with length 2 and mass 210 per unit length:
+
+    >>> import calfem.core as cfc
+    >>> Ke, Me = cfc.beam2de([0, 2], [0, 0], [8, 1, 1, 210])
+    >>> print(Me)
+    [[140.   0.   0.  70.   0.   0.]
+     [  0. 156.  44.   0.  54. -26.]
+     [  0.  44.  16.   0.  26. -12.]
+     [ 70.   0.   0. 140.   0.   0.]
+     [  0.  54.  26.   0. 156. -44.]
+     [  0. -26. -12.   0. -44.  16.]]
 
     History
     -------
@@ -2627,7 +2997,9 @@ def beam2de(ex, ey, ep):
 
 def beam2ds(ex, ey, ep, ed, ev, ea):
     """
-    Calculate element forces for multiple identical 2D Bernoulli beam elements in dynamic analysis.
+    Compute the forces at the ends of a 2D beam in dynamic analysis.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ds.html
 
     Parameters
     ----------
@@ -2636,21 +3008,41 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, m, (a, b)], where E is Young's modulus, A is cross-sectional area,
-        I is moment of inertia, m is mass per unit length, and a, b are optional damping coefficients
-        where Ce = a*Me + b*Ke.
+        Element properties [E, A, I, m] or [E, A, I, m, a, b], where E is Young's modulus,
+        A is the cross-sectional area, I is the moment of inertia, m is the mass
+        per unit length, and a and b give the damping Ce = a*Me + b*Ke.
     ed : array_like
-        Element displacement matrix.
+        Element displacements [u1, ..., u6], or one such row for each time step.
     ev : array_like
-        Element velocity matrix.
+        Element velocities, same shape as ed.
     ea : array_like
-        Element acceleration matrix.
+        Element accelerations, same shape as ed.
 
     Returns
     -------
     es : ndarray
-        Element forces in local directions, shape (nie, 6).
-        Each row contains [-N1, -V1, -M1, N2, V2, M2].
+        Forces [-N1, -V1, -M1, N2, V2, M2] in local directions, one row for each
+        time step, shape (nt, 6).
+
+    Raises
+    ------
+    ValueError
+        If ep does not have 4 or 6 values.
+
+    See Also
+    --------
+    beam2de : Stiffness, mass and damping matrices of the beam.
+
+    Examples
+    --------
+    A beam with length 2 and mass 3 per unit length has the acceleration 1 in the
+    y-direction. The ends share the force 3*2*1:
+
+    >>> import calfem.core as cfc
+    >>> ed = ev = [0, 0, 0, 0, 0, 0]
+    >>> ea = [0, 1, 0, 0, 1, 0]
+    >>> print(cfc.beam2ds([0, 2], [0, 0], [8, 1, 1, 3], ed, ev, ea))
+    [[ 0.  3.  1.  0.  3. -1.]]
 
     History
     -------
@@ -2720,7 +3112,9 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
 
 def beam3e(ex, ey, ez, eo, ep, eq=None):
     """
-    Calculate the stiffness matrix (and optionally load vector) for a 3D elastic Bernoulli beam element.
+    Compute the element stiffness matrix for a 3D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam3e.html
 
     Parameters
     ----------
@@ -2731,20 +3125,42 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     eo : array_like
-        Orientation of local z-axis [xz, yz, zz].
+        Global vector [xz, yz, zz] in the direction of the local z-axis. Only the
+        part perpendicular to the beam is used.
     ep : array_like
-        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is shear modulus,
-        A is cross-sectional area, Iy is moment of inertia about local y-axis, 
-        Iz is moment of inertia about local z-axis, and Kv is Saint-Venant's torsion constant.
+        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is the
+        shear modulus, A is the cross-sectional area, Iy and Iz are the moments of
+        inertia about the local y- and z-axis, and Kv is Saint-Venant's torsion
+        constant.
     eq : array_like, optional
-        Distributed loads in local directions [qX, qY, qZ, qW].
+        Distributed loads [qX, qY, qZ, qW] in local directions, force per unit
+        length. qW is the torque per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (12, 12).
     fe : ndarray, optional
-        Element load vector, shape (12, 1), if eq is not None.
+        Element load vector, shape (12, 1), if eq is given.
+
+    See Also
+    --------
+    beam3s : Section forces in the beam.
+
+    Examples
+    --------
+    A beam along the x-axis with length 2. The part for the first node, with
+    stiffness for tension, bending in two directions, and torsion:
+
+    >>> import calfem.core as cfc
+    >>> Ke = cfc.beam3e([0, 2], [0, 0], [0, 0], [0, 0, 1], [8, 4, 1, 1, 2, 1])
+    >>> print(Ke[0:6, 0:6])
+    [[  4.   0.   0.   0.   0.   0.]
+     [  0.  24.   0.   0.   0.  24.]
+     [  0.   0.  12.   0. -12.   0.]
+     [  0.   0.   0.   2.   0.   0.]
+     [  0.   0. -12.   0.  16.   0.]
+     [  0.  24.   0.   0.   0.  32.]]
 
     History
     -------
@@ -2820,7 +3236,9 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
 
 def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     """
-    Calculate the variation of section forces and displacements along a 3D beam element.
+    Compute the section forces in a 3D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam3s.html
 
     Parameters
     ----------
@@ -2831,28 +3249,49 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     eo : array_like
-        Orientation of local z-axis [xz, yz, zz].
+        Global vector [xz, yz, zz] in the direction of the local z-axis. Only the
+        part perpendicular to the beam is used.
     ep : array_like
-        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is shear modulus,
-        A is cross-sectional area, Iy is moment of inertia about local y-axis, 
-        Iz is moment of inertia about local z-axis, and Kv is Saint-Venant's torsion constant.
+        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is the
+        shear modulus, A is the cross-sectional area, Iy and Iz are the moments of
+        inertia about the local y- and z-axis, and Kv is Saint-Venant's torsion
+        constant.
     ed : array_like
-        Element displacement vector [u1, ..., u12].
+        Element displacements [u1, ..., u12], with three displacements and three
+        rotations in each node.
     eq : array_like, optional
-        Distributed loads in local directions [qX, qY, qZ, qW].
+        Distributed loads [qX, qY, qZ, qW] in local directions, force per unit
+        length. qW is the torque per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 6).
-        Each row contains [N, Vy, Vz, T, My, Mz] (normal force, shear forces, torque, moments).
+        Section forces [N, Vy, Vz, T, My, Mz], one row for each evaluation point,
+        shape (nep, 6).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 4), if nep is given.
-        Each row contains [u, v, w, phi] (displacements and rotation).
+        Local displacements [u, v, w] and rotation around the beam, one row for
+        each evaluation point, shape (nep, 4), if nep is given.
     eci : ndarray, optional
-        Local x-coordinates of the evaluation points, shape (nep, 1), if nep is given.
+        Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam3e : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A beam along the x-axis with length 2, where the second node moves 1 along the
+    beam and rotates 1 around it, so N = EA/L = 4 and T = G*Kv/L = 2. The loads 12
+    per unit length act against the local y- and z-axis:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0]
+    >>> es = cfc.beam3s([0, 2], [0, 0], [0, 0], [0, 0, 1], [8, 4, 1, 1, 2, 1], ed, [0, -12, -12, 0])
+    >>> print(es)
+    [[  4. -12. -12.   2.   4.  -4.]
+     [  4.  12.  12.   2.   4.  -4.]]
 
     History
     -------
