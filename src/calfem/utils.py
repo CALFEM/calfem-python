@@ -524,7 +524,7 @@ def apply_traction_linear_element(boundaryElements, coords, dofs, F, marker, q):
             print("Error: Wrong element type.")
             return
 
-    q = np.matrix(q).T
+    q = np.asarray(q).reshape(2, 1)
 
     # Integration points and weights:
     Xi = [-1/np.sqrt(3), 1/np.sqrt(3)]
@@ -538,14 +538,14 @@ def apply_traction_linear_element(boundaryElements, coords, dofs, F, marker, q):
         # Loop through integration points:
         f = np.zeros([4, 1])
         for xi, w in zip(Xi, W):
-            N = np.matrix([[N1(xi),      0,  N2(xi),       0],
-                           [0, N1(xi),        0, N2(xi)]])
+            N = np.array([[N1(xi),      0,  N2(xi),       0],
+                          [0, N1(xi),        0, N2(xi)]])
             # The minus one is since the nodes in node-number-list start at 1...
             coord = coords[np.array(element['node-number-list'])-1]
             v1 = coord[0, :]
             v2 = coord[1, :]
             J = np.linalg.norm(v1-v2) / 2
-            f += w * N.T * q * J
+            f += w * N.T @ q * J
 
         # Minus one since dofs start at 1...
         idx = dofs[np.array(element['node-number-list'])-1, :].flatten()-1

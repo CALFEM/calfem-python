@@ -22,13 +22,12 @@ EX = np.array([[0.0, 2.0, 0.0], [2.0, 3.0, 0.5]])
 EY = np.array([[0.0, 0.0, 1.0], [0.0, 1.5, 1.0]])
 K = np.array([[2.0, 0.5], [0.5, 3.0]])
 
-# hooke returns MatrixCompat, the tests use arrays
-D1 = np.asarray(cfc.hooke(1, 210.0, 0.3))    # plane stress, 3x3
-D2 = np.asarray(cfc.hooke(2, 210.0, 0.3))    # plane strain, 4x4
+D1 = cfc.hooke(1, 210.0, 0.3)    # plane stress, 3x3
+D2 = cfc.hooke(2, 210.0, 0.3)    # plane strain, 4x4
 
 STRESS_CASES = [
     (1, D1),
-    (1, cfc.hooke(1, 210.0, 0.3)),    # MatrixCompat
+    (1, np.matrix(D1)),
     (1, D2),                          # 4x4 D in plane stress
     (2, D2),
     (2, D2[np.ix_([0, 1, 3], [0, 1, 3])]),

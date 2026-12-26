@@ -17,6 +17,7 @@ pip install "calfem-python<4"
 | `calfem.core_compat` | `calfem.core` |
 | `calfem.vis_visvis` | `calfem.vis` (Matplotlib) or `calfem.vis_plotly` |
 | `calfem.solver` | An explicit element loop, see below |
+| `calfem.matrix_compat` | NumPy arrays, see below |
 
 The `visvis` extra (`pip install calfem-python[visvis]`) is also removed.
 
@@ -27,10 +28,6 @@ The `visvis` extra (`pip install calfem-python[visvis]`) is also removed.
 Functions in `core_compat` returned a matrix type where `*` was the matrix
 product. `calfem.core` returns NumPy arrays, where `*` multiplies element by
 element. **Old expressions may run without an error and give wrong results.**
-
-In the current development version `hooke`, `flw2te`, `plani4e` and `platre` still
-return the matrix type. This is planned to change before 4.0. `@` works for all of
-them.
 
 | `core_compat` | `core` |
 | --- | --- |
@@ -61,6 +58,26 @@ them.
 | `beam3s` | Argument `n` is now named `nep` |
 
 For a spring with stiffness `k`, use `spring1e(k)` and `spring1s(k, ed)`.
+
+## Matrices in core are NumPy arrays
+
+`hooke`, `flw2te`, `plani4e` and `platre` in `calfem.core` also returned a matrix
+type in 3.x. They now return NumPy arrays, like all other functions. **Check
+scripts that use `*` with `D` from `hooke` or with these stiffness matrices.**
+For example, `D*et` must be written `D @ et`. The table above shows the other
+changes.
+
+With NumPy 2, importing calfem 3.x also replaced `np.matrix` in the whole program
+with its own class. Version 4.0 does not change NumPy. `np.matrix` in your own
+scripts is NumPy's class again, and `np.mat`, which NumPy 2 has removed, is not
+available. Use `np.array` instead of both. NumPy itself advises against `np.matrix`
+and may remove it in the future.
+
+Two results changed at the same time:
+
+- `platre` returns `fe` with shape (12, 1) also when the load is a number. It was
+  (1, 12).
+- `flw2te` with the load 0 returns `Ke, fe`. It returned only `Ke`.
 
 ## One or several elements in plants and flw2ts
 

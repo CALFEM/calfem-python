@@ -51,11 +51,11 @@ t = 1.0
 n = 2 
 ep = [t, n]
 
-D1 = np.matrix([
+D1 = np.array([
     [kx1, 0.],
     [0., ky1]
 ])
-D2 = np.matrix([
+D2 = np.array([
     [kx2, 0.],
     [0., ky2]
 ])

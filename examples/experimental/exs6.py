@@ -26,8 +26,8 @@ Edof = np.array([
 
 # ----- Stiffness matrix K and load vector f ---------------------
 
-K = np.matrix(np.zeros((12,12)))
-f = np.matrix(np.zeros((12,1)))
+K = np.zeros((12,12))
+f = np.zeros((12,1))
 f[3] = 2e+3
 
 # ----- Element stiffness and element load matrices  -------------

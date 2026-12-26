@@ -32,8 +32,8 @@ t = 1.0
 n = 2
 ep = [t, n]
 
-D1 = np.matrix([[kx1, 0.0], [0.0, ky1]])
-D2 = np.matrix([[kx2, 0.0], [0.0, ky2]])
+D1 = np.array([[kx1, 0.0], [0.0, ky1]])
+D2 = np.array([[kx2, 0.0], [0.0, ky2]])
 
 # markers 10 & 11 will be used to specify different regions with different
 # conductivity.

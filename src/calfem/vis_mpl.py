@@ -1423,24 +1423,20 @@ def _catmullspline(controlPoints, pointsOnEachSegment=10):
     controlPoints = np.asarray(controlPoints)  # Convert to array if input is a list.
     if (controlPoints[0, :] == controlPoints[-1, :]).all():
         # If the curve is closed we extend each opposite endpoint to the other side
-        CPs = np.asmatrix(
-            np.vstack((controlPoints[-2, :], controlPoints, controlPoints[1, :]))
-        )
+        CPs = np.vstack((controlPoints[-2, :], controlPoints, controlPoints[1, :]))
     else:  # Else make mirrored endpoints:
-        CPs = np.asmatrix(
-            np.vstack(
-                (
-                    2 * controlPoints[0, :] - controlPoints[1, :],
-                    controlPoints,
-                    2 * controlPoints[-1, :] - controlPoints[-2, :],
-                )
+        CPs = np.vstack(
+            (
+                2 * controlPoints[0, :] - controlPoints[1, :],
+                controlPoints,
+                2 * controlPoints[-1, :] - controlPoints[-2, :],
             )
         )
-    M = 0.5 * np.matrix([[0, 2, 0, 0], [-1, 0, 1, 0], [2, -5, 4, -1], [-1, 3, -3, 1]])
+    M = 0.5 * np.array([[0, 2, 0, 0], [-1, 0, 1, 0], [2, -5, 4, -1], [-1, 3, -3, 1]])
     t = np.linspace(0, 1, pointsOnEachSegment)
-    T = np.matrix([[1, s, pow(s, 2), pow(s, 3)] for s in t])
+    T = np.array([[1, s, pow(s, 2), pow(s, 3)] for s in t])
     return np.asarray(
-        np.vstack([T * M * CPs[j - 1 : j + 3, :] for j in range(1, len(CPs) - 2)])
+        np.vstack([T @ M @ CPs[j - 1 : j + 3, :] for j in range(1, len(CPs) - 2)])
     )
 
 
@@ -1464,27 +1460,23 @@ def _bspline(controlPoints, pointsOnCurve=20):
     controlPoints = np.asarray(controlPoints)  # Convert to array if input is a list.
     if (controlPoints[0, :] == controlPoints[-1, :]).all():
         # If the curve is closed we extend each opposite endpoint to the other side
-        CPs = np.asmatrix(
-            np.vstack((controlPoints[-2, :], controlPoints, controlPoints[1, :]))
-        )
+        CPs = np.vstack((controlPoints[-2, :], controlPoints, controlPoints[1, :]))
     else:  # Else make mirrored endpoints:
-        CPs = np.asmatrix(
-            np.vstack(
-                (
-                    2 * controlPoints[0, :] - controlPoints[1, :],
-                    controlPoints,
-                    2 * controlPoints[-1, :] - controlPoints[-2, :],
-                )
+        CPs = np.vstack(
+            (
+                2 * controlPoints[0, :] - controlPoints[1, :],
+                controlPoints,
+                2 * controlPoints[-1, :] - controlPoints[-2, :],
             )
         )
-    M = (1.0 / 6) * np.matrix(
+    M = (1.0 / 6) * np.array(
         [[-1, 3, -3, 1], [3, -6, 3, 0], [-3, 0, 3, 0], [1, 4, 1, 0]]
     )
     t = np.linspace(0, 1, pointsOnCurve)
-    T = np.matrix([[pow(s, 3), pow(s, 2), s, 1] for s in t])
+    T = np.array([[pow(s, 3), pow(s, 2), s, 1] for s in t])
 
     return np.asarray(
-        np.vstack([T * M * CPs[i - 1 : i + 3, :] for i in range(1, len(CPs) - 2)])
+        np.vstack([T @ M @ CPs[i - 1 : i + 3, :] for i in range(1, len(CPs) - 2)])
     )
 
 

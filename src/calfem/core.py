@@ -17,8 +17,6 @@ from scipy.linalg import eig, lu
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from calfem.matrix_compat import MatrixCompat
-
 import logging as cflog
 import sys
 
@@ -2879,25 +2877,33 @@ def flw2te(ex, ey, ep, D, eq=None):
         Element load vector, shape (3, 1).
     """
     t = ep[0]
-    if eq is None:
-        eq = 0.
+    D = np.asarray(D)
 
-    exm = np.asmatrix(ex)
-    eym = np.asmatrix(ey)
-    C = np.asmatrix(np.hstack([np.ones((3, 1)), exm.T, eym.T]))
-    B = np.matrix([
-        [0., 1., 0.],
-        [0., 0., 1.]
-    ])*C.I
+    x1, x2, x3 = np.asarray(ex).reshape(-1)
+    y1, y2, y3 = np.asarray(ey).reshape(-1)
+
+    C = np.array([
+        [1, x1, y1],
+        [1, x2, y2],
+        [1, x3, y3]
+    ])
+
+    B = np.array([
+        [0, 1, 0],
+        [0, 0, 1]
+    ]) @ np.linalg.inv(C)
+
     A = 0.5*np.linalg.det(C)
 
-    Ke = B.T*D*B*t*A
-    fe = np.matrix([[1., 1., 1.]]).T*eq*A*t/3
+    Ke = B.T @ D @ B*t*A
 
-    if eq == 0.:
+    if eq is None:
         return Ke
-    else:
-        return Ke, fe
+
+    q = np.asarray(eq).item()
+    fe = q*A*t/3*np.ones((3, 1))
+
+    return Ke, fe
 
 
 def _element_rows(ex, ey, ed, n_nodes, n_dofs):
@@ -3185,6 +3191,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector, shape (4, 1), if eq is not None.
     """
+    D = np.asarray(D)
     t = ep[0]
     ir = ep[1]
     ngp = ir*ir
@@ -3478,6 +3485,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector, shape (8, 1), if eq is not None.
     """
+    D = np.asarray(D)
     t = ep[0]
     ir = ep[1]
     ngp = ir*ir
@@ -3813,10 +3821,10 @@ def flw2i8s(ex, ey, ep, D, ed):
             # Ensure row vector is column shaped (n,1)
             ed_row = np.asarray(ed[j]).reshape(-1, 1)
             # Flow vector (negative conductivity * grad)
-            p1 = -D @ B @ ed_row   # shape (2,1) or MatrixCompat
+            p1 = -D @ B @ ed_row   # shape (2,1)
             # Gradient vector
-            p2 = B @ ed_row        # shape (2,1) or MatrixCompat
-            # Convert to numpy 1D arrays (handles MatrixCompat or ndarray)
+            p2 = B @ ed_row        # shape (2,1)
+            # Convert to 1D arrays
             p1_arr = np.asarray(p1, dtype=float).flatten()
             p2_arr = np.asarray(p2, dtype=float).flatten()
             # Assign first two components (expected size 2)
@@ -3853,6 +3861,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector, shape (8, 1), if eq is not None.
     """
+    D = np.asarray(D)
     ir = ep[0]
     ngp = ir*ir*ir
 
@@ -4017,6 +4026,7 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     eci : ndarray
         Gauss point location vector [[ix1, iy1, iz1], [..., ..., ...], [ix(nint), iy(nint), iz(nint)]].
     """
+    D = np.asarray(D)
     ir = ep[0]
     ngp = ir*ir*ir
 
@@ -4183,6 +4193,7 @@ def plante(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Equivalent nodal forces, shape (6, 1), if eq is given.
     """
+    D = np.asarray(D)
 
     ptype, t = ep
 
@@ -4388,7 +4399,7 @@ def plantf(ex, ey, ep, es):
 
     if ptype == 1:
 
-        C = np.matrix([
+        C = np.array([
             [1, ex[0], ey[0], 0, 0,     0],
             [0, 0,     0,     1, ex[0], ey[0]],
             [1, ex[1], ey[1], 0, 0,     0],
@@ -4397,17 +4408,17 @@ def plantf(ex, ey, ep, es):
             [0, 0,     0,     1, ex[2], ey[2]]
         ])
 
-        A = 0.5*np.linalg.det(np.matrix([
+        A = 0.5*np.linalg.det(np.array([
             [1, ex[0], ey[0]],
             [1, ex[1], ey[1]],
             [1, ex[2], ey[2]]
         ]))
 
-        B = np.matrix([
+        B = np.array([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
-        ])*np.linalg.inv(C)
+        ]) @ np.linalg.inv(C)
 
         ef = A*t*(B.T @ stress)
 
@@ -4417,7 +4428,7 @@ def plantf(ex, ey, ep, es):
 
     elif ptype == 2:
 
-        C = np.matrix([
+        C = np.array([
             [1, ex[0], ey[0], 0, 0,     0],
             [0, 0,     0,     1, ex[0], ey[0]],
             [1, ex[1], ey[1], 0, 0,     0],
@@ -4426,17 +4437,17 @@ def plantf(ex, ey, ep, es):
             [0, 0,     0,     1, ex[2], ey[2]]
         ])
 
-        A = 0.5*np.linalg.det(np.matrix([
+        A = 0.5*np.linalg.det(np.array([
             [1, ex[0], ey[0]],
             [1, ex[1], ey[1]],
             [1, ex[2], ey[2]]
         ]))
 
-        B = np.matrix([
+        B = np.array([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
-        ])*np.linalg.inv(C)
+        ]) @ np.linalg.inv(C)
 
         ef = A*t*(B.T @ stress)
 
@@ -4473,11 +4484,11 @@ def platre(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Equivalent nodal forces, shape (12, 1), if eq is not None.
     """
-    Lx = (ex[2]-ex[0]).astype(float)
-    Ly = (ey[2]-ey[0]).astype(float)
+    Lx = float(ex[2]-ex[0])
+    Ly = float(ey[2]-ey[0])
     t = ep[0]
 
-    D = t**3/12.*D
+    D = t**3/12.*np.asarray(D)
 
     A1 = Ly/(Lx**3)
     A2 = Lx/(Ly**3)
@@ -4513,7 +4524,7 @@ def platre(ex, ey, ep, D, eq=None):
     C20 = 1/3.*A8*D[0, 0]+2/15.*A9*D[2, 2]
     C21 = D[0, 1]
 
-    Keq = np.matrix(np.zeros((12, 12)))
+    Keq = np.zeros((12, 12))
     Keq[0, 0:13] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
     Keq[1, 1:13] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
     Keq[2, 2:13] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
@@ -4528,18 +4539,17 @@ def platre(ex, ey, ep, D, eq=None):
     Keq[11, 11] = C14
     Keq = Keq.T+Keq-np.diag(np.diag(Keq))
 
-    if eq != None:
-        q = eq
-        R1 = q*Lx*Ly/4
-        R2 = q*Lx*Ly**2/24
-        R3 = q*Ly*Lx**2/24
-
-        feq = np.matrix([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3])
-
-    if eq != None:
-        return Keq, feq
-    else:
+    if eq is None:
         return Keq
+
+    q = np.asarray(eq).item()
+    R1 = q*Lx*Ly/4
+    R2 = q*Lx*Ly**2/24
+    R3 = q*Ly*Lx**2/24
+
+    feq = np.array([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3]).reshape(12, 1)
+
+    return Keq, feq
 
 
 def planqe(ex, ey, ep, D, eq=None):
@@ -4750,7 +4760,7 @@ def plani4e(ex, ey, ep, D, eq=None):
     t = ep[1]
     ir = ep[2]
     ngp = ir*ir
-    D = np.matrix(D)
+    D = np.asarray(D, dtype=float)
     ex = np.asarray(ex, dtype=float).reshape(-1)
     ey = np.asarray(ey, dtype=float).reshape(-1)
     if eq is None:
@@ -4761,17 +4771,17 @@ def plani4e(ex, ey, ep, D, eq=None):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.matrix([g1, g1])
-        w = np.matrix([w1, w1])
+        gp = np.array([[g1, g1]])
+        w = np.array([[w1, w1]])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.matrix([
+        gp = np.array([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]])
-        w = np.matrix([
+        w = np.array([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -4781,7 +4791,7 @@ def plani4e(ex, ey, ep, D, eq=None):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.matrix([
+        gp = np.array([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -4791,7 +4801,7 @@ def plani4e(ex, ey, ep, D, eq=None):
             [-g1, g1],
             [g2, g1],
             [g1, g1]])
-        w = np.matrix([
+        w = np.array([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -4815,7 +4825,7 @@ def plani4e(ex, ey, ep, D, eq=None):
     N = np.append(N, np.multiply((1+xsi_col), (1+eta_col))/4., axis=1)
     N = np.append(N, np.multiply((1-xsi_col), (1+eta_col))/4., axis=1)
 
-    dNr = np.matrix(np.zeros((r2, 4)))
+    dNr = np.zeros((r2, 4))
     dNr[0:r2:2, 0] = -(1-eta)/4.
     dNr[0:r2:2, 1] = (1-eta)/4.
     dNr[0:r2:2, 2] = (1+eta)/4.
@@ -4826,9 +4836,9 @@ def plani4e(ex, ey, ep, D, eq=None):
     dNr[1:r2+1:2, 3] = (1-xsi)/4.
 
 #
-    Ke1 = np.matrix(np.zeros((8, 8)))
-    fe1 = np.matrix(np.zeros((8, 1)))
-    JT = dNr*np.matrix([ex, ey]).T
+    Ke1 = np.zeros((8, 8))
+    fe1 = np.zeros((8, 1))
+    JT = dNr @ np.array([ex, ey]).T
     # --------- plane stress --------------------------------------
     if ptype == 1:
         colD = np.shape(D)[0]
@@ -4838,8 +4848,8 @@ def plani4e(ex, ey, ep, D, eq=None):
         else:
             Dm = D
 #
-        B = np.matrix(np.zeros((3, 8)))
-        N2 = np.matrix(np.zeros((2, 8)))
+        B = np.zeros((3, 8))
+        N2 = np.zeros((2, 8))
         for i in range(ngp):
             indx = np.array([2*(i+1)-1, 2*(i+1)])
             detJ = np.linalg.det(JT[indx-1, :])
@@ -4868,9 +4878,8 @@ def plani4e(ex, ey, ep, D, eq=None):
             detJ_val = float(np.asarray(detJ).reshape(-1)[0])
             wp_val = float(np.asarray(wp).reshape(-1)[i])
             t_val = float(np.asarray(t).reshape(-1)[0])
-            q_col = np.matrix(q).reshape(-1, 1)
-            Ke1 = Ke1 + B.T * Dm * B * detJ_val * wp_val * t_val
-            fe1 = fe1 + N2.T * q_col * detJ_val * wp_val * t_val
+            Ke1 = Ke1 + B.T @ Dm @ B * detJ_val * wp_val * t_val
+            fe1 = fe1 + N2.T @ q * detJ_val * wp_val * t_val
 
         return Ke1, fe1
 #--------- plane strain --------------------------------------
@@ -4882,8 +4891,8 @@ def plani4e(ex, ey, ep, D, eq=None):
         else:
             Dm = D
 #
-        B = np.matrix(np.zeros((3, 8)))
-        N2 = np.matrix(np.zeros((2, 8)))
+        B = np.zeros((3, 8))
+        N2 = np.zeros((2, 8))
         for i in range(ngp):
             indx = np.array([2*(i+1)-1, 2*(i+1)])
             detJ = np.linalg.det(JT[indx-1, :])
@@ -4914,9 +4923,8 @@ def plani4e(ex, ey, ep, D, eq=None):
             detJ_val = float(np.asarray(detJ).reshape(-1)[0])
             wp_val = float(np.asarray(wp).reshape(-1)[i])
             t_val = float(np.asarray(t).reshape(-1)[0])
-            q_col = np.matrix(q).reshape(-1, 1)
-            Ke1 = Ke1 + B.T * Dm * B * detJ_val * wp_val * t_val
-            fe1 = fe1 + N2.T * q_col * detJ_val * wp_val * t_val
+            Ke1 = Ke1 + B.T @ Dm @ B * detJ_val * wp_val * t_val
+            fe1 = fe1 + N2.T @ q * detJ_val * wp_val * t_val
         return Ke1, fe1
     else:
         info("Error ! Check first argument, ptype=1 or 2 allowed")
@@ -5063,6 +5071,7 @@ def soli8e(ex, ey, ez, ep, D, eqp=None):
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-01-24 (Python version)
     """
+    D = np.asarray(D)
     ir = ep[0]
     ngp = ir*ir*ir
 
@@ -6455,27 +6464,27 @@ def hooke(ptype, E, v):
     """
 
     if ptype == 1:
-        D = E*np.matrix(
+        D = E*np.array(
             [[1, v, 0],
              [v, 1, 0],
              [0, 0, (1-v)/2]]
         )/(1-v**2)
     elif ptype == 2:
-        D = E/(1+v)*np.matrix(
+        D = E/(1+v)*np.array(
             [[1-v, v, v, 0],
              [v, 1-v, v, 0],
              [v, v, 1-v, 0],
              [0, 0, 0, (1-2*v)/2]]
         )/(1-2*v)
     elif ptype == 3:
-        D = E/(1+v)*np.matrix(
+        D = E/(1+v)*np.array(
             [[1-v, v, v, 0],
              [v, 1-v, v, 0],
              [v, v, 1-v, 0],
              [0, 0, 0, (1-2*v)/2]]
         )/(1-2*v)
     elif ptype == 4:
-        D = E*np.matrix(
+        D = E*np.array(
             [[1-v, v, v, 0, 0, 0],
              [v, 1-v, v, 0, 0, 0],
              [v, v, 1-v, 0, 0, 0],
