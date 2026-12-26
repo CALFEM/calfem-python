@@ -2900,81 +2900,109 @@ def flw2te(ex, ey, ep, D, eq=None):
         return Ke, fe
 
 
+def _element_rows(ex, ey, ed, n_nodes, n_dofs):
+    """
+    Return ex, ey and ed as arrays with one row per element.
+
+    The shape of ex decides. If ex is [x1, x2, ...] the input is one element. If
+    ex has one row per element, ey and ed must have the same number of rows.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Element node coordinates, shape (n_nodes,) or (nel, n_nodes).
+    ed : array_like
+        Element nodal values, shape (n_dofs,) or (nel, n_dofs).
+    n_nodes : int
+        Number of nodes in the element.
+    n_dofs : int
+        Number of dofs in the element.
+
+    Returns
+    -------
+    ex, ey, ed : ndarray
+        Arrays with shape (nel, n_nodes), (nel, n_nodes) and (nel, n_dofs).
+    """
+    ex = np.atleast_2d(np.asarray(ex, dtype=float))
+    ey = np.asarray(ey, dtype=float)
+    ed = np.asarray(ed, dtype=float)
+
+    if ex.ndim != 2 or ex.shape[1] != n_nodes:
+        raise ValueError(
+            "ex must have shape (%d,) for one element or (nel, %d) for several "
+            "elements, but has shape %s" % (n_nodes, n_nodes, ex.shape))
+
+    nel = ex.shape[0]
+
+    # For one element ey and ed can also be 1D arrays or columns
+
+    if nel == 1 and ey.size == n_nodes:
+        ey = ey.reshape(1, n_nodes)
+    if nel == 1 and ed.size == n_dofs:
+        ed = ed.reshape(1, n_dofs)
+
+    if ey.shape != (nel, n_nodes):
+        raise ValueError(
+            "ex describes %d element(s), so ey must have shape %s, but has shape %s"
+            % (nel, (nel, n_nodes), ey.shape))
+    if ed.shape != (nel, n_dofs):
+        raise ValueError(
+            "ex describes %d element(s), so ed must have shape %s, but has shape %s"
+            % (nel, (nel, n_dofs), ed.shape))
+
+    return ex, ey, ed
+
+
 def flw2ts(ex, ey, D, ed):
     """
     Compute flows or corresponding quantities in the triangular field element.
 
+    The shape of ex decides if the input is one or several elements.
+
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], or one such row per element.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3].
+        Element node y-coordinates [y1, y2, y3], or one such row per element.
     D : array_like
         Constitutive matrix [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, u2, u3], one row per element.
+        Element nodal values [u1, u2, u3], or one such row per element.
 
     Returns
     -------
     es : ndarray
-        Element flows, shape (n_elem, 2) or (2,) for single element.
+        Element flows [qx, qy], one row per element, shape (nel, 2).
+        The shape is (1, 2) for one element.
     et : ndarray
-        Element gradients, shape (n_elem, 2) or (2,) for single element.
+        Element gradients [gx, gy], one row per element, shape (nel, 2).
     """
+    ex, ey, ed = _element_rows(ex, ey, ed, 3, 3)
+    D = np.asarray(D)
 
-    if len(ex.shape) > 1:
-        qs = np.zeros([ex.shape[0], 2])
-        qt = np.zeros([ex.shape[0], 2])
-        row = 0
-        for exr, eyr, edr in zip(ex, ey, ed):
-            exm = np.asarray(exr).reshape(-1)  # Ensure 1D array
-            eym = np.asarray(eyr).reshape(-1)  # Ensure 1D array
-            edm = np.asarray(edr).reshape(-1)  # Ensure 1D array
-            
-            # Create C matrix with consistent dimensions
-            ones_col = np.ones((3, 1))
-            # Reshape column vectors properly
-            ex_col = exm.reshape(-1, 1)
-            ey_col = eym.reshape(-1, 1)
-            
-            # Stack horizontally with consistent 2D shapes
-            C = np.hstack([ones_col, ex_col, ey_col])
-            
-            B = np.array([
-                [0., 1., 0.],
-                [0., 0., 1.]
-            ]) @ np.linalg.inv(C)
+    nel = ex.shape[0]
+    es = np.zeros([nel, 2])
+    et = np.zeros([nel, 2])
 
-            qs[row, :] = (-D @ B @ edm.T).T
-            qt[row, :] = (B @ edm.T).T
-            row += 1
+    for i in range(nel):
+        C = np.array([
+            [1, ex[i, 0], ey[i, 0]],
+            [1, ex[i, 1], ey[i, 1]],
+            [1, ex[i, 2], ey[i, 2]]
+        ])
 
-        return qs, qt
-    else:
-        exm = np.asarray(ex).reshape(-1)  # Ensure 1D array
-        eym = np.asarray(ey).reshape(-1)  # Ensure 1D array
-        edm = np.asarray(ed).reshape(-1)  # Ensure 1D array
-        
-        # Create C matrix with consistent dimensions
-        ones_col = np.ones((3, 1))
-        # Reshape column vectors properly
-        ex_col = exm.reshape(-1, 1)
-        ey_col = eym.reshape(-1, 1)
-        
-        # Stack horizontally with consistent 2D shapes
-        C = np.hstack([ones_col, ex_col, ey_col])
-        
         B = np.array([
-            [0., 1., 0.],
-            [0., 0., 1.]
+            [0, 1, 0],
+            [0, 0, 1]
         ]) @ np.linalg.inv(C)
 
-        qs = -D @ B @ edm.T
-        qt = B @ edm.T
+        et[i, :] = B @ ed[i, :]
+        es[i, :] = -D @ et[i, :]
 
-        return qs.T, qt.T
-    
+    return es, et
+
+
 def flw2qe(ex, ey, ep, D, eq=None):
     """
     Compute element stiffness (conductivity) matrix for a quadrilateral field element.
@@ -3131,7 +3159,7 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
     es = (s1+s2+s3+s4)/4.
     et = (t1+t2+t3+t4)/4.
 
-    return es, et
+    return es[0], et[0]
 
 def flw2i4e(ex, ey, ep, D, eq=None):
     """
@@ -4244,18 +4272,21 @@ def plants(ex, ey, ep, D, ed):
     """
     Calculate element normal and shear stress for a triangular plane stress or plane strain element.
 
+    The shape of ex decides if the input is one or several elements.
+
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], or one such row per element.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3].
+        Element node y-coordinates [y1, y2, y3], or one such row per element.
     ep : array_like
         Element properties [ptype, t], where ptype is analysis type and t is thickness.
     D : array_like
         Constitutive matrix.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u6], one row for each element.
+        Element displacement vector [u1, u2, ..., u6], or one such row per
+        element.
 
     Returns
     -------
@@ -4269,145 +4300,58 @@ def plants(ex, ey, ep, D, ed):
 
     ptype = ep[0]
 
-    # Ensure all inputs are proper arrays
-    ex = np.asarray(ex)
-    ey = np.asarray(ey)
-    ed = np.asarray(ed)
-
-    if np.ndim(ex) == 1:
-        ex = np.array([ex])
-    if np.ndim(ey) == 1:
-        ey = np.array([ey])
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    rowed = ed.shape[0]
-    rowex = ex.shape[0]
-
-    # --------- plane stress --------------------------------------
-
-    if ptype == 1:
-
-        colD = D.shape[1]
-
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_((0, 1, 3), (0, 1, 3))])
-        else:
-            Dm = D
-
-        incie = 0
-
-        if rowex == 1:
-            incie = 0
-        else:
-            incie = 1
-
-        et = np.zeros([rowed, colD])
-        es = np.zeros([rowed, colD])
-
-        ie = 0
-
-        for i in range(rowed):
-            # Create C matrix for element
-            ex1 = ex[ie, :].flatten()
-            ey1 = ey[ie, :].flatten()
-            
-            # Construct the C matrix properly
-            C = np.array([
-                [1, ex1[0], ey1[0], 0, 0, 0],
-                [0, 0, 0, 1, ex1[0], ey1[0]],
-                [1, ex1[1], ey1[1], 0, 0, 0],
-                [0, 0, 0, 1, ex1[1], ey1[1]],
-                [1, ex1[2], ey1[2], 0, 0, 0],
-                [0, 0, 0, 1, ex1[2], ey1[2]]
-            ])
-            
-            # Create the element B matrix
-            B = np.array([
-                [0, 1, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 1],
-                [0, 0, 1, 0, 1, 0]]) @ np.linalg.inv(C)
-
-            # Make sure element displacements are the right shape
-            element_disp = ed[ie, :].flatten()
-            
-            # Calculate strains
-            ee = B @ element_disp.reshape(-1, 1)
-
-            if colD > 3:
-                ss = np.zeros([colD, 1])
-                ss[[0, 1, 3]] = Dm @ ee
-                ee = Cm @ ss
-            else:
-                ss = Dm @ ee
-
-            et[ie, :] = ee.T.flatten()
-            es[ie, :] = ss.T.flatten()
-
-            ie = ie + incie
-
-        return es, et
-
-    # --------- plane strain --------------------------------------
-    elif ptype == 2:  # Implementation by LAPM
-        colD = D.shape[1]
-        incie = 0
-
-        if rowex == 1:
-            incie = 0
-        else:
-            incie = 1
-
-        et = np.zeros([rowed, colD])
-        es = np.zeros([rowed, colD])
-
-        ie = 0
-
-        ee = np.zeros([colD, 1])
-
-        for i in range(rowed):
-            # Create C matrix for element
-            ex1 = ex[ie, :].flatten()
-            ey1 = ey[ie, :].flatten()
-            
-            # Construct the C matrix properly
-            C = np.array([
-                [1, ex1[0], ey1[0], 0, 0, 0],
-                [0, 0, 0, 1, ex1[0], ey1[0]],
-                [1, ex1[1], ey1[1], 0, 0, 0],
-                [0, 0, 0, 1, ex1[1], ey1[1]],
-                [1, ex1[2], ey1[2], 0, 0, 0],
-                [0, 0, 0, 1, ex1[2], ey1[2]]
-            ])
-
-            # Create the element B matrix
-            B = np.array([
-                [0, 1, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 1],
-                [0, 0, 1, 0, 1, 0]]) @ np.linalg.inv(C)
-
-            # Make sure element displacements are the right shape
-            element_disp = ed[ie, :].flatten()
-            
-            # Calculate strains
-            e = B @ element_disp.reshape(-1, 1)
-
-            if colD > 3:
-                ee[[0, 1, 3]] = e
-            else:
-                ee = e
-
-            et[ie, :] = ee.T.flatten()
-            es[ie, :] = (D @ ee).T.flatten()
-
-            ie = ie + incie
-
-        return es, et
-
-    else:
+    if ptype not in (1, 2):
         raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain)")
-    
+
+    ex, ey, ed = _element_rows(ex, ey, ed, 3, 6)
+    D = np.asarray(D)
+
+    nel = ex.shape[0]
+    colD = D.shape[1]
+    es = np.zeros([nel, colD])
+    et = np.zeros([nel, colD])
+
+    # With a D matrix larger than 3x3 in plane stress, use the condition
+    # sigz = 0 to find the 3x3 matrix for the stresses in the plane
+
+    if ptype == 1 and colD > 3:
+        Cm = np.linalg.inv(D)
+        Dm = np.linalg.inv(Cm[np.ix_((0, 1, 3), (0, 1, 3))])
+
+    for i in range(nel):
+        x1, x2, x3 = ex[i, :]
+        y1, y2, y3 = ey[i, :]
+
+        C = np.array([
+            [1, x1, y1, 0,  0,  0],
+            [0,  0,  0, 1, x1, y1],
+            [1, x2, y2, 0,  0,  0],
+            [0,  0,  0, 1, x2, y2],
+            [1, x3, y3, 0,  0,  0],
+            [0,  0,  0, 1, x3, y3]
+        ])
+
+        B = np.array([
+            [0, 1, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 1],
+            [0, 0, 1, 0, 1, 0]
+        ]) @ np.linalg.inv(C)
+
+        strain = B @ ed[i, :]    # [epsx, epsy, gamxy]
+
+        if colD == 3:
+            et[i, :] = strain
+            es[i, :] = D @ strain
+        elif ptype == 1:
+            es[i, [0, 1, 3]] = Dm @ strain
+            et[i, :] = Cm @ es[i, :]
+        else:
+            et[i, [0, 1, 3]] = strain
+            es[i, :] = D @ et[i, :]
+
+    return es, et
+
+
 def plantf(ex, ey, ep, es):
     """
     Compute internal element force vector in a triangular element in plane stress or plane strain.

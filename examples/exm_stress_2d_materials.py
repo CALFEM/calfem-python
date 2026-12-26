@@ -150,7 +150,7 @@ for i in range(edof.shape[0]):
         )
 
         von_mises.append(
-            np.math.sqrt(
+            np.sqrt(
                 pow(es[0, 0], 2)
                 - es[0, 0] * es[0, 1]
                 + pow(es[0, 1], 2)

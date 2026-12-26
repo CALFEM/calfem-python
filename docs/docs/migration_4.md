@@ -1,9 +1,8 @@
 # Migrating from 3.x to 4.0
 
 CALFEM for Python 4.0 removes modules that duplicated other parts of the
-library. This page lists what was removed and what to use instead. Scripts that
-only use `calfem.core`, `calfem.geometry`, `calfem.mesh`, `calfem.utils` and
-`calfem.vis_mpl` are not affected by the changes listed here.
+library and makes the element functions more consistent. This page lists what
+changed and what to do in existing scripts.
 
 To keep running an old script unchanged, install the 3.6 version:
 
@@ -28,6 +27,10 @@ The `visvis` extra (`pip install calfem-python[visvis]`) is also removed.
 Functions in `core_compat` returned a matrix type where `*` was the matrix
 product. `calfem.core` returns NumPy arrays, where `*` multiplies element by
 element. **Old expressions may run without an error and give wrong results.**
+
+In the current development version `hooke`, `flw2te`, `plani4e` and `platre` still
+return the matrix type. This is planned to change before 4.0. `@` works for all of
+them.
 
 | `core_compat` | `core` |
 | --- | --- |
@@ -58,6 +61,18 @@ element. **Old expressions may run without an error and give wrong results.**
 | `beam3s` | Argument `n` is now named `nep` |
 
 For a spring with stiffness `k`, use `spring1e(k)` and `spring1s(k, ed)`.
+
+## One or several elements in plants and flw2ts
+
+`plants` and `flw2ts` in `calfem.core` now use the shape of `ex` to decide if the
+input is one element, `[x1, x2, x3]`, or several, with one row per element. The
+result always has one row per element.
+
+- `flw2ts` for one element returns shape (1, 2) instead of (2,). Change `es[0]`
+  to `es[0, 0]`.
+- One element with several rows in `ed` raises a `ValueError`. `plants` used to
+  return zeros for all rows except the first. Call the function once for each
+  solution instead.
 
 ## From vis_visvis to vis
 
