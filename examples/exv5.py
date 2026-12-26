@@ -163,8 +163,6 @@ f = np.zeros((ndof,1))
 
 for eltopo, elx, ely in zip(edof, ex, ey):
     Ke,fe = cfc.platre(elx, ely, ep, D, eq)
-    # Transposing fe due to error in platre
-    fe = np.transpose(fe)
     cfc.assem(eltopo, K, Ke, f, fe)
 
 bc = bc[:,0]

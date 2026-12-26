@@ -134,6 +134,9 @@ The other changes normally give an error in old scripts:
 - The triangles and the quads made of triangles (`flw2te`, `flw2q`, `plante`, `plantf`
   and `planq`) raise a `ValueError` for clockwise nodes in the same way. `plants` and
   `flw2ts` do not use the area and give the right result for both directions.
+- `platre` raises a `ValueError` if the element is not a rectangle with sides parallel
+  to the axes, if the nodes are not numbered counterclockwise from the lower left
+  corner, or if `D13` or `D23` is not zero. It used to return a wrong matrix.
 - `eq` in `plante` must have exactly two values. More values used to be ignored.
 - `ep` must have exactly two values, `[t, ir]`, in `flw2i4` and `flw2i8`, and three,
   `[ptype, t, ir]`, in `plani4`. More values used to be ignored.

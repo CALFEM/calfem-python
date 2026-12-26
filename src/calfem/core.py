@@ -3722,13 +3722,49 @@ def platre(ex, ey, ep, D, eq=None):
         Element stiffness matrix, shape (12, 12).
     fe : ndarray, optional
         Equivalent nodal forces, shape (12, 1), if eq is not None.
+
+    Notes
+    -----
+    The deflection is a polynomial with one coefficient for each of the 12 dofs,
+
+        w = N @ alpha,  N = [1, x, y, x^2, xy, y^2, x^3, x^2 y, xy^2, y^3, x^3 y, xy^3]
+
+    The dofs in each node are w, dw/dy and -dw/dx. Writing them for the four nodes
+    gives ae = C @ alpha. The curvatures are the second derivatives of w,
+
+        [d2w/dx2, d2w/dy2, 2 d2w/dxdy] = B @ ae
+
+    where B contains the derivatives of N multiplied by inv(C). With the bending
+    stiffness t^3/12*D the element matrices are
+
+        Ke = integral of B.T @ (t^3/12*D) @ B dA
+        fe = integral of (N @ inv(C)).T * qz dA
+
+    For a rectangle these integrals can be calculated by hand. The code contains the
+    result, expressed in the lengths of the sides Lx and Ly. tests/test_platre.py
+    calculates the same integrals with Gauss points.
     """
-    Lx = float(ex[2]-ex[0])
-    Ly = float(ey[2]-ey[0])
+    x1, x2, x3, x4 = np.asarray(ex, dtype=float).reshape(-1)
+    y1, y2, y3, y4 = np.asarray(ey, dtype=float).reshape(-1)
     t = np.atleast_1d(ep)[0]
 
-    D = t**3/12.*np.asarray(D)
+    # Length of the sides
+    Lx = x3 - x1
+    Ly = y3 - y1
 
+    tol = 1e-6*max(abs(Lx), abs(Ly))
+    if not np.allclose([x4 - x1, x3 - x2, y2 - y1, y4 - y3], 0, atol=tol) or Lx*Ly <= 0:
+        raise ValueError("ex, ey: the element must be a rectangle with sides parallel to the x- and "
+                         "y-axis. Number the nodes counterclockwise from the lower left corner")
+
+    # Bending stiffness of the plate
+    D = t**3/12*np.asarray(D)
+    D11, D22, D12, D33 = D[0, 0], D[1, 1], D[0, 1], D[2, 2]
+
+    if np.abs(D[[0, 1, 2, 2], [2, 2, 0, 1]]).max() > 1e-9*np.abs(D).max():
+        raise ValueError("D must have D13 = D23 = 0, which the closed formula assumes")
+
+    # The integral of B.T @ D @ B, see Notes, has only these 21 different terms
     A1 = Ly/(Lx**3)
     A2 = Lx/(Ly**3)
     A3 = 1/Lx/Ly
@@ -3739,49 +3775,54 @@ def platre(ex, ey, ep, D, eq=None):
     A8 = Ly/Lx
     A9 = Lx/Ly
 
-    C1 = 4*A1*D[0, 0]+4*A2*D[1, 1]+2*A3*D[0, 1]+5.6*A3*D[2, 2]
-    C2 = -4*A1*D[0, 0]+2*A2*D[1, 1]-2*A3*D[0, 1]-5.6*A3*D[2, 2]
-    C3 = 2*A1*D[0, 0]-4*A2*D[1, 1]-2*A3*D[0, 1]-5.6*A3*D[2, 2]
-    C4 = -2*A1*D[0, 0]-2*A2*D[1, 1]+2*A3*D[0, 1]+5.6*A3*D[2, 2]
-    C5 = 2*A5*D[1, 1]+A6*D[0, 1]+0.4*A6*D[2, 2]
-    C6 = 2*A4*D[0, 0]+A7*D[0, 1]+0.4*A7*D[2, 2]
+    C1 = 4*A1*D11 + 4*A2*D22 + 2*A3*D12 + 5.6*A3*D33
+    C2 = -4*A1*D11 + 2*A2*D22 - 2*A3*D12 - 5.6*A3*D33
+    C3 = 2*A1*D11 - 4*A2*D22 - 2*A3*D12 - 5.6*A3*D33
+    C4 = -2*A1*D11 - 2*A2*D22 + 2*A3*D12 + 5.6*A3*D33
+    C5 = 2*A5*D22 + A6*D12 + 0.4*A6*D33
+    C6 = 2*A4*D11 + A7*D12 + 0.4*A7*D33
 
-    C7 = 2*A5*D[1, 1]+0.4*A6*D[2, 2]
-    C8 = 2*A4*D[0, 0]+0.4*A7*D[2, 2]
-    C9 = A5*D[1, 1]-A6*D[0, 1]-0.4*A6*D[2, 2]
-    C10 = A4*D[0, 0]-A7*D[0, 1]-0.4*A7*D[2, 2]
-    C11 = A5*D[1, 1]-0.4*A6*D[2, 2]
-    C12 = A4*D[0, 0]-0.4*A7*D[2, 2]
+    C7 = 2*A5*D22 + 0.4*A6*D33
+    C8 = 2*A4*D11 + 0.4*A7*D33
+    C9 = A5*D22 - A6*D12 - 0.4*A6*D33
+    C10 = A4*D11 - A7*D12 - 0.4*A7*D33
+    C11 = A5*D22 - 0.4*A6*D33
+    C12 = A4*D11 - 0.4*A7*D33
 
-    C13 = 4/3.*A9*D[1, 1]+8/15.*A8*D[2, 2]
-    C14 = 4/3.*A8*D[0, 0]+8/15.*A9*D[2, 2]
-    C15 = 2/3.*A9*D[1, 1]-8/15.*A8*D[2, 2]
-    C16 = 2/3.*A8*D[0, 0]-8/15.*A9*D[2, 2]
-    C17 = 2/3.*A9*D[1, 1]-2/15.*A8*D[2, 2]
-    C18 = 2/3.*A8*D[0, 0]-2/15.*A9*D[2, 2]
-    C19 = 1/3.*A9*D[1, 1]+2/15.*A8*D[2, 2]
-    C20 = 1/3.*A8*D[0, 0]+2/15.*A9*D[2, 2]
-    C21 = D[0, 1]
+    C13 = 4/3.*A9*D22 + 8/15.*A8*D33
+    C14 = 4/3.*A8*D11 + 8/15.*A9*D33
+    C15 = 2/3.*A9*D22 - 8/15.*A8*D33
+    C16 = 2/3.*A8*D11 - 8/15.*A9*D33
+    C17 = 2/3.*A9*D22 - 2/15.*A8*D33
+    C18 = 2/3.*A8*D11 - 2/15.*A9*D33
+    C19 = 1/3.*A9*D22 + 2/15.*A8*D33
+    C20 = 1/3.*A8*D11 + 2/15.*A9*D33
+    C21 = D12
 
+    # Upper half of the matrix
     Keq = np.zeros((12, 12))
-    Keq[0, 0:13] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
-    Keq[1, 1:13] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
-    Keq[2, 2:13] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
-    Keq[3, 3:13] = C1, C5, C6, C3, C7, C10, C4, C11, C12
-    Keq[4, 4:13] = C13, C21, -C7, C17, 0, -C11, C19, 0
-    Keq[5, 5:13] = C14, C10, 0, C16, -C12, 0, C20
-    Keq[6, 6:13] = C1, -C5, C6, C2, -C9, C8
-    Keq[7, 7:13] = C13, -C21, -C9, C15, 0
-    Keq[8, 8:13] = C14, -C8, 0, C18
-    Keq[9, 9:13] = C1, -C5, -C6
-    Keq[10, 10:13] = C13, C21
+    Keq[0, 0:] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
+    Keq[1, 1:] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
+    Keq[2, 2:] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
+    Keq[3, 3:] = C1, C5, C6, C3, C7, C10, C4, C11, C12
+    Keq[4, 4:] = C13, C21, -C7, C17, 0, -C11, C19, 0
+    Keq[5, 5:] = C14, C10, 0, C16, -C12, 0, C20
+    Keq[6, 6:] = C1, -C5, C6, C2, -C9, C8
+    Keq[7, 7:] = C13, -C21, -C9, C15, 0
+    Keq[8, 8:] = C14, -C8, 0, C18
+    Keq[9, 9:] = C1, -C5, -C6
+    Keq[10, 10:] = C13, C21
     Keq[11, 11] = C14
-    Keq = Keq.T+Keq-np.diag(np.diag(Keq))
+
+    # The matrix is symmetric
+    Keq = Keq + Keq.T - np.diag(np.diag(Keq))
 
     if eq is None:
         return Keq
 
     q = _one_value(eq, "eq")
+
+    # Each node carries a quarter of the load, and moments from the clamped edges
     R1 = q*Lx*Ly/4
     R2 = q*Lx*Ly**2/24
     R3 = q*Ly*Lx**2/24
