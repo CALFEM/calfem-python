@@ -39,12 +39,23 @@ Version 4.0 removes `calfem.core_compat`, `calfem.vis_visvis` and `calfem.solver
 
 ## Optional dependencies
 
-Some modules need additional packages, which can be installed as extras:
+CALFEM needs Python 3.10 or later. Some modules need additional packages, which can
+be installed in groups:
+
+| Group | Installs | Needed for |
+| --- | --- | --- |
+| `notebook` | plotly, ipython | Interactive plots in notebooks |
+| `3d` | vedo, vtk | 3D visualisation |
+| `qt` | qtpy, PySide6 | The geometry editor and figures in Qt windows |
+| `export` | meshio, h5py, pyvtk | Export to ParaView and other formats |
+| `all` | All of the above | |
+
+They can also be installed one by one:
 
 | Extra | Installs | Needed for |
 | --- | --- | --- |
 | `plotly` | plotly | Interactive plots with `calfem.vis_plotly` |
-| `io` | meshio | Mesh import/export with `calfem.io` |
+| `io` | meshio, h5py | Mesh import/export with `calfem.io` |
 | `vedo` | vedo | 3D visualisation with `calfem.vis_vedo` |
 | `vtk` | vtk | Visualisation with `calfem.vis_vtk` |
 | `pyvtk` | pyvtk | VTK export with `calfem.utils.export_vtk_stress` |
@@ -55,7 +66,7 @@ Some modules need additional packages, which can be installed as extras:
 For example:
 
 ```bash
-pip install calfem-python[plotly,io]
+pip install "calfem-python[notebook,export]"
 ```
 
 When using conda, install the Qt binding from conda-forge instead (e.g. `conda install -c conda-forge pyside6`) together with the `qtpy` extra. Mixing a pip installed Qt binding with Qt libraries from conda can fail with DLL load errors.

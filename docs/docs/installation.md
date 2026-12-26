@@ -1,39 +1,57 @@
 # Installation instructions
 
-The simplest way to install CALFEM for Python is via pip. This procedure
-will ensure that all required dependencies are fulfilled.
-
-This can be achieved by executing the following command:
+CALFEM for Python needs Python 3.10 or later. Install it with pip:
 
     pip install calfem-python
 
-or:
+This gives the element functions, meshing with Gmsh and plots with Matplotlib.
 
-    sudo pip install calfem-python
+## Optional parts
 
-to install system-wide (not recommended if your system used a lot of
-python dependencies):
+Some functions need more packages. Add the name of a group in brackets to
+install them:
 
-    pip install --user calfem-python
+    pip install "calfem-python[notebook]"
 
-to install just for your own user. If you want to specify your Python
-version, use the command like the following:
+| Group | Gives | Packages |
+| --- | --- | --- |
+| `notebook` | Interactive plots in notebooks, `calfem.vis_plotly` | plotly, ipython |
+| `3d` | 3D visualisation, `calfem.vis_vedo` and `calfem.vis_vtk` | vedo, vtk |
+| `qt` | The geometry editor and figures in Qt windows | qtpy, PySide6 |
+| `export` | Export to ParaView and other formats | meshio, h5py, pyvtk |
+| `all` | All of the above | |
 
-    python3.12 -m pip install --user calfem-python
+Several groups can be combined, as in `"calfem-python[notebook,export]"`. The
+quotes are needed in some shells.
 
-where python3.12 is the Python version you want to install CALFEM for
-Python. Change this command with your preferable version. This last
-command is the preferred one according to the Python community.
+## Using an environment
 
-## Installing in a Anaconda environment
+It is a good idea to install CALFEM in an environment of its own, so that it does
+not affect other Python programs.
 
-If you don't want to install all packages directly in the base Anaconda
-environment you could create a new enviroment for CALFEM:
+With Python's own tool on Windows:
 
-    conda create -n calfem-dev python=3.9
-    conda activate calfem-dev 
-
-Now we can install CALFEM for Python and its dependencies directly into
-this environment using Pip.:
-
+    python -m venv calfem-env
+    calfem-env\Scripts\activate
     pip install calfem-python
+
+On macOS and Linux, activate it with `source calfem-env/bin/activate` instead.
+
+With Anaconda or Miniconda:
+
+    conda create -n calfem-env python=3.13
+    conda activate calfem-env
+    pip install calfem-python
+
+With conda, install Qt from conda-forge instead of using the `qt` group, since
+mixing Qt from pip and conda can fail with DLL errors:
+
+    conda install -c conda-forge pyside6
+    pip install "calfem-python[qtpy]"
+
+## Linux
+
+Gmsh needs some system libraries that may be missing on a server or in a
+container. On Ubuntu and Debian:
+
+    sudo apt-get install libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1

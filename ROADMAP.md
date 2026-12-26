@@ -49,8 +49,11 @@ element loop.
   - [x] Tests for shapes, types and input (`tests/test_element_input.py`)
 - [x] 0.4 A reference test against MATLAB CALFEM for every element
       (`tests/test_matlab_reference.py`)
-- [ ] 0.5 Packaging: Python 3.10 or later, extras groups, CI on Windows, macOS
-      and Linux
+- [ ] 0.5 Packaging
+  - [x] Python 3.10 or later, tested minimum versions
+  - [x] Groups of optional packages: `qt`, `notebook`, `3d`, `export`, `all`
+  - [ ] CI on Windows, macOS and Linux (`.github/workflows/tests.yml`). Written,
+        not yet run on GitHub
 
 ## Track 1: Readable element library
 
@@ -107,7 +110,6 @@ Optional, never a dependency of the core.
   widget?
 - Publish the removed modules as a `calfem-legacy` package? Until decided they
   are available in the 3.6 releases.
-- Minimum Python version: 3.10?
 - Element functions: several rows of `ed` in `flw*i*s`, `QX` from `bar2gs` as a
   number, named tuples. See the [table](docs/design/element_functions.md).
 - Which course tries the beta, and who reviews the element rewrites?

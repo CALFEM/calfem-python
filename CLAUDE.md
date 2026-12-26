@@ -42,7 +42,8 @@ Conda environment: `calfem-dev-latest`. From the repository root:
     python -m pytest tests/test_examples.py
     python -m pytest --ignore=tests/test_examples.py
 
-The two parts are independent and can run at the same time. The first runs
+GitHub runs both on Windows, macOS and Linux, with the oldest and newest versions
+that `pyproject.toml` allows. The two parts are independent and can run at the same time. The first runs
 examples and compares their output with `tests/example_outputs.py`. Regenerate
 that file with `tests/gen_example_outputs.py` only after an intended change.
 

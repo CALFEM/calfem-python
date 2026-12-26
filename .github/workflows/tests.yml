@@ -1,0 +1,84 @@
+# Run the tests on Windows, macOS and Linux
+name: Tests
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MPLBACKEND: Agg
+  CFV_NO_BLOCK: "YES"
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.versions }} versions
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+        versions: [newest]
+        include:
+          # The oldest versions that pyproject.toml allows
+          - os: ubuntu-latest
+            python: "3.10"
+            versions: oldest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install system libraries for Gmsh, VTK and Qt
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa libegl1 libxrender1 libxcursor1 libxft2 libxinerama1
+      - name: Install CALFEM
+        run: |
+          python -m pip install uv
+          uv pip install --system --resolution ${{ matrix.versions == 'oldest' && 'lowest-direct' || 'highest' }} -e ".[all,test]"
+      - name: Test the library
+        run: python -m pytest --ignore=tests/test_examples.py
+      - name: Test the examples
+        if: success() || failure()
+        run: python -m pytest tests/test_examples.py
+
+  package:
+    name: Build and install without extras
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install system libraries for Gmsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+      - name: Build the package
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Install the wheel in a new environment
+        run: |
+          python -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          env/bin/python -c "import calfem.core, calfem.geometry, calfem.mesh, calfem.utils, calfem.vis"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/

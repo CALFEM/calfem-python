@@ -2,19 +2,28 @@
 
 ## Creating an environment for development
 
-It could be benficial to create an dedicated environment for
-development. This can be easily created in the Anaconda distribution.:
+Create an environment for development, for example with Anaconda:
 
-    conda create -n calfem-dev python=3.9
-    conda activate calfem-dev 
+    conda create -n calfem-dev python=3.13
+    conda activate calfem-dev
 
-## Installing dependencies
+## Installing CALFEM from the source code
 
-To develop for CALFEM for Python you will need to install the required
-dependencies first. The easiest way to do this is to install the pip
-version of CALFEM:
+Check out the source code as described below. Then run this command in its root
+directory:
 
-    pip install calfem-python
+    pip install -e ".[all,test]"
+
+The environment now uses the checked out source code, so changes take effect the
+next time Python starts. The command also installs all optional packages and
+pytest.
+
+## Running the tests
+
+    python -m pytest
+
+GitHub runs the same tests on Windows, macOS and Linux for each pull request, with
+Python 3.10 and 3.14. They are defined in `.github/workflows/tests.yml`.
 
 ## Creating a fork in GitHub
 
@@ -59,19 +68,6 @@ GitHub Desktop can be found here:
 <https://desktop.github.com/>
 
 <https://docs.github.com/en/desktop>
-
-## Modifying the Python search PATH
-
-To work on the checked out source directory, set the PYTHONPATH
-environment variable to the root of the source directory.
-
-On Windows:
-
-    set PYTHONPATH=C:\[Path to source directory]
-
-On other platforms:
-
-    export PYTHONPATH=[Path to source directory]
 
 ## Guidelines
 
