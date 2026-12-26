@@ -12,7 +12,7 @@ pip install "calfem-python<4"
 
 ## Python and package versions
 
-Version 4.0 needs Python 3.10 or later, NumPy 1.23, SciPy 1.9, Matplotlib 3.8.1 and
+Version 4.0 needs Python 3.10 or later, NumPy 1.24, SciPy 1.9, Matplotlib 3.8.1 and
 Gmsh 4.12 or later. Optional packages can be installed in groups, see
 [Installation](installation.md). The earlier names, such as
 `calfem-python[plotly]`, still work.

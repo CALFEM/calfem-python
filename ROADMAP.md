@@ -50,7 +50,8 @@ element loop.
 - [x] 0.4 A reference test against MATLAB CALFEM for every element
       (`tests/test_matlab_reference.py`)
 - [x] 0.5 Packaging
-  - [x] Python 3.10 or later, tested minimum versions
+  - [x] Python 3.10 or later, tested minimum versions. NumPy 1.24, because
+        1.23 gives wrong results from `solve` and `inv` on some processors
   - [x] Groups of optional packages: `qt`, `notebook`, `3d`, `export`, `all`
   - [x] CI on Windows, macOS and Linux (`.github/workflows/tests.yml`)
 

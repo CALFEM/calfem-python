@@ -9,7 +9,8 @@ authors = [
 dependencies = [
     "gmsh>=4.12",
     "matplotlib>=3.8.1",
-    "numpy>=1.23",
+    # NumPy 1.23 solves equations wrong on some processors with AVX-512 (OpenBLAS 0.3.20)
+    "numpy>=1.24",
     "scipy>=1.9",
     "tabulate>=0.9",
 ]
