@@ -38,6 +38,10 @@ element loop.
 - [x] 0.2 Remove `solver`, which hid the element loop. The examples that used it
       now show the loop.
 - [ ] 0.3 One convention for arguments and return shapes in all element functions
+  - [x] [Table of all element functions today](docs/design/element_functions.md)
+  - [x] One or several elements in `plants` and `flw2ts`, decided by `ex`
+  - [ ] Decide the rest of the convention
+  - [ ] Change the functions, with tests for shapes and types
 - [ ] 0.4 A reference test against MATLAB CALFEM for every element
 - [ ] 0.5 Packaging: Python 3.10 or later, extras groups, CI on Windows, macOS
       and Linux
@@ -105,5 +109,5 @@ Optional, never a dependency of the core.
 
 - `beam2de` in `core.py` prints its input parameters on every call, a left-over
   debug print.
-- Several functions in `core.py` test `eq != None`, which fails when `eq` is a
-  NumPy array with more than one element. Use `eq is not None` (0.3).
+- Several functions in `core.py` test `eq != None`. It works for valid input, but
+  `eq is not None` is the correct form (0.3).
