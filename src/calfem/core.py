@@ -3849,35 +3849,20 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
         w = np.ones((8, 3))*w1
     elif ir == 3:
         g1 = 0.774596669241483
-        g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
+        # Points and weights in one direction
+        g = np.array([-g1, 0., g1])
+        wg = np.array([w1, w2, w1])
+        # 3x3x3 points, xsi varies fastest, then eta, then zet
         gp = np.zeros((27, 3))
         w = np.zeros((27, 3))
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1])
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0])
-        gp[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()
-        I2_tiled = np.tile(I2, 3).reshape(27, 1)
-        gp[:, 0] = gp[:, 0]*g1 + I2_tiled.flatten()*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()*w1
-        w[:, 0] = w[:, 0] + np.tile(I2, 3).reshape(27, 1).flatten()*w2
-        I1 = np.repeat([-1, -1, -1, 0, 0, 0, 1, 1, 1], 3)
-        I2 = np.repeat([0, 0, 0, 1, 1, 1, 0, 0, 0], 3)
-        gp[:, 1] = I1*g1
-        gp[:, 1] = gp[:, 1] + I2*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 1] = I1*w1
-        w[:, 1] = w[:, 1] + I2*w2
-        I1 = np.tile([-1, -1, -1, -1, -1, -1, -1, -1, -1], 3)
-        I2 = np.tile([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)
-        I3 = np.abs(I1)
-        gp[:, 2] = I1*g1
-        gp[:, 2] = gp[:, 2] + I2*g2
-        w[:, 2] = I3*w1
-        w[:, 2] = w[:, 2] + I2*w2
+        gp[:, 0] = np.tile(g, 9)
+        gp[:, 1] = np.tile(np.repeat(g, 3), 3)
+        gp[:, 2] = np.repeat(g, 9)
+        w[:, 0] = np.tile(wg, 9)
+        w[:, 1] = np.tile(np.repeat(wg, 3), 3)
+        w[:, 2] = np.repeat(wg, 9)
     else:
         info("Used number of integration points not implemented")
         return
@@ -4008,35 +3993,20 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
         w = np.ones((8, 3))*w1
     elif ir == 3:
         g1 = 0.774596669241483
-        g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
+        # Points and weights in one direction
+        g = np.array([-g1, 0., g1])
+        wg = np.array([w1, w2, w1])
+        # 3x3x3 points, xsi varies fastest, then eta, then zet
         gp = np.zeros((27, 3))
         w = np.zeros((27, 3))
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1])
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0])
-        gp[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()
-        I2_tiled = np.tile(I2, 3).reshape(27, 1)
-        gp[:, 0] = gp[:, 0]*g1 + I2_tiled.flatten()*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()*w1
-        w[:, 0] = w[:, 0] + np.tile(I2, 3).reshape(27, 1).flatten()*w2
-        I1 = np.repeat([-1, -1, -1, 0, 0, 0, 1, 1, 1], 3)
-        I2 = np.repeat([0, 0, 0, 1, 1, 1, 0, 0, 0], 3)
-        gp[:, 1] = I1*g1
-        gp[:, 1] = gp[:, 1] + I2*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 1] = I1*w1
-        w[:, 1] = w[:, 1] + I2*w2
-        I1 = np.tile([-1, -1, -1, -1, -1, -1, -1, -1, -1], 3)
-        I2 = np.tile([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)
-        I3 = np.abs(I1)
-        gp[:, 2] = I1*g1
-        gp[:, 2] = gp[:, 2] + I2*g2
-        w[:, 2] = I3*w1
-        w[:, 2] = w[:, 2] + I2*w2
+        gp[:, 0] = np.tile(g, 9)
+        gp[:, 1] = np.tile(np.repeat(g, 3), 3)
+        gp[:, 2] = np.repeat(g, 9)
+        w[:, 0] = np.tile(wg, 9)
+        w[:, 1] = np.tile(np.repeat(wg, 3), 3)
+        w[:, 2] = np.repeat(wg, 9)
     else:
         info("Used number of integration points not implemented")
         return
