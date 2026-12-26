@@ -22,7 +22,7 @@ nav = [
 
 plugins = [
   "search",
-  { "mkdocstrings" = { handlers = { python = { paths = ["src"] } } } },
+  { "mkdocstrings" = { handlers = { python = { paths = ["src"], options = { docstring_style = "numpy" } } } } },
 ]
 
 [project.theme]

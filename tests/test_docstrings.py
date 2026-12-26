@@ -1,0 +1,28 @@
+# -*- coding: utf-8 -*-
+"""
+Run the examples in the docstrings of calfem.core.
+
+The output must be the same as in the docstring, except for spaces. Print arrays
+instead of numbers, which NumPy 1 and 2 write differently.
+"""
+
+import doctest
+import sys
+from pathlib import Path
+
+import pytest
+
+src_dir = Path(__file__).parent.parent / "src"
+sys.path.insert(0, str(src_dir))
+
+import calfem.core as cfc
+
+EXAMPLES = {test.name: test for test in doctest.DocTestFinder().find(cfc, "core") if test.examples}
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_docstring_example(name):
+    output = []
+    runner = doctest.DocTestRunner(optionflags=doctest.NORMALIZE_WHITESPACE)
+    runner.run(EXAMPLES[name], out=output.append)
+    assert runner.failures == 0, "".join(output)

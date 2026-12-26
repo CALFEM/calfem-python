@@ -141,8 +141,8 @@ def spring1e(ep: ArrayLike) -> NDArray[np.floating]:
     Examples
     --------
     >>> spring1e(100)
-    array([[ 100, -100],
-           [-100,  100]])
+    array([[ 100., -100.],
+           [-100.,  100.]])
 
     History
     -------
@@ -177,7 +177,7 @@ def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
 
     Examples
     --------
-    >>> spring1s(100, [0.1, 0.2])
+    >>> print(spring1s(100, [0.1, 0.2]))
     10.0
 
     History
@@ -273,8 +273,8 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
     Examples
     --------
     >>> bar1s([0, 2], [210e9, 0.01], [0.0, 0.001])
-    array([[1.05e+06],
-           [1.05e+06]])
+    array([[1050000.],
+           [1050000.]])
 
     History
     -------
@@ -3494,26 +3494,59 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
 def plante(ex, ey, ep, D, eq=None):
     """
     Calculate the stiffness matrix for a triangular plane stress or plane strain element.
-    
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plante.html
+
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3].
+        Element node y-coordinates [y1, y2, y3].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
-              
+        Body force [bx, by], force per unit volume.
+
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Equivalent nodal forces, shape (6, 1), if eq is given.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, or ptype is not 1 or 2.
+
+    See Also
+    --------
+    plants : Stresses and strains in the element.
+    plantf : Internal forces from the stresses.
+
+    Examples
+    --------
+    A triangle with area 0.5, thickness 1 and weight 6 per unit volume. Each node
+    carries a third of the total weight 3:
+
+    >>> import calfem.core as cfc
+    >>> ex = [0, 1, 0]
+    >>> ey = [0, 0, 1]
+    >>> D = cfc.hooke(1, 8, 0)
+    >>> Ke, fe = cfc.plante(ex, ey, [1, 1], D, [0, -6])
+    >>> print(Ke)
+    [[ 6.  2. -4. -2. -2.  0.]
+     [ 2.  6.  0. -2. -2. -4.]
+     [-4.  0.  4.  0.  0.  0.]
+     [-2. -2.  0.  2.  2.  0.]
+     [-2. -2.  0.  2.  2.  0.]
+     [ 0. -4.  0.  0.  0.  4.]]
+    >>> print(fe.T)
+    [[ 0. -1.  0. -1.  0. -1.]]
     """
     ptype, t = ep
     D = _plane_D(D, ptype)
@@ -3703,6 +3736,8 @@ def platre(ex, ey, ep, D, eq=None):
 
     NOTE! Element sides must be parallel to the coordinate axis.
 
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/platre.html
+
     Parameters
     ----------
     ex : array_like
@@ -3722,27 +3757,6 @@ def platre(ex, ey, ep, D, eq=None):
         Element stiffness matrix, shape (12, 12).
     fe : ndarray, optional
         Equivalent nodal forces, shape (12, 1), if eq is not None.
-
-    Notes
-    -----
-    The deflection is a polynomial with one coefficient for each of the 12 dofs,
-
-        w = N @ alpha,  N = [1, x, y, x^2, xy, y^2, x^3, x^2 y, xy^2, y^3, x^3 y, xy^3]
-
-    The dofs in each node are w, dw/dy and -dw/dx. Writing them for the four nodes
-    gives ae = C @ alpha. The curvatures are the second derivatives of w,
-
-        [d2w/dx2, d2w/dy2, 2 d2w/dxdy] = B @ ae
-
-    where B contains the derivatives of N multiplied by inv(C). With the bending
-    stiffness t^3/12*D the element matrices are
-
-        Ke = integral of B.T @ (t^3/12*D) @ B dA
-        fe = integral of (N @ inv(C)).T * qz dA
-
-    For a rectangle these integrals can be calculated by hand. The code contains the
-    result, expressed in the lengths of the sides Lx and Ly. tests/test_platre.py
-    calculates the same integrals with Gauss points.
     """
     x1, x2, x3, x4 = np.asarray(ex, dtype=float).reshape(-1)
     y1, y2, y3, y4 = np.asarray(ey, dtype=float).reshape(-1)
@@ -3764,7 +3778,8 @@ def platre(ex, ey, ep, D, eq=None):
     if np.abs(D[[0, 1, 2, 2], [2, 2, 0, 1]]).max() > 1e-9*np.abs(D).max():
         raise ValueError("D must have D13 = D23 = 0, which the closed formula assumes")
 
-    # The integral of B.T @ D @ B, see Notes, has only these 21 different terms
+    # The integral of B.T @ D @ B in the manual, calculated by hand, has only these
+    # 21 different terms. tests/test_platre.py compares it with Gauss points
     A1 = Ly/(Lx**3)
     A2 = Lx/(Ly**3)
     A3 = 1/Lx/Ly
