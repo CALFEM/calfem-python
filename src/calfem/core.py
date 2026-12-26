@@ -2854,6 +2854,10 @@ _DETJ_ERROR = ("ex, ey: detJ is not positive. Number the nodes counterclockwise 
                "face first, then the top face), and check that the element is not too distorted")
 
 
+_AREA_ERROR = ("ex, ey: the area is not positive. Number the nodes counterclockwise, and "
+               "check that the element is not too distorted")
+
+
 def _gauss_points(ir, dim):
     """
     Return the Gauss points of a square (dim=2) or a cube (dim=3) as a list of
@@ -2939,26 +2943,31 @@ def flw2te(ex, ey, ep, D, eq=None):
     x1, x2, x3 = np.asarray(ex).reshape(-1)
     y1, y2, y3 = np.asarray(ey).reshape(-1)
 
+    # T at the nodes from T = c1 + c2*x + c3*y
     C = np.array([
         [1, x1, y1],
         [1, x2, y2],
         [1, x3, y3]
     ])
 
+    # Area of the triangle
+    A = 0.5*np.linalg.det(C)
+    if A <= 0:
+        raise ValueError(_AREA_ERROR)
+
+    # Derivatives with respect to x and y
     B = np.array([
         [0, 1, 0],
         [0, 0, 1]
     ]) @ np.linalg.inv(C)
 
-    A = 0.5*np.linalg.det(C)
-
-    Ke = B.T @ D @ B*t*A
+    Ke = B.T @ D @ B * t*A
 
     if eq is None:
         return Ke
 
     q = _one_value(eq, "eq")
-    fe = q*A*t/3*np.ones((3, 1))
+    fe = q*t*A/3 * np.ones((3, 1))
 
     return Ke, fe
 
@@ -3044,24 +3053,29 @@ def flw2ts(ex, ey, D, ed):
     ex, ey, ed = _element_rows(ex, ey, ed, 3, 3)
     D = np.asarray(D)
 
-    nel = ex.shape[0]
-    es = np.zeros([nel, 2])
-    et = np.zeros([nel, 2])
+    nel = len(ex)
+    es = np.zeros((nel, 2))
+    et = np.zeros((nel, 2))
 
     for i in range(nel):
+        x1, x2, x3 = ex[i]
+        y1, y2, y3 = ey[i]
+
+        # T at the nodes from T = c1 + c2*x + c3*y
         C = np.array([
-            [1, ex[i, 0], ey[i, 0]],
-            [1, ex[i, 1], ey[i, 1]],
-            [1, ex[i, 2], ey[i, 2]]
+            [1, x1, y1],
+            [1, x2, y2],
+            [1, x3, y3]
         ])
 
+        # Derivatives with respect to x and y
         B = np.array([
             [0, 1, 0],
             [0, 0, 1]
         ]) @ np.linalg.inv(C)
 
-        et[i, :] = B @ ed[i, :]
-        es[i, :] = -D @ et[i, :]
+        et[i] = B @ ed[i]
+        es[i] = -D @ B @ ed[i]
 
     return es, et
 
@@ -3098,39 +3112,27 @@ def flw2qe(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Element load vector (4x1). Only returned when eq is provided.
     """
-    xc = sum(ex)/4.
-    yc = sum(ey)/4.
+    q = 0.0 if eq is None else eq
+
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
 
     K = np.zeros((5, 5))
     f = np.zeros((5, 1))
 
-    if eq is None:
-        k1 = flw2te([ex[0], ex[1], xc], [ey[0], ey[1], yc], ep, D)
-        K = assem(np.array([1, 2, 5]), K, k1)
-        k1 = flw2te([ex[1], ex[2], xc], [ey[1], ey[2], yc], ep, D)
-        K = assem(np.array([2, 3, 5]), K, k1)
-        k1 = flw2te([ex[2], ex[3], xc], [ey[2], ey[3], yc], ep, D)
-        K = assem(np.array([3, 4, 5]), K, k1)
-        k1 = flw2te([ex[3], ex[0], xc], [ey[3], ey[0], yc], ep, D)
-        K = assem(np.array([4, 1, 5]), K, k1)
-    else:
-        k1, f1 = flw2te([ex[0], ex[1], xc], [ey[0], ey[1], yc], ep, D, eq)
-        K, f = assem(np.array([1, 2, 5]), K, k1, f, f1)
-        k1, f1 = flw2te([ex[1], ex[2], xc], [ey[1], ey[2], yc], ep, D, eq)
-        K, f = assem(np.array([2, 3, 5]), K, k1, f, f1)
-        k1, f1 = flw2te([ex[2], ex[3], xc], [ey[2], ey[3], yc], ep, D, eq)
-        K, f = assem(np.array([3, 4, 5]), K, k1, f, f1)
-        k1, f1 = flw2te([ex[3], ex[0], xc], [ey[3], ey[0], yc], ep, D, eq)
-        K, f = assem(np.array([4, 1, 5]), K, k1, f, f1)
-    Ke1, fe1 = statcon(K, f, np.array([5]))
+    for nodes in triangles:
+        i = nodes - 1
+        Kt, ft = flw2te(ex[i], ey[i], ep, D, q)
+        K, f = assem(nodes, K, Kt, f, ft)
 
-    Ke = Ke1
-    fe = fe1
+    # Remove node 5
+    Ke, fe = statcon(K, f, np.array([5]))
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def flw2qs(ex, ey, ep, D, ed, eq=None):
@@ -3159,73 +3161,40 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
     et : ndarray
         Element gradients [[gx, gy]], shape (1, 2).
     """
-    K = np.zeros((5, 5))
-    f = np.zeros((5, 1))
-
-    xm = sum(ex)/4
-    ym = sum(ey)/4
-
-    if eq is None:
-        q = 0
-    else:
-        q = eq
-
-    En = np.array([
-        [1, 2, 5],
-        [2, 3, 5],
-        [3, 4, 5],
-        [4, 1, 5]
-    ])
-    ex1 = np.array([ex[0], ex[1], xm])
-    ey1 = np.array([ey[0], ey[1], ym])
-    ex2 = np.array([ex[1], ex[2], xm])
-    ey2 = np.array([ey[1], ey[2], ym])
-    ex3 = np.array([ex[2], ex[3], xm])
-    ey3 = np.array([ey[2], ey[3], ym])
-    ex4 = np.array([ex[3], ex[0], xm])
-    ey4 = np.array([ey[3], ey[0], ym])
-
-    if eq is None:
-        k1 = flw2te(ex1, ey1, ep, D)
-        K = assem(En[0], K, k1)
-        k1 = flw2te(ex2, ey2, ep, D)
-        K = assem(En[1], K, k1)
-        k1 = flw2te(ex3, ey3, ep, D)
-        K = assem(En[2], K, k1)
-        k1 = flw2te(ex4, ey4, ep, D)
-        K = assem(En[3], K, k1)
-    else:
-        k1, f1 = flw2te(ex1, ey1, ep, D, q)
-        K, f = assem(En[0], K, k1, f, f1)
-        k1, f1 = flw2te(ex2, ey2, ep, D, q)
-        K, f = assem(En[1], K, k1, f, f1)
-        k1, f1 = flw2te(ex3, ey3, ep, D, q)
-        K, f = assem(En[2], K, k1, f, f1)
-        k1, f1 = flw2te(ex4, ey4, ep, D, q)
-        K, f = assem(En[3], K, k1, f, f1)
-
+    q = 0.0 if eq is None else eq
     ed = np.asarray(ed, dtype=float)
     if ed.size != 4:
         raise ValueError(
             "ed must have 4 values, one element at a time, but has shape %s" % (ed.shape,))
-    ed = ed.reshape(1, 4)
 
-    ni, nj = np.shape(ed)
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
 
-    a = np.zeros((5, ni))
-    for i in range(ni):
-        a[np.ix_(range(5), [i])], r = np.asarray(
-            solveq(K, f, np.arange(1, 5), ed[i]))
+    K = np.zeros((5, 5))
+    f = np.zeros((5, 1))
 
-    s1, t1 = flw2ts(ex1, ey1, D, a[np.ix_(En[0, :]-1, np.arange(ni))].T)
-    s2, t2 = flw2ts(ex2, ey2, D, a[np.ix_(En[1, :]-1, np.arange(ni))].T)
-    s3, t3 = flw2ts(ex3, ey3, D, a[np.ix_(En[2, :]-1, np.arange(ni))].T)
-    s4, t4 = flw2ts(ex4, ey4, D, a[np.ix_(En[3, :]-1, np.arange(ni))].T)
+    for nodes in triangles:
+        i = nodes - 1
+        Kt, ft = flw2te(ex[i], ey[i], ep, D, q)
+        K, f = assem(nodes, K, Kt, f, ft)
 
-    es = (s1+s2+s3+s4)/4.
-    et = (t1+t2+t3+t4)/4.
+    # The value in node 5 when nodes 1-4 have the values in ed
+    a, r = solveq(K, f, np.array([1, 2, 3, 4]), ed.reshape(4))
+
+    # Mean value of the four triangles
+    es = np.zeros((1, 2))
+    et = np.zeros((1, 2))
+
+    for nodes in triangles:
+        i = nodes - 1
+        est, ett = flw2ts(ex[i], ey[i], D, a[i])
+        es += est/4
+        et += ett/4
 
     return es, et
+
 
 def flw2i4e(ex, ey, ep, D, eq=None):
     """
@@ -3668,87 +3637,48 @@ def plante(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Equivalent nodal forces, shape (6, 1), if eq is given.
     """
-    D = np.asarray(D)
-
     ptype, t = ep
+    D = _plane_D(D, ptype)
 
-    bx = 0.0
-    by = 0.0
+    x1, x2, x3 = np.asarray(ex).reshape(-1)
+    y1, y2, y3 = np.asarray(ey).reshape(-1)
 
-    if eq is not None:
-        bx = eq[0]
-        by = eq[1]
+    # Area of the triangle
+    A = 0.5*np.linalg.det([
+        [1, x1, y1],
+        [1, x2, y2],
+        [1, x3, y3]
+    ])
+    if A <= 0:
+        raise ValueError(_AREA_ERROR)
 
-    # Ensure arrays have correct dimensions for operations
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    ones_col = np.ones((3, 1))
-    
-    # Construct C matrix with proper dimensions
+    # u and v at the nodes from u = c1 + c2*x + c3*y, v = c4 + c5*x + c6*y
     C = np.array([
-        [1, ex[0], ey[0], 0,     0,     0],
-        [0,     0,     0, 1, ex[0], ey[0]],
-        [1, ex[1], ey[1], 0,     0,     0],
-        [0,     0,     0, 1, ex[1], ey[1]],
-        [1, ex[2], ey[2], 0,     0,     0],
-        [0,     0,     0, 1, ex[2], ey[2]]
+        [1, x1, y1, 0,  0,  0],
+        [0,  0,  0, 1, x1, y1],
+        [1, x2, y2, 0,  0,  0],
+        [0,  0,  0, 1, x2, y2],
+        [1, x3, y3, 0,  0,  0],
+        [0,  0,  0, 1, x3, y3]
     ])
 
-    # Calculate area using a properly shaped array
-    A_matrix = np.hstack([ones_col, ex_array, ey_array])
-    A = 0.5 * np.linalg.det(A_matrix)
+    # Strains epsx, epsy and gamxy
+    B = np.array([
+        [0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 1, 0, 1, 0]
+    ]) @ np.linalg.inv(C)
 
-    # --------- plane stress --------------------------------------
+    Ke = B.T @ D @ B * t*A
 
-    if ptype == 1:
-        B = np.array([
-            [0, 1, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 1],
-            [0, 0, 1, 0, 1, 0]
-        ]) @ np.linalg.inv(C)
+    if eq is None:
+        return Ke
 
-        colD = D.shape[1]
+    bx, by = np.asarray(eq).reshape(-1)
+    fe = t*A/3 * np.array([bx, by, bx, by, bx, by]).reshape(6, 1)
 
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_((0, 1, 3), (0, 1, 3))])
-        else:
-            Dm = D
+    return Ke, fe
 
-        Ke = B.T @ Dm @ B * A * t
-        fe = A/3 * np.array([bx, by, bx, by, bx, by]).reshape(-1, 1) * t
-
-        if eq is None:
-            return Ke
-        else:
-            return Ke, fe
-
-    #--------- plane strain --------------------------------------
-
-    elif ptype == 2:
-        B = np.array([
-            [0, 1, 0, 0, 0, 0, ],
-            [0, 0, 0, 0, 0, 1, ],
-            [0, 0, 1, 0, 1, 0, ]
-        ]) @ np.linalg.inv(C)
-
-        colD = D.shape[1]
-
-        if colD > 3:
-            Dm = D[np.ix_((0, 1, 3), (0, 1, 3))]
-        else:
-            Dm = D
-
-        Ke = B.T @ Dm @ B * A * t
-        fe = A/3 * np.array([bx, by, bx, by, bx, by]).reshape(-1, 1) * t
-
-        if eq is None:
-            return Ke
-        else:
-            return Ke, fe
-
-    else:
-        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
 def plants(ex, ey, ep, D, ed):
     """
@@ -3779,31 +3709,20 @@ def plants(ex, ey, ep, D, ed):
         Element strain matrix, one row for each element.
         Each row contains [epsx, epsy, [epsz], gamxy].
     """
-
     ptype = ep[0]
-
-    if ptype not in (1, 2):
-        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain)")
-
+    D = np.asarray(D, dtype=float)
+    Dm = _plane_D(D, ptype)
     ex, ey, ed = _element_rows(ex, ey, ed, 3, 6)
-    D = np.asarray(D)
 
-    nel = ex.shape[0]
-    colD = D.shape[1]
-    es = np.zeros([nel, colD])
-    et = np.zeros([nel, colD])
-
-    # With a D matrix larger than 3x3 in plane stress, use the condition
-    # sigz = 0 to find the 3x3 matrix for the stresses in the plane
-
-    if ptype == 1 and colD > 3:
-        Cm = np.linalg.inv(D)
-        Dm = np.linalg.inv(Cm[np.ix_((0, 1, 3), (0, 1, 3))])
+    nel = len(ex)
+    es = np.zeros((nel, len(D)))
+    et = np.zeros((nel, len(D)))
 
     for i in range(nel):
-        x1, x2, x3 = ex[i, :]
-        y1, y2, y3 = ey[i, :]
+        x1, x2, x3 = ex[i]
+        y1, y2, y3 = ey[i]
 
+        # u and v at the nodes from u = c1 + c2*x + c3*y, v = c4 + c5*x + c6*y
         C = np.array([
             [1, x1, y1, 0,  0,  0],
             [0,  0,  0, 1, x1, y1],
@@ -3813,23 +3732,27 @@ def plants(ex, ey, ep, D, ed):
             [0,  0,  0, 1, x3, y3]
         ])
 
+        # Strains epsx, epsy and gamxy
         B = np.array([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
         ]) @ np.linalg.inv(C)
 
-        strain = B @ ed[i, :]    # [epsx, epsy, gamxy]
+        strain = B @ ed[i]
+        stress = Dm @ B @ ed[i]
 
-        if colD == 3:
-            et[i, :] = strain
-            es[i, :] = D @ strain
+        if len(D) == 3:
+            et[i] = strain
+            es[i] = stress
         elif ptype == 1:
-            es[i, [0, 1, 3]] = Dm @ strain
-            et[i, :] = Cm @ es[i, :]
+            # Plane stress: sigz = 0, and epsz follows from the stresses
+            es[i, [0, 1, 3]] = stress
+            et[i] = np.linalg.inv(D) @ es[i]
         else:
+            # Plane strain: epsz = 0, and sigz follows from the strains
             et[i, [0, 1, 3]] = strain
-            es[i, :] = D @ et[i, :]
+            es[i] = D @ et[i]
 
     return es, et
 
@@ -3854,78 +3777,46 @@ def plantf(ex, ey, ep, es):
     fe : ndarray
         Internal force vector [[f1], [f2], ..., [f6]], shape (6, 1).
     """
-
     ptype, t = ep
+    if ptype not in (1, 2):
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
     stress = np.asarray(es, dtype=float).reshape(-1)
-
     if stress.size == 4:
-        stress = stress[[0, 1, 3]]
+        stress = stress[[0, 1, 3]]    # sigz does no work in the plane
     elif stress.size != 3:
         raise ValueError("es must contain 3 or 4 stress components")
 
-    stress = stress.reshape(3, 1)
+    x1, x2, x3 = np.asarray(ex).reshape(-1)
+    y1, y2, y3 = np.asarray(ey).reshape(-1)
 
-    #--------- plane stress --------------------------------------
+    # Area of the triangle
+    A = 0.5*np.linalg.det([
+        [1, x1, y1],
+        [1, x2, y2],
+        [1, x3, y3]
+    ])
+    if A <= 0:
+        raise ValueError(_AREA_ERROR)
 
-    if ptype == 1:
+    # u and v at the nodes from u = c1 + c2*x + c3*y, v = c4 + c5*x + c6*y
+    C = np.array([
+        [1, x1, y1, 0,  0,  0],
+        [0,  0,  0, 1, x1, y1],
+        [1, x2, y2, 0,  0,  0],
+        [0,  0,  0, 1, x2, y2],
+        [1, x3, y3, 0,  0,  0],
+        [0,  0,  0, 1, x3, y3]
+    ])
 
-        C = np.array([
-            [1, ex[0], ey[0], 0, 0,     0],
-            [0, 0,     0,     1, ex[0], ey[0]],
-            [1, ex[1], ey[1], 0, 0,     0],
-            [0, 0,     0,     1, ex[1], ey[1]],
-            [1, ex[2], ey[2], 0, 0,     0],
-            [0, 0,     0,     1, ex[2], ey[2]]
-        ])
+    # Strains epsx, epsy and gamxy
+    B = np.array([
+        [0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 1, 0, 1, 0]
+    ]) @ np.linalg.inv(C)
 
-        A = 0.5*np.linalg.det(np.array([
-            [1, ex[0], ey[0]],
-            [1, ex[1], ey[1]],
-            [1, ex[2], ey[2]]
-        ]))
-
-        B = np.array([
-            [0, 1, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 1],
-            [0, 0, 1, 0, 1, 0]
-        ]) @ np.linalg.inv(C)
-
-        ef = A*t*(B.T @ stress)
-
-        return np.reshape(np.asarray(ef), (6,1))
-
-    #--------- plane strain --------------------------------------
-
-    elif ptype == 2:
-
-        C = np.array([
-            [1, ex[0], ey[0], 0, 0,     0],
-            [0, 0,     0,     1, ex[0], ey[0]],
-            [1, ex[1], ey[1], 0, 0,     0],
-            [0, 0,     0,     1, ex[1], ey[1]],
-            [1, ex[2], ey[2], 0, 0,     0],
-            [0, 0,     0,     1, ex[2], ey[2]]
-        ])
-
-        A = 0.5*np.linalg.det(np.array([
-            [1, ex[0], ey[0]],
-            [1, ex[1], ey[1]],
-            [1, ex[2], ey[2]]
-        ]))
-
-        B = np.array([
-            [0, 1, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 1],
-            [0, 0, 1, 0, 1, 0]
-        ]) @ np.linalg.inv(C)
-
-        ef = A*t*(B.T @ stress)
-
-        return np.reshape(np.asarray(ef), (6,1))
-
-    else:
-        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
+    return B.T @ stress.reshape(3, 1) * t*A
 
 
 def platre(ex, ey, ep, D, eq=None):
@@ -4046,55 +3937,34 @@ def planqe(ex, ey, ep, D, eq=None):
     fe : ndarray, optional
         Equivalent nodal forces, if eq is provided.
     """
+    b = [0.0, 0.0] if eq is None else eq
+
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
+    edof = np.array([
+        [1, 2, 3, 4, 9, 10],
+        [3, 4, 5, 6, 9, 10],
+        [5, 6, 7, 8, 9, 10],
+        [7, 8, 1, 2, 9, 10]
+    ])
+
     K = np.zeros((10, 10))
     f = np.zeros((10, 1))
 
-    xm = sum(ex)/4.
-    ym = sum(ey)/4.
+    for nodes, dofs in zip(triangles, edof):
+        i = nodes - 1
+        Kt, ft = plante(ex[i], ey[i], ep, D, b)
+        K, f = assem(dofs, K, Kt, f, ft)
 
-    b1 = eq if eq is not None else np.array([[0], [0]])
-
-    # Make sure b1 is properly shaped for plante
-    b1 = np.asarray(b1).flatten()
-
-    # Create element coordinates for triangular subelements
-    ex1 = np.array([ex[0], ex[1], xm])
-    ey1 = np.array([ey[0], ey[1], ym])
-    ex2 = np.array([ex[1], ex[2], xm])
-    ey2 = np.array([ey[1], ey[2], ym])
-    ex3 = np.array([ex[2], ex[3], xm])
-    ey3 = np.array([ey[2], ey[3], ym])
-    ex4 = np.array([ex[3], ex[0], xm])
-    ey4 = np.array([ey[3], ey[0], ym])
-
-    # Create element matrices for each subelement
-    ke1, fe1 = plante(ex1, ey1, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([1, 2, 3, 4, 9, 10]), K, ke1, f, fe1)
-
-    ke1, fe1 = plante(ex2, ey2, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([3, 4, 5, 6, 9, 10]), K, ke1, f, fe1)
-
-    ke1, fe1 = plante(ex3, ey3, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([5, 6, 7, 8, 9, 10]), K, ke1, f, fe1)
-
-    ke1, fe1 = plante(ex4, ey4, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([7, 8, 1, 2, 9, 10]), K, ke1, f, fe1)
-
-    # Static condensation
-    Ke, fe = statcon(K, f, np.array([[9], [10]]))
+    # Remove node 5
+    Ke, fe = statcon(K, f, np.array([9, 10]))
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
+
 
 def planqs(ex, ey, ep, D, ed, eq=None):
     """
@@ -4123,85 +3993,47 @@ def planqs(ex, ey, ep, D, ed, eq=None):
     et : ndarray
         Element strains [[epsx, epsy, (epsz), gamxy]], same shape as es.
     """
+    b = [0.0, 0.0] if eq is None else eq
+    if np.size(ex) != 4 or np.size(ey) != 4 or np.size(ed) != 8:
+        raise ValueError("ex, ey and ed must have 4, 4 and 8 values, one element at a time")
 
-    # Convert inputs to arrays for consistency
-    ex = np.asarray(ex).flatten()
-    ey = np.asarray(ey).flatten()
-    ed = np.asarray(ed).flatten()
-
-    if len(ex) != 4 or len(ey) != 4 or len(ed) != 8:
-        raise ValueError(
-            'Error ! PLANQS: only one element at the time (ex, ey, ed must be arrays with 4, 4, and 8 elements)')
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
+    edof = np.array([
+        [1, 2, 3, 4, 9, 10],
+        [3, 4, 5, 6, 9, 10],
+        [5, 6, 7, 8, 9, 10],
+        [7, 8, 1, 2, 9, 10]
+    ])
 
     K = np.zeros((10, 10))
     f = np.zeros((10, 1))
 
-    xm = sum(ex)/4.
-    ym = sum(ey)/4.
+    for nodes, dofs in zip(triangles, edof):
+        i = nodes - 1
+        Kt, ft = plante(ex[i], ey[i], ep, D, b)
+        K, f = assem(dofs, K, Kt, f, ft)
 
-    b1 = eq if eq is not None else np.array([[0], [0]])
+    # The displacements in node 5 when nodes 1-4 have the displacements in ed
+    a, r = solveq(K, f, np.arange(1, 9), np.asarray(ed).reshape(8))
 
-    ex1 = np.array([ex[0], ex[1], xm])
-    ey1 = np.array([ey[0], ey[1], ym])
-    ex2 = np.array([ex[1], ex[2], xm])
-    ey2 = np.array([ey[1], ey[2], ym])
-    ex3 = np.array([ex[2], ex[3], xm])
-    ey3 = np.array([ey[2], ey[3], ym])
-    ex4 = np.array([ex[3], ex[0], xm])
-    ey4 = np.array([ey[3], ey[0], ym])
+    # Mean value of the four triangles, weighted with their areas
+    es = np.zeros((1, len(D)))
+    et = np.zeros((1, len(D)))
+    A = 0.0
 
-    ke1, fe1 = plante(ex1, ey1, ep, D, b1)
-    K, f = assem(np.array([1, 2, 3, 4, 9, 10]), K, ke1, f, fe1)
-    ke1, fe1 = plante(ex2, ey2, ep, D, b1)
-    K, f = assem(np.array([3, 4, 5, 6, 9, 10]), K, ke1, f, fe1)
-    ke1, fe1 = plante(ex3, ey3, ep, D, b1)
-    K, f = assem(np.array([5, 6, 7, 8, 9, 10]), K, ke1, f, fe1)
-    ke1, fe1 = plante(ex4, ey4, ep, D, b1)
-    K, f = assem(np.array([7, 8, 1, 2, 9, 10]), K, ke1, f, fe1)
+    for nodes, dofs in zip(triangles, edof):
+        i = nodes - 1
+        At = 0.5*np.linalg.det(np.column_stack((np.ones(3), ex[i], ey[i])))
+        est, ett = plants(ex[i], ey[i], ep, D, a[dofs - 1])
+        es += est*At
+        et += ett*At
+        A += At
 
-    A1 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex1,
-        ey1
-    ]).T)
-    
-    A2 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex2,
-        ey2
-    ]).T)
-    
-    A3 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex3,
-        ey3
-    ]).T)
-    
-    A4 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex4,
-        ey4
-    ]).T)
-    
-    Atot = A1+A2+A3+A4
+    return es/A, et/A
 
-    a, _ = solveq(K, f, np.array(range(1, 9)), ed)
-
-    # Create proper element displacement arrays for each triangular sub-element
-    ed1 = np.array([a[0,0], a[1,0], a[2,0], a[3,0], a[8,0], a[9,0]])
-    ed2 = np.array([a[2,0], a[3,0], a[4,0], a[5,0], a[8,0], a[9,0]])
-    ed3 = np.array([a[4,0], a[5,0], a[6,0], a[7,0], a[8,0], a[9,0]])
-    ed4 = np.array([a[6,0], a[7,0], a[0,0], a[1,0], a[8,0], a[9,0]])
-
-    s1, t1 = plants(ex1, ey1, ep, D, ed1)
-    s2, t2 = plants(ex2, ey2, ep, D, ed2)
-    s3, t3 = plants(ex3, ey3, ep, D, ed3)
-    s4, t4 = plants(ex4, ey4, ep, D, ed4)
-
-    es = (s1*A1+s2*A2+s3*A3+s4*A4)/Atot
-    et = (t1*A1+t2*A2+t3*A3+t4*A4)/Atot
-
-    return es, et
 
 def plani4e(ex, ey, ep, D, eq=None):
     """

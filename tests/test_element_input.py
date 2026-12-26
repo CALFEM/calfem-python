@@ -235,6 +235,30 @@ def test_clockwise_nodes(name):
         getattr(cfc, name)(*mirrored)
 
 
+@pytest.mark.parametrize("name", ["flw2te", "flw2qe", "plante", "planqe", "flw2qs", "planqs"])
+def test_clockwise_nodes_triangles(name):
+    args = STIFFNESS[name] if name in STIFFNESS else STRESSES[name][0]
+    mirrored = ([-x for x in args[0]], *args[1:])
+    with pytest.raises(ValueError, match="area is not positive"):
+        getattr(cfc, name)(*mirrored)
+
+
+def test_clockwise_nodes_plantf():
+    with pytest.raises(ValueError, match="area is not positive"):
+        cfc.plantf([0.0, -1.0, 0.0], Y3, [1, 1.0], [1.0, 2.0, 3.0])
+
+
+def test_triangle_stress_does_not_depend_on_node_order():
+    """The area is not used, so plants and flw2ts accept clockwise nodes."""
+    u = np.reshape(ed(6), (3, 2))
+    order = [0, 2, 1]
+    x, y = np.array(X3)[order], np.array(Y3)[order]
+    np.testing.assert_allclose(cfc.plants(x, y, [1, 1.0], D1, u[order].ravel()),
+                               cfc.plants(X3, Y3, [1, 1.0], D1, u.ravel()))
+    np.testing.assert_allclose(cfc.flw2ts(x, y, K2, u[order, 0]),
+                               cfc.flw2ts(X3, Y3, K2, u[:, 0]))
+
+
 @pytest.mark.parametrize("name", ISOPARAMETRIC)
 def test_ep_as_float_array(name):
     """ir can be 2.0, which it becomes when ep is an array."""

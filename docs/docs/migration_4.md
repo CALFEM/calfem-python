@@ -131,6 +131,10 @@ The other changes normally give an error in old scripts:
   matrix with the wrong sign. Number the nodes counterclockwise. In 3D, start with
   the bottom face and continue with the top face. Meshes from `calfem.mesh` already
   follow this order.
+- The triangles and the quads made of triangles (`flw2te`, `flw2q`, `plante`, `plantf`
+  and `planq`) raise a `ValueError` for clockwise nodes in the same way. `plants` and
+  `flw2ts` do not use the area and give the right result for both directions.
+- `eq` in `plante` must have exactly two values. More values used to be ignored.
 - `ep` must have exactly two values, `[t, ir]`, in `flw2i4` and `flw2i8`, and three,
   `[ptype, t, ir]`, in `plani4`. More values used to be ignored.
 - `beam2de` no longer prints its input.
