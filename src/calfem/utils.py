@@ -426,7 +426,7 @@ def apply_force_node(nodeIdx, dofs, f, value=0.0, dimension=0):
     Parameters
     ----------
     nodeIdx : int
-        Index of the node where the force is to be applied.
+        Index of the node where the force is to be applied. The first node is 0.
     dofs : array_like
         Degrees of freedom array that maps nodes to their DOF indices in the global system.
         Can be 1D (for single DOF per node) or 2D (for multiple DOFs per node).
@@ -439,7 +439,7 @@ def apply_force_node(nodeIdx, dofs, f, value=0.0, dimension=0):
         If 1 or higher, applies to the specified dimension (1-indexed). Default is 0.
     Notes
     -----
-    - When dimension=0, the force is applied to all DOFs of the node (assumes 1D dofs array)
+    - When dimension=0, the force is applied to all DOFs of the node
     - When dimension>=1, the force is applied to the specific dimension of the node
       (assumes 2D dofs array with shape [node, dimension])
     - The dimension parameter uses 1-based indexing (dimension=1 corresponds to first DOF)
@@ -452,11 +452,9 @@ def apply_force_node(nodeIdx, dofs, f, value=0.0, dimension=0):
     """
 
     if (dimension == 0):
-        f[dofs[nodeIdx]] += value
-    elif (dimension == 1):
-        f[dofs[nodeIdx, dimension-1]] += value
+        f[np.asarray(dofs[nodeIdx])-1] += value
     else:
-        f[dofs[nodeIdx, dimension-1]] += value
+        f[dofs[nodeIdx, dimension-1]-1] += value
 
 applyforcenode = apply_force_node
 
