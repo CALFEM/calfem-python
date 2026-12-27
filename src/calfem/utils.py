@@ -694,11 +694,11 @@ def export_vtk_stress(filename, coords, topo, a=None, el_scalar=None, el_vec1=No
     Parameters
     ----------
     filename : str
-        Filename of vtk-file
+        Filename of vtk-file. The extension .vtk is added if it is missing.
     coords : numpy.ndarray
         Element coordinates
     topo : numpy.ndarray
-        Element topology (not dof topology). mesh.topo.
+        Node numbers of the elements, starting with 1, as in mesh.topo.
     a : numpy.ndarray, optional
         Element displacements 2-dof
     el_scalar : list, optional
@@ -720,65 +720,32 @@ def export_vtk_stress(filename, coords, topo, a=None, el_scalar=None, el_vec1=No
     points = points.tolist()
     polygons = (topo-1).tolist()
 
-    displ = []
+    data = []
 
-    point_data = None
-    scalars = None
-    vectors1 = None
-    vectors2 = None
-    cell_data = None
+    # Results in the elements
 
-    if a is not None:
-        for i in range(0, len(a), 2):
-            displ.append([a[i].item(), a[i+1].item(), 0.0])
-
-        point_data = vtk.PointData(vtk.Vectors(displ, name="displacements"))
+    cell_values = []
 
     if el_scalar is not None:
-        print("Adding cell scalars...")
-        scalars = vtk.Scalars(el_scalar, name="scalar")
+        cell_values.append(vtk.Scalars(el_scalar, name="scalar"))
     if el_vec1 is not None:
-        print("Adding cell vector 1...")
-        vectors1 = vtk.Vectors(el_vec1, name="principal1")
+        cell_values.append(vtk.Vectors(el_vec1, name="principal1"))
     if el_vec2 is not None:
-        print("Adding cell vector 2...")
-        vectors2 = vtk.Vectors(el_vec2, name="principal2")
+        cell_values.append(vtk.Vectors(el_vec2, name="principal2"))
 
-    if el_scalar is not None and el_vec1 is None and el_vec2 is None:
-        print("Exporting celldata, el_scalar...")
-        cell_data = vtk.CellData(scalars)
-    if el_scalar is not None and el_vec1 is None and el_vec2 is not None:
-        print("Exporting celldata, el_scalar, el_vec2...")
-        cell_data = vtk.CellData(scalars, vectors2)
-    if el_scalar is not None and el_vec1 is not None and el_vec2 is None:
-        print("Exporting celldata, el_scalar, el_vec1...")
-        cell_data = vtk.CellData(scalars, vectors1)
-    if el_scalar is not None and el_vec1 is not None and el_vec2 is not None:
-        print("Exporting celldata, el_scalar, el_vec1, el_vec2...")
-        cell_data = vtk.CellData(scalars, vectors1, vectors2)
-    if el_scalar is None and el_vec1 is None and el_vec2 is not None:
-        print("Exporting celldata, el_vec2...")
-        cell_data = vtk.CellData(vectors2)
-    if el_scalar is None and el_vec1 is not None and el_vec2 is None:
-        print("Exporting celldata, el_vec1...")
-        cell_data = vtk.CellData(vectors1)
-    if el_scalar is None and el_vec1 is not None and el_vec2 is None:
-        print("Exporting celldata, el_vec1, el_vec2...")
-        cell_data = vtk.CellData(vectors1, vectors2)
+    if cell_values:
+        data.append(vtk.CellData(*cell_values))
+
+    # Displacements in the nodes
+
+    if a is not None:
+        displ = [[ux, uy, 0.0] for ux, uy in np.reshape(a, (-1, 2)).tolist()]
+        data.append(vtk.PointData(vtk.Vectors(displ, name="displacements")))
 
     structure = vtk.PolyData(points=points, polygons=polygons)
 
-    if cell_data is not None and point_data is not None:
-        print("VTK includes cell_data and point_data")
-        vtk_data = vtk.VtkData(structure, cell_data, point_data)
-    if cell_data is None and point_data is not None:
-        print("VTK includes point_data")
-        vtk_data = vtk.VtkData(structure, point_data)
-    if cell_data is None and point_data is None:
-        print("VTK includes only structure")
-        vtk_data = vtk.VtkData(structure)
-
-    vtk_data.tofile("exm6.vtk", "ascii")
+    vtk_data = vtk.VtkData(structure, *data)
+    vtk_data.tofile(filename, "ascii")
 
 def scalfact2(ex, ey, ed, rat=0.2):
     """
