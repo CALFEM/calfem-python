@@ -995,7 +995,8 @@ def draw_displaced_mesh(
             elif val and val == 'nodal_values_by_el':
                 ug.pointdata[scalar_title] = np.ravel(vdu.convert_nodal_values(edof,topo,dof,values))
             elif val and val == 'nodal_values':
-                ug.pointdata[scalar_title] = np.ravel(values)
+                # The nodes of the grid are not in the same order as in coord
+                ug.pointdata[scalar_title] = np.ravel(values)[vdu.node_rows(node_dofs, dof)]
 
             mesh = ug.tomesh(fill=True).alpha(alpha)
 

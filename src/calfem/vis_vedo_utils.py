@@ -199,6 +199,21 @@ def get_coord_from_edof(edof_row,dof,element_type):
     return np.array(coords)
 
 
+def node_rows(node_dofs, dof):
+    """
+    Routine to find the nodes from convert_to_node_topo in dof and coord.
+
+    :param array node_dofs: Dofs for each node from convert_to_node_topo
+    :param array dof: Global degrees of freedom [number of nodes x degrees of freedom per node]
+
+    :return array rows: The row in dof and coord for each node
+    """
+    row_of_dof = {}
+    for row, dofs in enumerate(np.asarray(dof)):
+        for d in dofs:
+            row_of_dof[d] = row
+    return np.array([row_of_dof[dofs[0]] for dofs in node_dofs])
+
 def get_a_from_coord(coord_row_num,num_of_deformations,a,scale=1):
     """
     Routine to get node displacements based on coordinates.
