@@ -614,6 +614,9 @@ def edit_geometry(g : cfg.Geometry = None):
     
     :param g cfg.Geometry: Geometry to modify interactively ()
     :return cfg.Geometry new_g, line_marker_dict: Modfied geometry and marker dictionary.
+
+    The editor can only edit straight lines between two points. A ValueError is raised
+    if the geometry has other curves.
     """
     app = init_app()
 
