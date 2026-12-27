@@ -193,8 +193,8 @@ Steps 5 to 7 do not depend on steps 1 to 4.
 - The functions for elements take `ex, ey, ez`.
 - The cuts and surfaces use VTK directly. Older versions of vedo do not cut through elements, and
   also draw faces inside the solid, and `isosurface` in vedo 2026.6 only draws the first level.
-- With `CFV_NO_BLOCK` figures are drawn without a window. The tests that draw need VTK 9.4, or a
-  display.
+- With `CFV_NO_BLOCK` figures are drawn without a window. The tests that draw are
+  skipped if VTK can not draw on the computer, as on GitHub's Windows computers without OpenGL.
 - The checks that `vis_mpl` and `vis_vedo` share are in `calfem._vis_common`, the start of step 3.
 
 JupyterLite and Colab have not been tested. That is done in 3.5.

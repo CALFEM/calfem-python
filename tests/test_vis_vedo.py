@@ -248,11 +248,30 @@ print("figures:", window.rendered)
 """
 
 
-OLD_VTK = (vtk.vtkVersion().GetVTKMajorVersion(), vtk.vtkVersion().GetVTKMinorVersion()) < (9, 4)
+DRAW_WITH_VTK = """
+import vtk
+window = vtk.vtkRenderWindow()
+window.SetOffScreenRendering(1)
+window.AddRenderer(vtk.vtkRenderer())
+window.Render()
+print("OpenGL", window.SupportsOpenGL())
+"""
 
 
-@pytest.mark.skipif(OLD_VTK, reason="VTK before 9.4 needs a display")
-def test_draw_figures_without_a_window():
+@pytest.fixture(scope="module")
+def can_draw():
+    """
+    Skip the test if VTK can not draw on this computer, for example without OpenGL.
+
+    VTK is used without CALFEM, so that errors in CALFEM are not skipped.
+    """
+    result = subprocess.run([sys.executable, "-c", DRAW_WITH_VTK], timeout=120,
+                            capture_output=True, text=True)
+    if result.returncode != 0 or "OpenGL 1" not in result.stdout:
+        pytest.skip("VTK can not draw on this computer")
+
+
+def test_draw_figures_without_a_window(can_draw):
     """In a process of its own, since VTK can end the process if it can not draw."""
     env = dict(os.environ, CFV_NO_BLOCK="YES",
                PYTHONPATH=str(Path(__file__).parent.parent / "src"))
@@ -262,8 +281,7 @@ def test_draw_figures_without_a_window():
     assert "figures: 3" in result.stdout
 
 
-@pytest.mark.skipif(OLD_VTK, reason="VTK before 9.4 needs a display")
-def test_example_with_a_solid():
+def test_example_with_a_solid(can_draw):
     root = Path(__file__).parent.parent
     env = dict(os.environ, CFV_NO_BLOCK="YES", PYTHONPATH=str(root / "src"))
     result = subprocess.run([sys.executable, str(root / "examples" / "exv6.py")], env=env,
