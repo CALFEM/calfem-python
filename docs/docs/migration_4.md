@@ -189,6 +189,10 @@ and ignores marked points on the line. It raises a `ValueError` if it can not ap
 It used to print a message, and the calculation continued without the load. **Check scripts
 that printed "Wrong element type".**
 
+`apply_force_node` added the force to the next dof in version 3.6.17 and earlier. It now uses
+the dofs of the node. **Remove any correction for this from your scripts,** such as `dofs - 1`
+in the call.
+
 ## One or several elements in plants and flw2ts
 
 `plants` and `flw2ts` in `calfem.core` now use the shape of `ex` to decide if the

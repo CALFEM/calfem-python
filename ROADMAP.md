@@ -88,7 +88,7 @@ element loop.
   - [x] `boundary_edof`, `edge2f` and `apply_edge_load` (`examples/exs_pipe_pressure.py`)
   - [x] Clean up after Gmsh, also after an error (`tests/test_gmsh_session.py`)
   - [x] `import_mesh` in `calfem.io`, with boundaries and materials. Fixed
-        `export_vtk_stress`, also on `maint/3.6`
+        `export_vtk_stress` and `apply_force_node`, also on `maint/3.6`
 - [ ] 2.5 Decide on the Qt editor
 
 ## Track 3: Notebooks
