@@ -210,5 +210,5 @@ for i in range(edof.shape[0]):
 # ---- Export to VTK --------------------------------------------------------
 
 cfu.export_vtk_stress(
-    "exm6.vtk", coords, mesh.topo - 1, a, von_mises, principal1, principal2
+    "exm6.vtk", coords, mesh.topo, a, von_mises, principal1, principal2
 )
