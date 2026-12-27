@@ -18,7 +18,8 @@ nav = [
   { "Function Reference" = "calfem_reference.md" },
   { "Migrating to 4.0" = "migration_4.md" },
   { "Developer Guide" = "developer.md" },
-  { "Mesh Guide" = "mesh_guide.md" }
+  { "Mesh Guide" = "mesh_guide.md" },
+  { "Geometry Editor" = "geometry_editor.md" }
 ]
 
 plugins = [

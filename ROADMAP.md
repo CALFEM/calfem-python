@@ -89,7 +89,8 @@ element loop.
   - [x] Clean up after Gmsh, also after an error (`tests/test_gmsh_session.py`)
   - [x] `import_mesh` in `calfem.io`, with boundaries and materials. Fixed
         `export_vtk_stress` and `apply_force_node`, also on `maint/3.6`
-- [ ] 2.5 Decide on the Qt editor
+- [x] 2.5 [The geometry editor](docs/design/geometry_editor.md) stays in the library. Corrected
+      errors, also on `maint/3.6`, and added `Geometry.to_script` (`tests/test_editor.py`)
 
 ## Track 3: Notebooks
 
@@ -126,8 +127,6 @@ Optional, never a dependency of the core.
 
 ## Open decisions
 
-- Qt editor: keep in core, move to its own package, or replace with a notebook
-  widget?
 - Publish the removed modules as a `calfem-legacy` package? Until decided they
   are available in the 3.6 releases.
 - Element functions: several rows of `ed` in `flw*i*s`, `QX` from `bar2gs` as a

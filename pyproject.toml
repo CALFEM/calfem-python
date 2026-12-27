@@ -51,6 +51,10 @@ testpaths = ["tests"]
 [tool.pdm]
 distribution = true
 
+[tool.pdm.build]
+# Only used to generate editor_ui.py
+excludes = [ "src/calfem/editor.ui" ]
+
 [tool.pdm.version]
 source = "file"
 path = "src/calfem/__init__.py"

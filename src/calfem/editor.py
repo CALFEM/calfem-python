@@ -13,7 +13,7 @@ from qtpy.QtCore import Qt
 
 from qtpy.QtGui import QPainter, QCloseEvent
 
-from qtpy.QtWidgets import QApplication, QMainWindow, QGraphicsView, QButtonGroup, QMessageBox
+from qtpy.QtWidgets import QApplication, QMainWindow, QGraphicsView, QButtonGroup, QMessageBox, QToolButton
 
 from qtpy.uic import loadUi
 
@@ -55,6 +55,18 @@ class EditorWindow(QMainWindow):
 
         self.loadGeometryButton.clicked.connect(scene.load_from_g)
         self.saveGeomButton.clicked.connect(scene.on_save_geometry_action)
+
+        # Beside the button for the geometry, with the same look. editor_ui.py is generated from editor.ui
+
+        self.saveScriptButton = QToolButton(self.saveGeomButton.parentWidget())
+        self.saveScriptButton.setGeometry(self.saveGeomButton.geometry().translated(150, 0))
+        self.saveScriptButton.setStyleSheet(self.saveGeomButton.styleSheet())
+        self.saveScriptButton.setIcon(self.saveGeomButton.icon())
+        self.saveScriptButton.setIconSize(self.saveGeomButton.iconSize())
+        self.saveScriptButton.setToolButtonStyle(self.saveGeomButton.toolButtonStyle())
+        self.saveScriptButton.setText("Save Python Script")
+        self.saveScriptButton.clicked.connect(scene.on_save_script_action)
+
         self.saveMeshButton.clicked.connect(scene.on_save_mesh_action)
         self.saveArraysButton.clicked.connect(scene.on_save_arrays_action)
         self.saveArraysMatlabButton.clicked.connect(scene.on_save_arrays_matlab_action)
@@ -366,8 +378,9 @@ class EditorWindow(QMainWindow):
 
     def closeEvent(self, a0: QCloseEvent) -> None:
         # If closed and no CALFEM Geometry has been generated make sure one is with the currently drawn geometry
-        if self.return_g:
-            self.scene.build_gmsh()
+        # The window stays open if the geometry has an error that must be corrected
+        if self.return_g and self.scene.build_gmsh() is None:
+            a0.ignore()
 
     def load_scene_from_g(self, g):
         self.scene.load_from_g(g)
@@ -610,13 +623,29 @@ def run_and_load(g : cfg.Geometry):
 
 def edit_geometry(g : cfg.Geometry = None):
     """
-    Start interactive geometry editor
-    
-    :param g cfg.Geometry: Geometry to modify interactively ()
-    :return cfg.Geometry new_g, line_marker_dict: Modfied geometry and marker dictionary.
+    Open a geometry in the geometry editor and wait until the window is closed.
 
-    The editor can only edit straight lines between two points. A ValueError is raised
-    if the geometry has other curves.
+    The editor has straight lines between two points, holes, regions and markers. It does not
+    keep el_size, el_on_curve and structured surfaces, and gives a warning if the geometry
+    has them.
+
+    Parameters
+    ----------
+    g : Geometry, optional
+        Geometry to edit. It is not changed. The editor starts empty if it is not given.
+
+    Returns
+    -------
+    new_g : Geometry
+        The geometry in the window, or None if the window is empty.
+    marker_dict : dict
+        The marker in new_g for each marker of a point or curve in the window. A marker in
+        the window can be a text. Regions keep their markers.
+
+    Raises
+    ------
+    ValueError
+        If the geometry is not in 2D, or has curves that are not straight lines.
     """
     app = init_app()
 
@@ -626,12 +655,11 @@ def edit_geometry(g : cfg.Geometry = None):
     widget.return_g = True
     widget.show()
     app.exec_()
+
     new_g = widget.scene.g
-    line_marker_dict = widget.scene.marker_dict
-    if new_g:
-        return new_g, line_marker_dict
-    else:
-        return g
+    if new_g is None or not new_g.points:
+        return None, {}
+    return new_g, widget.scene.marker_dict
 
 
 if __name__ == '__main__':

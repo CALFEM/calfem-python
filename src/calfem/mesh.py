@@ -444,6 +444,8 @@ class GmshMeshGenerator:
             with open(geoFilePath, "w") as self.geofile:
                 self._writeGeoFile()  # Write geoData to file
 
+            self.geofile = None  # A mesh with an open file can not be saved
+
         mshFileName = os.path.normpath(os.path.join(meshDir, 'meshFile.msh'))
         self._run_gmsh(geoFilePath, mshFileName, dim)
 

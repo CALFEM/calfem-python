@@ -1,4 +1,7 @@
+import copy
 import itertools
+import math
+import warnings
 from functools import cmp_to_key
 
 import numpy as np
@@ -18,15 +21,33 @@ setattr(calfem.geometry.Geometry, "marker_dict", None)
 setattr(QGraphicsEllipseItem, "marker", None)
 setattr(QGraphicsEllipseItem, "localIndex", None)
 setattr(QGraphicsLineItem, "localIndex", None)
+setattr(QGraphicsPolygonItem, "region_marker", None)
 
 
-def check_curves(g):
-    """The scene only has straight lines. Raise a ValueError if the geometry has other curves."""
+def check_geometry(g):
+    """
+    The scene only has straight lines in 2D. Raise a ValueError if the geometry has anything else.
+    """
+    if g.volumes or any(point[0][2] != 0 for point in g.points.values()):
+        raise ValueError("The geometry editor can only edit geometries in 2D")
+
     for ID, curve in g.curves.items():
         name, points = curve[0], curve[1]
         if len(points) != 2:
             raise ValueError("The geometry editor can only edit straight lines between two points, "
                              "but curve %d is a %s with %d points" % (ID, name.lower(), len(points)))
+
+
+def settings_not_kept(g):
+    """Names of the settings in the geometry that the editor does not keep"""
+    names = []
+    if any(point[1] != 1 for point in g.points.values()):
+        names.append("el_size")
+    if any(curve[3] is not None for curve in g.curves.values()):
+        names.append("el_on_curve")
+    if any(surface[5] for surface in g.surfaces.values()):
+        names.append("structured surfaces")
+    return names
 
 
 class EditorScene(QGraphicsScene, QMainWindow):
@@ -116,6 +137,11 @@ class EditorScene(QGraphicsScene, QMainWindow):
         self.node_splitter.setVisible(False)
         self.split_edge = None
 
+        # The geometry is drawn in this scale, with the coordinates that were loaded
+
+        self.scale = 1
+        self.loaded_coords = {}
+
         self.canceled = False  # Bool to track selection of errors
 
         self.prev_selected_point = None
@@ -124,6 +150,30 @@ class EditorScene(QGraphicsScene, QMainWindow):
         self.BORDER_VIEW = 1
         self.GEOM_VIEW = 2
         self.MESH_VIEW = 3
+
+    def set_scale(self, g):
+        """Choose a scale so that the geometry can be seen. The grid is easy to use with powers of 10"""
+        coords = np.array([point[0] for point in g.points.values()])
+        size = np.ptp(coords, axis=0).max()
+        self.scale = 10.0**(2 - math.floor(math.log10(size))) if size > 0 else 1
+
+        if self.scale != 1 and self.append_text_browser is not None:
+            self.append_text_browser(
+                "The geometry is drawn in the scale %g:1. The grid spacing and the element size are lengths in the "
+                "drawing. A length of %g in the drawing is %g in the geometry."
+                % (self.scale, self.grid_spacing, self.grid_spacing/self.scale))
+
+    def to_geometry(self, value):
+        """Convert a coordinate in the scene to the geometry. Coordinates that were loaded are not rounded"""
+        if self.scale == 1:
+            return value
+        if value in self.loaded_coords:
+            return self.loaded_coords[value]
+        return float("%.12g" % (value/self.scale))
+
+    def coords_text(self, x, y):
+        """The coordinates in the geometry of a point in the scene, where y is downwards"""
+        return "(" + str(self.to_geometry(x)) + " , " + str(self.to_geometry(-y)) + ")"
 
     def set_view(self, index):
         """
@@ -234,7 +284,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
 
         # Update coord labels in window
         if self.update_labels is not None:
-            self.update_labels(x, y)
+            self.update_labels(self.to_geometry(x), self.to_geometry(y))
 
         if self.grid_snap:
             x = round(x / self.grid_spacing) * self.grid_spacing
@@ -405,6 +455,11 @@ class EditorScene(QGraphicsScene, QMainWindow):
             if item in self.potential_edge_splitters:
                 self.potential_edge_splitters.remove(item)
 
+        # The markers would otherwise be used for new edges and points in the same place
+
+        self.line_marker_list = [line for line in self.line_marker_list if line.parentItem().parentItem() != poly]
+        self.point_marker_list = [point for point in self.point_marker_list if point.parentItem() != poly]
+
         if delete_from_coord_list:
             for point in self.poly_to_list(poly, "Global"):
                 self.point_coord_list = np.delete(self.point_coord_list, np.where(
@@ -436,9 +491,9 @@ class EditorScene(QGraphicsScene, QMainWindow):
                         # Add a x- and y- editor for each point of the polygon
                         for point in self.poly_to_list(poly, "Global"):
                             validator = QRegularExpressionValidator(QRegularExpression("\\-*\\d*\\.\\d+"))
-                            label_x = QLineEdit(str(point.x()))
+                            label_x = QLineEdit(str(self.to_geometry(point.x())))
                             label_x.setValidator(validator)
-                            label_y = QLineEdit(str(-point.y()))
+                            label_y = QLineEdit(str(self.to_geometry(-point.y())))
                             label_y.setValidator(validator)
                             grid.addWidget(label_x, index, 0)
                             grid.addWidget(label_y, index, 1)
@@ -450,8 +505,8 @@ class EditorScene(QGraphicsScene, QMainWindow):
                             for child_item in poly.childItems():
                                 if isinstance(child_item, QGraphicsEllipseItem):
                                     if child_item.localIndex == i:
-                                        x = float(grid.itemAtPosition(i, 0).widget().text())
-                                        y = -float(grid.itemAtPosition(i, 1).widget().text())
+                                        x = float(grid.itemAtPosition(i, 0).widget().text())*self.scale
+                                        y = -float(grid.itemAtPosition(i, 1).widget().text())*self.scale
                                         circ = child_item
                                         self.move_node(circ, poly, x, y)
                                         point = circ.scenePos()
@@ -467,6 +522,12 @@ class EditorScene(QGraphicsScene, QMainWindow):
     def add_marker(self, item, marker_text):
         """Add a marker to a line or a point, updates the marker dictionary and a reversed one to handle MATLAB
         interactions, also changes the display of the targeted edge or point"""
+
+        # A marker that is read from the window is a text, also if it was a number in the geometry
+
+        for marker in self.marker_dict:
+            if str(marker) == str(marker_text):
+                marker_text = marker
 
         if marker_text in self.marker_dict:
             index = self.marker_dict[marker_text]
@@ -562,8 +623,15 @@ class EditorScene(QGraphicsScene, QMainWindow):
                                     edge_marker_dict[abs(item.localIndex) - 1] = item.childItems()[0].childItems()[
                                         0].toPlainText()
                             # markers on edges
+
+                # Both parts of the edge keep the marker
+
+                if insert_index - 1 in edge_marker_dict:
+                    edge_marker_dict[insert_index] = edge_marker_dict[insert_index - 1]
+
                 self.delete_polygon(poly, True)
-                self.add_poly_to_scene(new_poly, point_marker_dict, edge_marker_dict, hole_mode=poly_is_hole)
+                new_item = self.add_poly_to_scene(new_poly, point_marker_dict, edge_marker_dict, hole_mode=poly_is_hole)
+                new_item.region_marker = poly.region_marker
 
                 self.toggle_border_mode()  # To toggle the newly created polygon to border mode
 
@@ -613,7 +681,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 if [x, y] in self.drawing_points_coords:
                     pass
                 elif self.first_draw:
-                    self.append_text_browser("Polygon point added at: (" + str(x) + " , " + str(y) + " )")
+                    self.append_text_browser("Polygon point added at: " + self.coords_text(x, y))
                     self.drawing_poly << QPointF(x, y)
                     point = self.addEllipse(x - 3, y - 3, 6, 6)
                     self.prev_point = QPointF(x, y)
@@ -623,7 +691,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                     if self.set_tooltip:
                         self.set_tooltip("Left-click to add new point or right-click to close polygon")
                 else:
-                    self.append_text_browser("Polygon point added at: (" + str(x) + " , " + str(y) + " )")
+                    self.append_text_browser("Polygon point added at: " + self.coords_text(x, y))
                     self.drawing_poly << QPointF(x, y)
                     point = self.addEllipse(x - 3, y - 3, 6, 6)
                     line = self.addLine(QLineF(self.prev_point, QPointF(x, y)))
@@ -737,7 +805,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 if isinstance(self.selectedItems()[0], QGraphicsEllipseItem):
                     point = self.selectedItems()[0].scenePos()
                     self.point_coord_list = np.append(self.point_coord_list, [[point.x(), point.y()]], axis=0)
-                    self.append_text_browser("Node moved to (" + str(point.x()) + " , " + str(-point.y()) + ")")
+                    self.append_text_browser("Node moved to " + self.coords_text(point.x(), point.y()))
             self.clearSelection()
 
     def toggle_border_mode(self):
@@ -876,6 +944,8 @@ class EditorScene(QGraphicsScene, QMainWindow):
         return inner_list
 
     def load_from_g(self, g):
+        from_file = not g
+
         # If no g is passed open the file dialog to let the user select a .cfg file to loa
         if not g:
             dlg = QFileDialog()
@@ -893,12 +963,30 @@ class EditorScene(QGraphicsScene, QMainWindow):
             # An error would not be seen in the window
 
             try:
-                check_curves(g)
+                check_geometry(g)
             except ValueError as error:
                 QMessageBox.critical(self.parent(), "Error!", str(error))
                 return
 
-        check_curves(g)
+        check_geometry(g)
+
+        not_kept = settings_not_kept(g)
+        if not_kept:
+            message = "The geometry editor does not keep " + ", ".join(not_kept)
+            if from_file:
+                self.append_text_browser(message)
+            else:
+                warnings.warn(message, stacklevel=4)
+
+        if not self.poly_list:
+            self.set_scale(g)
+
+        g = copy.deepcopy(g)
+        for point in g.points.values():
+            for x in point[0]:
+                self.loaded_coords[x*self.scale] = x
+                self.loaded_coords[-x*self.scale] = -x
+            point[0] = [x*self.scale for x in point[0]]
 
         added_polygons = []
 
@@ -970,7 +1058,8 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 i += 1
 
             added_polygons.append(added_points)
-            self.add_poly_to_scene(poly, point_marker_dict, curve_marker_dict)
+            poly_item = self.add_poly_to_scene(poly, point_marker_dict, curve_marker_dict)
+            poly_item.region_marker = g.surfaces[surfaceID][4]
 
         for surfaceID in g.surfaces:
 
@@ -1012,7 +1101,10 @@ class EditorScene(QGraphicsScene, QMainWindow):
 
                 for curveID in curveID_list:
                     if g.curves[curveID][2] != 0:
-                        curve_marker_dict[i] = g.marker_dict[g.curves[curveID][2]]
+                        if g.marker_dict:
+                            curve_marker_dict[i] = g.marker_dict[g.curves[curveID][2]]
+                        else:
+                            curve_marker_dict[i] = g.curves[curveID][2]
                     i += 1
                 flat_list = []
                 for sublist in curves:
@@ -1025,7 +1117,10 @@ class EditorScene(QGraphicsScene, QMainWindow):
                     coords = g.getPointCoords(pointID)
                     poly << QPointF(coords[0], -coords[1])  # canvas has flipped y-axis
                     if g.points[pointID][2] != 0:
-                        point_marker_dict[i] = g.marker_dict[g.points[pointID][2]]
+                        if g.marker_dict:
+                            point_marker_dict[i] = g.marker_dict[g.points[pointID][2]]
+                        else:
+                            point_marker_dict[i] = g.points[pointID][2]
                     added_points.append([coords[0], -coords[1]])
                     i += 1
 
@@ -1329,6 +1424,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
         point_marker_list = []
         edge_marker_list = []
         surface_index = 0
+        region_markers = [poly.region_marker for poly in self.poly_list]
         ignore_warning = False
 
         # Create a list of all coordinates where a point has a marker
@@ -1371,7 +1467,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                     lines.append(item)
 
             for a, b in itertools.combinations(lines, 2):
-                if a.collidesWithItem(b):
+                if a.line().intersects(b.line())[0] == QLineF.IntersectionType.BoundedIntersection:
                     if a.line().p1() == b.line().p1() or a.line().p1() == b.line().p2():
                         pass
                     elif a.line().p2() == b.line().p1() or a.line().p2() == b.line().p2():
@@ -1412,8 +1508,18 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 surface_holes.append(surface_inner)
                 surface_tot.append(surface_inner)
             # Create a surface from the added lines, give the surface a number index
-            g.surface(surface, holes=surface_holes, marker=surface_index)
-            surface_index += 1
+            # A region that was loaded keeps its marker
+
+            region_marker = poly.region_marker
+            if region_marker is None:
+                while surface_index in region_markers:
+                    surface_index += 1
+                region_marker = surface_index
+                surface_index += 1
+            g.surface(surface, holes=surface_holes, marker=region_marker)
+
+        for point in g.points.values():
+            point[0] = [self.to_geometry(x) for x in point[0]]
         self.g = g
         return g
 
@@ -1570,12 +1676,23 @@ class EditorScene(QGraphicsScene, QMainWindow):
             if name != ('', ''):
                 cfu.save_geometry(self.g, name[0])
 
+    def on_save_script_action(self):
+        """ Save the geometry as Python code"""
+        if self.g:
+            name = QFileDialog.getSaveFileName(self.parent(), filter="*.py")
+            if name != ('', ''):
+                with open(name[0], "w", encoding="utf-8") as file:
+                    file.write("import calfem.geometry as cfg\n\n" + self.g.to_script())
+                    if self.marker_dict:
+                        file.write("\n# The number of each marker in the geometry editor\n\n")
+                        file.write("markers = %r\n" % self.marker_dict)
+
     def on_save_mesh_action(self):
         """ Save CALFEM mesh object to .cfm file"""
-        if self.g:
+        if self.mesh:
             name = QFileDialog.getSaveFileName(self.parent(), filter="*.cfm")
             if name != ('', ''):
-                cfu.save_mesh(self.g, name[0])
+                cfu.save_mesh(self.mesh, name[0])
 
     def on_save_arrays_action(self):
         """ Save numpy arrays of the mesh to .cfma file"""
@@ -1618,7 +1735,13 @@ class EditorScene(QGraphicsScene, QMainWindow):
         """Update the CALFEM vis figure with the CALFEM mesh description of the currently drawn geometry"""
         g = self.build_gmsh()
         if g:
-            mesh = cfm.GmshMesh(g)
+            # The element size is a length in the drawing
+
+            mesh_geometry = copy.deepcopy(g)
+            for point in mesh_geometry.points.values():
+                point[1] = 1/self.scale
+
+            mesh = cfm.GmshMesh(mesh_geometry)
             mesh.el_type = self.el_type
 
             mesh.dofs_per_node = self.dofs_per_node

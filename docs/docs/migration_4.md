@@ -139,6 +139,18 @@ If a script has opened Gmsh with `gmsh.initialize()`, `create()` now leaves it o
 same model and options as before. Earlier, it was closed. With `mesh.initialize_gmsh = False`
 the new mesh stays in Gmsh as the current model, as before.
 
+## The geometry editor
+
+- `edit_geometry` always returns two values, `None, {}` if the window is empty. The window stays
+  open if the geometry has an error, such as lines that cross.
+- Regions keep their markers. In 3.6 they were numbered from 0. **Check scripts that use the
+  markers of regions from the editor.**
+- Curves that are not straight lines give a `ValueError`. In 3.6.18 and earlier an arc became a
+  straight line without a message.
+- **Save Mesh** saves the mesh. It used to save the geometry.
+
+See [Geometry Editor](geometry_editor.md).
+
 ## Changed input to element functions
 
 - The load in `soli8e` is named `eq`, as in the other functions. Change
