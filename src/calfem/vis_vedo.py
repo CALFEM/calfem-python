@@ -17,6 +17,12 @@ import time
 from scipy.io import loadmat
 import calfem.core as cfc
 import calfem.vis_vedo_utils as vdu
+from calfem._vis_common import (_MARKER_COLORS, _chosen_markers, _chosen_numbers,
+                                _nodal_displacements, _node_dofs)
+
+# The functions for solids, with the same arguments as in vis_mpl, are at the end of the
+# module: draw_mesh, draw_displacements, draw_element_values, draw_nodal_values,
+# draw_section, draw_isosurfaces and the functions for numbers and markers.
 
 # Examples using this module:
     # exv1: Spring
@@ -24,6 +30,7 @@ import calfem.vis_vedo_utils as vdu
     # exv3: 3D Flow
     # exv4: 3D Solid
     # exv5: 2D Plate
+    # exv6: Solid with tetrahedra from Gmsh
 
 ### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
 # Initialization
@@ -88,6 +95,10 @@ class VedoMainWindow():
         self.dia_points = []
         self.dia_axes = []
 
+        # The mesh with the color bar in each figure, from the functions for solids
+        self.color_bars = []
+        self.solids = []
+
         # Variables for handeling animations
         self.keyframes = []
         self.keyframe_dict = []
@@ -124,6 +135,8 @@ class VedoMainWindow():
                             self.dia_axes, self.keyframes, self.keyframe_dict):
                 objects.append([])
 
+            self.color_bars.append(None)
+            self.solids.append(False)
             self.bg.append('white')
             self.mode_2D.append(False)
             self.mode_hover.append(False)
@@ -258,6 +271,16 @@ class VedoMainWindow():
                     opts = dict(mode=mode, **window_opts, interactive=False, new=True, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
                 plt = v.show(self.geometries[plot], self.meshes[plot], self.nodes[plot], self.click_msg, **opts)
                 plt.parallel_projection(value=pp)
+
+                # Look at solids from the front, the right and above
+                if self.solids[plot] and not self.mode_2D[plot]:
+                    x, y, z = plt.camera.GetFocalPoint()
+                    plt.camera.SetPosition(x + 1, y - 1.5, z + 0.8)
+                    plt.camera.SetViewUp(0, 0, 1)
+                    plt.reset_camera()
+                    if self.color_bars[plot] is not None:
+                        plt.camera.Zoom(0.85)
+                    plt.render()
 
             if self.mode_hover[plot] == True or self.mode_2D[plot] == True:
                 plt.add_callback('MouseMove', self.click)
@@ -441,7 +464,7 @@ Required input for draw_mesh(), draw_displaced_mesh() & animation()
 '''
 
 
-def draw_mesh(
+def _draw_mesh_dof(
     # Main input
     edof,
     coord,
@@ -1681,17 +1704,22 @@ def export_vtk(file, meshes):
 # Functions for handling rendering
 
 
-def figure(fig,bg='white',flat=False,hover=False):
+def figure(fig=None,bg='white',flat=False,hover=False):
     """
     Routine for choosing what figure to add objects to, and creating necessary lists etc.
 
-    :param int fig: Figure number
+    :param int fig: Figure number. A new figure if not given
     :param str bg: Background color of figure. If set to 'black', some objects in figure will automatically be white
     :param bool flat: 2D mode
     :param bool hover: Hover mode (highlights actors and outputs node/element info by hovering instead of clicking)
     """
     app = init_app()
     plot_window = VedoPlotWindow.instance().plot_window
+
+    if fig is None:
+        # The first figure exists from the start, and is used if it is empty
+        used = any(plot_window.meshes + plot_window.geometries + plot_window.keyframes)
+        fig = len(plot_window.meshes) + 1 if used or plot_window.fig > 0 else 1
 
     if fig < 1:
         raise ValueError("figure: Please give a positive integer (> 0)")
@@ -1715,3 +1743,888 @@ def show_and_wait():
     app = init_app()
     plot_window = VedoPlotWindow.instance().plot_window
     plot_window.render()
+
+
+
+
+### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
+# Functions for solids, with the same names and arguments as in calfem.vis_mpl
+
+# Number of nodes and VTK cell type for each element type. The numbers are the same as in Gmsh
+_SOLIDS = {4: (4, vtk.VTK_TETRA), 5: (8, vtk.VTK_HEXAHEDRON)}
+
+
+def _solid_grid(coords, edof, dofs_per_node, el_type):
+    """The elements of a solid as one vedo object, with the nodes in the same order as in coords."""
+    if el_type not in _SOLIDS:
+        raise ValueError(
+            "el_type must be 4 (4 node tetrahedra) or 5 (8 node hexahedra), but is %s. "
+            "Use calfem.vis_mpl or calfem.vis_plotly for elements in 2D." % (el_type,))
+    n_nodes, cell_type = _SOLIDS[el_type]
+
+    coords = np.asarray(coords, dtype=float)
+    if coords.ndim != 2 or coords.shape[1] != 3:
+        raise ValueError("coords must have one row [x, y, z] for each node, but has the shape %s"
+                         % (coords.shape,))
+
+    edof = np.atleast_2d(np.asarray(edof, dtype=int))
+    if edof.shape[1] != n_nodes*dofs_per_node:
+        raise ValueError("edof must have %d columns for el_type %d with %d dofs in each node, "
+                         "but has %d" % (n_nodes*dofs_per_node, el_type, dofs_per_node,
+                                         edof.shape[1]))
+
+    # The nodes of each element, starting with 0
+    nodes = (edof[:, ::dofs_per_node] - 1)//dofs_per_node
+    if nodes.min() < 0 or nodes.max() >= len(coords):
+        raise ValueError("edof has dofs from %d to %d, but the %d nodes in coords have dofs from "
+                         "1 to %d" % (edof.min(), edof.max(), len(coords),
+                                      len(coords)*dofs_per_node))
+
+    return v.UnstructuredGrid([coords, nodes, np.full(len(nodes), cell_type)])
+
+
+def _add_to_figure(*objects):
+    """Add objects to the current figure. A click does not select them."""
+    window = VedoPlotWindow.instance().plot_window
+    window.solids[window.fig] = True
+    for obj in objects:
+        obj.SetPickable(False) if isinstance(obj, vtk.vtkProp) else obj.pickable(False)
+        window.meshes[window.fig].append(obj)
+
+
+def _add_title(title):
+    window = VedoPlotWindow.instance().plot_window
+    if title is not None:
+        window.msg[window.fig].append(v.Text2D(title, pos="top-middle", c="black"))
+
+
+def _color_by_values(mesh, on, values, clim, cmap, colorbar_title):
+    """Color a mesh with the data "values", and move the color bar of the figure to it."""
+    vmin, vmax = (np.min(values), np.max(values)) if clim is None else clim
+    mesh.cmap(cmap, "values", on=on, vmin=vmin, vmax=vmax)
+
+    # Little shading, so that the colors are the same as in the color bar
+    mesh.lighting(ambient=0.8, diffuse=0.2, specular=0)
+
+    window = VedoPlotWindow.instance().plot_window
+    if window.color_bars[window.fig] is not None:
+        window.color_bars[window.fig].scalarbar = None
+    mesh.add_scalarbar(title=colorbar_title or "")
+    window.color_bars[window.fig] = mesh
+
+
+def _labels(points, texts, color, font_size, background):
+    """Texts that always face the viewer and are not hidden by the solid."""
+    strings = vtk.vtkStringArray()
+    strings.SetName("labels")
+    for text in texts:
+        strings.InsertNextValue(str(text))
+
+    data = v.Points(points).dataset
+    data.GetPointData().AddArray(strings)
+
+    mapper = vtk.vtkLabeledDataMapper()
+    mapper.SetInputData(data)
+    mapper.SetLabelModeToLabelFieldData()
+    mapper.SetFieldDataName("labels")
+
+    prop = mapper.GetLabelTextProperty()
+    prop.SetColor(v.get_color(color))
+    prop.SetBackgroundColor(v.get_color(background))
+    prop.SetBackgroundOpacity(1.0)
+    prop.SetFontSize(round(1.5*font_size))      # Pixels
+    prop.ItalicOff()
+    prop.ShadowOff()
+    prop.SetJustificationToCentered()
+    prop.SetVerticalJustificationToCentered()
+
+    actor = vtk.vtkActor2D()
+    actor.SetMapper(mapper)
+    return actor
+
+
+def _outline(mesh):
+    """The edges of a solid, where the direction of the surface changes by more than 30 degrees."""
+    return mesh.boundaries(feature_angle=30).c("grey").linewidth(1)
+
+
+def _surface(grid, vtk_filter=None):
+    """The outside of a solid, or the surface of the result from a VTK filter."""
+    data = grid.dataset
+    if vtk_filter is not None:
+        vtk_filter.SetInputData(data)
+        vtk_filter.Update()
+        data = vtk_filter.GetOutput()
+
+    surface = vtk.vtkDataSetSurfaceFilter()
+    surface.SetInputData(data)
+    surface.Update()
+    return v.Mesh(surface.GetOutput())
+
+
+def _values_vector(values, count, name, rows):
+    values = np.asarray(values, dtype=float).ravel()
+    if len(values) != count:
+        raise ValueError("%s must have one value for each %s, but has %d values for %d %ss"
+                         % (name, rows, len(values), count, rows))
+    return values
+
+
+def draw_mesh(
+    coords=None,
+    edof=None,
+    dofs_per_node=None,
+    el_type=None,
+    title=None,
+    color=None,
+    face_color=(0.8, 0.8, 0.8),
+    node_color=(0, 0, 0),
+    filled=True,
+    show_nodes=False,
+    **kwargs
+):
+    """
+    Draw the outside of a mesh of solid elements.
+
+    The function can also be called as in CALFEM 3.6, with `draw_mesh(edof, coord, dof,
+    element_type, ...)`, to draw springs, bars, beams, plates and 8 node solids. The element
+    types are then 1 spring, 2 bar, 3 flow, 4 solid, 5 beam and 6 plate, each element can be
+    selected with the mouse, and there are these arguments: scale, alpha, render_nodes, color,
+    offset, bcPrescr, bc, bc_color, fPrescr, f, f_color, eq_els, eq, spring and nseg.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row [x, y, z] for each node.
+    edof : array_like
+        Dofs of the elements, one row for each element.
+    dofs_per_node : int
+        Number of dofs in each node.
+    el_type : int
+        Element type, the same numbers as in Gmsh: 4 for tetrahedra with 4 nodes, or 5 for
+        hexahedra with 8 nodes.
+    title : str, optional
+        Title of the figure.
+    color : tuple or str, optional
+        Color of the lines. Black if not given.
+    face_color : tuple or str, optional
+        Color of the elements, if filled is True.
+    node_color : tuple or str, optional
+        Color of the nodes, if show_nodes is True.
+    filled : bool, optional
+        False to only draw the lines on the outside, so that the other side is seen.
+    show_nodes : bool, optional
+        True to draw a dot at each node.
+
+    Returns
+    -------
+    vedo.Mesh
+        The outside of the mesh, e.g. for export_vtk. A list with one object for each element
+        for a call as in CALFEM 3.6.
+
+    Raises
+    ------
+    ValueError
+        If el_type is not 4 or 5, or edof does not agree with coords and el_type.
+
+    See Also
+    --------
+    draw_section : Draw the inside of a solid.
+    draw_boundary_markers : Draw the marker of each boundary.
+    draw_element_markers : Draw the marker of each region.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> mesh = cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=5)
+    >>> mesh.ncells
+    10
+    """
+    # The third argument is the array dof in CALFEM 3.6
+    if np.ndim(dofs_per_node) > 0 or "dof" in kwargs:
+        names = [n for n in ("edof", "coord", "dof", "element_type") if n not in kwargs]
+        given = [x for x in (coords, edof, dofs_per_node, el_type) if x is not None]
+        if len(names) != len(given):
+            raise TypeError("draw_mesh needs edof, coord, dof and element_type, or "
+                            "coords, edof, dofs_per_node and el_type")
+        kwargs.update(zip(names, given))
+        if title is not None:
+            kwargs["scale"] = title         # The fifth argument in CALFEM 3.6
+        if color is not None:
+            kwargs["color"] = color
+        return _draw_mesh_dof(**kwargs)
+
+    if kwargs:
+        raise TypeError("draw_mesh has no argument %s" % ", ".join(sorted(kwargs)))
+    if coords is None or edof is None or dofs_per_node is None or el_type is None:
+        raise TypeError("draw_mesh needs coords, edof, dofs_per_node and el_type")
+
+    mesh = _surface(_solid_grid(coords, edof, dofs_per_node, el_type))
+    color = (0, 0, 0) if color is None else color
+    if filled:
+        mesh.c(face_color).linewidth(1).linecolor(color)
+        mesh.lighting(ambient=0.5, diffuse=0.5, specular=0)
+    else:
+        mesh.c(color).wireframe().lighting("off")
+    _add_to_figure(mesh)
+
+    if show_nodes:
+        _add_to_figure(v.Points(np.asarray(coords, dtype=float), r=6, c=node_color))
+
+    _add_title(title)
+    return mesh
+
+
+def draw_displacements(
+    a,
+    coords,
+    edof,
+    dofs_per_node,
+    el_type,
+    draw_undisplaced_mesh=False,
+    magnfac=-1.0,
+    magscale=0.1,
+    title=None,
+    color=(0, 0, 0),
+    face_color=(0.8, 0.8, 0.8),
+):
+    """
+    Draw the displaced mesh of a solid.
+
+    Parameters
+    ----------
+    a : array_like
+        Global displacement vector, or one row with the x, y, z displacements for each node.
+    coords, edof, dofs_per_node, el_type
+        The mesh, see draw_mesh.
+    draw_undisplaced_mesh : bool, optional
+        True to also draw the edges of the solid before the displacements.
+    magnfac : float, optional
+        The displacements are multiplied by this value. If negative, which is the default, the
+        largest displacement is drawn as magscale times the size of the model.
+    magscale : float, optional
+        Largest displacement in the figure relative to the size of the model.
+    title : str, optional
+        Title of the figure.
+    color, face_color : tuple or str, optional
+        Color of the lines and the elements.
+
+    Returns
+    -------
+    vedo.Mesh
+        The outside of the displaced mesh.
+
+    See Also
+    --------
+    draw_element_values : Can draw values on the displaced mesh.
+    draw_nodal_values : Can draw values on the displaced mesh.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1], [0, 1], [0, 1],
+    ...                                                            dofs_per_node=3)
+    >>> a = np.zeros(24)
+    >>> a[2::3] = 0.5*coords[:, 0]
+    >>> mesh = cfv.draw_displacements(a, coords, edof, 3, 5, magnfac=1)
+    >>> print(mesh.vertices[:, 2].max())
+    1.5
+    """
+    grid = _solid_grid(coords, edof, dofs_per_node, el_type)
+    coords = np.asarray(coords, dtype=float)
+    u = _nodal_displacements(a, coords, dofs_per_node)
+
+    if magnfac is None or magnfac < 0:
+        max_size = np.max(np.ptp(coords, axis=0))
+        max_disp = np.max(np.linalg.norm(u, axis=1))
+        magnfac = magscale*max_size/max_disp if max_disp > 0 else 1.0
+
+    if draw_undisplaced_mesh:
+        _add_to_figure(_outline(_surface(grid)))
+
+    return draw_mesh(coords + magnfac*u, edof, dofs_per_node, el_type, title=title, color=color,
+                     face_color=face_color)
+
+
+def _draw_values(on, values, coords, edof, dofs_per_node, el_type, displacements, draw_elements,
+                 draw_undisplaced_mesh, magnfac, title, color, clim, cmap, colorbar_title):
+    """The outside of a solid with colors, for element values and nodal values."""
+    grid = _solid_grid(coords, edof, dofs_per_node, el_type)
+
+    if draw_undisplaced_mesh:
+        _add_to_figure(_outline(_surface(grid)))
+    if displacements is not None:
+        coords = np.asarray(coords, dtype=float)
+        u = _nodal_displacements(displacements, coords, dofs_per_node)
+        grid = _solid_grid(coords + magnfac*u, edof, dofs_per_node, el_type)
+
+    data = grid.celldata if on == "cells" else grid.pointdata
+    data["values"] = values
+
+    mesh = _surface(grid)
+    _color_by_values(mesh, on, values, clim, cmap, colorbar_title)
+    if draw_elements:
+        mesh.linewidth(1).linecolor(color)
+
+    _add_to_figure(mesh)
+    _add_title(title)
+    return mesh
+
+
+def draw_element_values(
+    values,
+    coords,
+    edof,
+    dofs_per_node,
+    el_type,
+    displacements=None,
+    draw_elements=True,
+    draw_undisplaced_mesh=False,
+    magnfac=1.0,
+    title=None,
+    color=(0, 0, 0),
+    clim=None,
+    cmap="viridis",
+    colorbar_title=None,
+):
+    """
+    Draw one value for each element on the outside of a solid.
+
+    Parameters
+    ----------
+    values : array_like
+        One value for each element.
+    coords, edof, dofs_per_node, el_type
+        The mesh, see draw_mesh.
+    displacements : array_like, optional
+        Global displacement vector, or one row with the x, y, z displacements for each node, to
+        draw the values on the displaced mesh.
+    draw_elements : bool, optional
+        False to not draw the lines between the elements.
+    draw_undisplaced_mesh : bool, optional
+        True to also draw the edges of the solid before the displacements.
+    magnfac : float, optional
+        The displacements are multiplied by this value.
+    title : str, optional
+        Title of the figure.
+    color : tuple or str, optional
+        Color of the lines.
+    clim : tuple, optional
+        The values (min, max) for the first and last color. The smallest and largest value if
+        not given.
+    cmap : str, optional
+        Name of the color map.
+    colorbar_title : str, optional
+        Title of the color bar. A figure has one color bar, for the values drawn last.
+
+    Returns
+    -------
+    vedo.Mesh
+        The outside of the mesh.
+
+    Raises
+    ------
+    ValueError
+        If there is not one value for each element, or the mesh is wrong, see draw_mesh.
+
+    See Also
+    --------
+    draw_nodal_values : Draw one value for each node.
+    draw_section : Draw the inside of a solid.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> mesh = cfv.draw_element_values([10, 20], coords, edof, 1, 5, colorbar_title="Stress")
+    """
+    values = _values_vector(values, len(np.atleast_2d(edof)), "values", "element")
+    return _draw_values("cells", values, coords, edof, dofs_per_node, el_type, displacements,
+                        draw_elements, draw_undisplaced_mesh, magnfac, title, color, clim, cmap,
+                        colorbar_title)
+
+
+def draw_nodal_values(
+    node_vals,
+    coords,
+    edof,
+    dofs_per_node,
+    el_type,
+    clim=None,
+    draw_elements=True,
+    title=None,
+    displacements=None,
+    draw_undisplaced_mesh=False,
+    magnfac=1.0,
+    color=(0, 0, 0),
+    cmap="viridis",
+    colorbar_title=None,
+):
+    """
+    Draw one value for each node on the outside of a solid, with smooth colors.
+
+    Parameters
+    ----------
+    node_vals : array_like
+        One value for each node.
+    coords, edof, dofs_per_node, el_type
+        The mesh, see draw_mesh.
+    clim, draw_elements, title, displacements, draw_undisplaced_mesh, magnfac, color, cmap, \
+colorbar_title
+        See draw_element_values.
+
+    Returns
+    -------
+    vedo.Mesh
+        The outside of the mesh.
+
+    Raises
+    ------
+    ValueError
+        If there is not one value for each node, or the mesh is wrong, see draw_mesh.
+
+    See Also
+    --------
+    draw_element_values : Draw one value for each element.
+    draw_section : Draw the inside of a solid.
+    draw_isosurfaces : Draw the surfaces where the value is the same.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> mesh = cfv.draw_nodal_values(coords[:, 0], coords, edof, 1, 5, colorbar_title="x")
+    """
+    values = _values_vector(node_vals, len(coords), "node_vals", "node")
+    return _draw_values("points", values, coords, edof, dofs_per_node, el_type, displacements,
+                        draw_elements, draw_undisplaced_mesh, magnfac, title, color, clim, cmap,
+                        colorbar_title)
+
+
+def draw_section(
+    values,
+    coords,
+    edof,
+    dofs_per_node,
+    el_type,
+    point,
+    normal,
+    clim=None,
+    draw_outline=True,
+    title=None,
+    cmap="viridis",
+    colorbar_title=None,
+):
+    """
+    Cut a solid with a plane and draw the values in the section.
+
+    The part of the solid on the side that the normal points to is removed. The values are
+    also drawn on the outside of the part that is left.
+
+    Parameters
+    ----------
+    values : array_like
+        One value for each node, or one for each element. They are used as values for the nodes
+        if there are as many nodes as elements.
+    coords, edof, dofs_per_node, el_type
+        The mesh, see draw_mesh.
+    point : array_like
+        A point [x, y, z] in the plane.
+    normal : array_like
+        Direction [x, y, z] perpendicular to the plane, with any length.
+    clim : tuple, optional
+        The values (min, max) for the first and last color. If not given, the smallest and
+        largest value in the whole solid, so that sections can be compared.
+    draw_outline : bool, optional
+        False to not draw the edges of the whole solid.
+    title : str, optional
+        Title of the figure.
+    cmap : str, optional
+        Name of the color map.
+    colorbar_title : str, optional
+        Title of the color bar. A figure has one color bar, for the values drawn last.
+
+    Returns
+    -------
+    vedo.Mesh
+        The section and the outside of the part that is left.
+
+    Raises
+    ------
+    ValueError
+        If the plane does not cut the solid, the normal is zero, the number of values is wrong,
+        or the mesh is wrong, see draw_mesh.
+
+    See Also
+    --------
+    draw_isosurfaces : Draw the surfaces where the value is the same.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> section = cfv.draw_section(coords[:, 0], coords, edof, 1, 5, point=[0.5, 0, 0],
+    ...                            normal=[1, 0, 0])
+    >>> print(section.vertices[:, 0].max())
+    0.5
+    """
+    grid = _solid_grid(coords, edof, dofs_per_node, el_type)
+    coords = np.asarray(coords, dtype=float)
+
+    values = np.asarray(values, dtype=float).ravel()
+    n_elements = len(np.atleast_2d(edof))
+    if len(values) == len(coords):
+        on = "points"
+        grid.pointdata["values"] = values
+    elif len(values) == n_elements:
+        on = "cells"
+        grid.celldata["values"] = values
+    else:
+        raise ValueError("values must have one value for each node or element, but has %d values "
+                         "for %d nodes and %d elements" % (len(values), len(coords), n_elements))
+
+    point = np.asarray(point, dtype=float)
+    normal = np.asarray(normal, dtype=float)
+    if point.shape != (3,) or normal.shape != (3,):
+        raise ValueError("point and normal must be [x, y, z]")
+    if not normal.any():
+        raise ValueError("normal must not be zero")
+
+    distance = (coords - point) @ normal
+    if distance.min() >= 0 or distance.max() <= 0:
+        raise ValueError("The plane through point %s with normal %s does not cut the solid"
+                         % (point.tolist(), normal.tolist()))
+
+    plane = vtk.vtkPlane()
+    plane.SetOrigin(*point)
+    plane.SetNormal(*normal)
+    clip = vtk.vtkClipDataSet()
+    clip.SetClipFunction(plane)
+    clip.InsideOutOn()              # Keep the side that the normal points away from
+    section = _surface(grid, clip)
+
+    _color_by_values(section, on, values, clim, cmap, colorbar_title)
+    _add_to_figure(section)
+    if draw_outline:
+        _add_to_figure(_outline(_surface(grid)))
+    _add_title(title)
+    return section
+
+
+def draw_isosurfaces(
+    values,
+    coords,
+    edof,
+    dofs_per_node,
+    el_type,
+    levels=5,
+    clim=None,
+    draw_outline=True,
+    title=None,
+    cmap="viridis",
+    colorbar_title=None,
+):
+    """
+    Draw the surfaces inside a solid where the value is the same.
+
+    Parameters
+    ----------
+    values : array_like
+        One value for each node.
+    coords, edof, dofs_per_node, el_type
+        The mesh, see draw_mesh.
+    levels : int or array_like, optional
+        The values to draw surfaces for, or the number of surfaces, with equal steps between
+        the smallest and largest value.
+    clim, draw_outline, title, cmap, colorbar_title
+        See draw_section.
+
+    Returns
+    -------
+    vedo.Mesh
+        The surfaces.
+
+    Raises
+    ------
+    ValueError
+        If no level is between the smallest and largest value, there is not one value for each
+        node, or the mesh is wrong, see draw_mesh.
+
+    See Also
+    --------
+    draw_section : Cut a solid with a plane.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> surfaces = cfv.draw_isosurfaces(coords[:, 0], coords, edof, 1, 5, levels=[0.5, 1.5])
+    """
+    grid = _solid_grid(coords, edof, dofs_per_node, el_type)
+    values = _values_vector(values, len(coords), "values", "node")
+    grid.pointdata["values"] = values
+
+    if np.ndim(levels) == 0:
+        if levels < 1 or levels != int(levels):
+            raise ValueError("levels must be a list of values, or a positive number of surfaces")
+        levels = np.linspace(values.min(), values.max(), int(levels) + 2)[1:-1]
+    levels = np.asarray(levels, dtype=float).ravel()
+
+    if not np.any((levels > values.min()) & (levels < values.max())):
+        raise ValueError("No level is between the smallest value %g and the largest value %g"
+                         % (values.min(), values.max()))
+
+    contour = vtk.vtkContourFilter()
+    grid.dataset.GetPointData().SetActiveScalars("values")
+    for i, level in enumerate(levels):
+        contour.SetValue(i, level)
+    surfaces = _surface(grid, contour)
+
+    _color_by_values(surfaces, "points", values, clim, cmap, colorbar_title)
+    _add_to_figure(surfaces)
+    if draw_outline:
+        _add_to_figure(_outline(_surface(grid)))
+    _add_title(title)
+    return surfaces
+
+
+def draw_node_numbers(coords, nodes=None, color="black", font_size=9):
+    """
+    Draw the node number at each node of a solid.
+
+    The numbers are also seen through the solid. Use nodes to choose some of them.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row [x, y, z] for each node.
+    nodes : array_like, optional
+        The node numbers to draw, starting with 1. All nodes if not given.
+    color : tuple or str, optional
+        Color of the numbers.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If a node does not exist or there are more than 2000 numbers.
+
+    See Also
+    --------
+    draw_element_numbers : Draw the element numbers.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> mesh = cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=5)
+    >>> cfv.draw_node_numbers(coords)
+    """
+    coords = vdu.coordinates_3d(coords)
+    nodes = _chosen_numbers(nodes, len(coords), "nodes")
+    if len(nodes) > 0:
+        _add_to_figure(_labels(coords[nodes - 1], nodes, color, font_size, "white"))
+
+
+def _solid_elements(ex, ey, ez):
+    """Check that ex, ey and ez are for tetrahedra or hexahedra. Returns (nel, nodes, 3)."""
+    ex, ey, ez = [np.atleast_2d(np.asarray(e, dtype=float)) for e in (ex, ey, ez)]
+    if not ex.shape == ey.shape == ez.shape:
+        raise ValueError("ex, ey and ez must have the same shape, but have %s, %s and %s"
+                         % (ex.shape, ey.shape, ez.shape))
+    if ex.shape[1] not in (4, 8):
+        raise ValueError("ex, ey and ez must have 4 columns for tetrahedra or 8 for hexahedra, "
+                         "but have %d" % ex.shape[1])
+    return np.stack((ex, ey, ez), axis=2)
+
+
+def draw_element_numbers(ex, ey, ez, elements=None, color="black", font_size=9):
+    """
+    Draw the element number in the middle of each solid element.
+
+    The numbers are also seen through the solid. Use elements to choose some of them.
+
+    Parameters
+    ----------
+    ex, ey, ez : array_like
+        Coordinates of the element nodes, one row for each element.
+    elements : array_like, optional
+        The element numbers to draw, starting with 1. All elements if not given.
+    color : tuple or str, optional
+        Color of the numbers.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If ex, ey and ez are not for solid elements, an element does not exist or there are
+        more than 2000 numbers.
+
+    See Also
+    --------
+    draw_node_numbers : Draw the node numbers.
+    draw_element_markers : Draw the marker of each region.
+
+    Examples
+    --------
+    >>> import calfem.core as cfc
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> ex, ey, ez = cfc.coordxtr(edof, coords, dofs)
+    >>> mesh = cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=5)
+    >>> cfv.draw_element_numbers(ex, ey, ez)
+    """
+    middle = _solid_elements(ex, ey, ez).mean(axis=1)
+    elements = _chosen_numbers(elements, len(middle), "elements")
+    if len(elements) > 0:
+        _add_to_figure(_labels(middle[elements - 1], elements, color, font_size, "white"))
+
+
+def draw_boundary_markers(bdofs, coords, dofs, markers=None, font_size=10):
+    """
+    Draw the nodes on each boundary of a solid in one color, and a label with the marker.
+
+    A node that belongs to several boundaries gets a dot with several colors. There are eight
+    colors, which are used again if there are more markers. The labels are also seen through
+    the solid, but not the dots.
+
+    Parameters
+    ----------
+    bdofs : dict
+        Dofs on the boundary for each marker.
+    coords : array_like
+        Coordinates of the nodes, one row [x, y, z] for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    markers : list, optional
+        The markers to draw. All markers if not given, except marker 0, which has the
+        surfaces without a marker in a mesh from Gmsh.
+    font_size : float, optional
+        Size of the labels in points.
+
+    Raises
+    ------
+    ValueError
+        If dofs does not have one row for each node or a marker is not in bdofs.
+
+    See Also
+    --------
+    draw_element_markers : Draw the marker of each region.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> mesh = cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=5)
+    >>> cfv.draw_boundary_markers(bdofs, coords, dofs, markers=["left", "right"])
+    """
+    coords = vdu.coordinates_3d(coords)
+    dofs = _node_dofs(dofs, coords)
+    markers = _chosen_markers(markers, bdofs)
+
+    # The nodes that have at least one dof on the boundary
+    on_boundary = [np.isin(dofs, bdofs[marker]).any(axis=1) for marker in markers]
+
+    # Number of boundaries that are not drawn yet at each node. The first one gets the
+    # largest dot, so that all colors are seen
+    remaining = np.sum(on_boundary, axis=0)
+
+    for i, (marker, nodes) in enumerate(zip(markers, on_boundary)):
+        if not nodes.any():
+            continue
+
+        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
+        for count in np.unique(remaining[nodes]):
+            points = v.Points(coords[nodes & (remaining == count)], r=9 + 6*(int(count) - 1),
+                              c=color)
+            # Draw the small dots in front of the large ones, and all in front of the mesh
+            points.mapper.SetResolveCoincidentTopologyToPolygonOffset()
+            points.mapper.SetRelativeCoincidentTopologyPointOffsetParameter(-200*(i + 1))
+            _add_to_figure(points)
+        remaining[nodes] -= 1
+
+        # The label is between four nodes near the middle of the boundary
+        points = coords[nodes]
+        distance = np.linalg.norm(points - points.mean(axis=0), axis=1)
+        middle = points[np.argmin(distance)]
+        nearest = np.argsort(np.linalg.norm(points - middle, axis=1), kind="stable")[:4]
+        _add_to_figure(_labels(points[nearest].mean(axis=0, keepdims=True), [marker], "white",
+                               font_size, color))
+
+
+def draw_element_markers(ex, ey, ez, element_markers, font_size=10, alpha=1):
+    """
+    Draw the elements of each region of a solid in one color, and a label with the marker.
+
+    The elements are filled, so draw_mesh is not needed in the same figure. There are eight
+    colors, which are used again if there are more markers.
+
+    Parameters
+    ----------
+    ex, ey, ez : array_like
+        Coordinates of the element nodes, one row for each element.
+    element_markers : array_like
+        Marker of each element.
+    font_size : float, optional
+        Size of the labels in points.
+    alpha : float, optional
+        1 for solid colors. A smaller value shows regions inside the solid.
+
+    Raises
+    ------
+    ValueError
+        If ex, ey and ez are not for solid elements, or element_markers does not have one
+        marker for each element.
+
+    See Also
+    --------
+    draw_boundary_markers : Draw the marker of each boundary.
+    draw_element_numbers : Draw the element numbers.
+
+    Examples
+    --------
+    >>> import calfem.core as cfc
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_vedo as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1])
+    >>> element_markers[1] = 5
+    >>> ex, ey, ez = cfc.coordxtr(edof, coords, dofs)
+    >>> cfv.draw_element_markers(ex, ey, ez, element_markers)
+    """
+    elements = _solid_elements(ex, ey, ez)
+    element_markers = np.asarray(element_markers)
+    nel, n_nodes, _ = elements.shape
+
+    if element_markers.shape != (nel,):
+        raise ValueError("element_markers must have one marker for each element, but has the "
+                         "shape %s for %d elements" % (element_markers.shape, nel))
+
+    # Give the nodes numbers again, so that elements side by side have the same nodes
+    coords, nodes = np.unique(elements.reshape(-1, 3), axis=0, return_inverse=True)
+    edof = nodes.reshape(nel, n_nodes) + 1
+    el_type = 4 if n_nodes == 4 else 5
+
+    for i, marker in enumerate(np.unique(element_markers)):
+        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
+        region = element_markers == marker
+        mesh = _surface(_solid_grid(coords, edof[region], 1, el_type))
+        mesh.lighting(ambient=0.5, diffuse=0.5, specular=0)
+        _add_to_figure(mesh.c(color).alpha(alpha).linewidth(1).linecolor("black"))
+
+        # The label is at the element nearest the middle of the region
+        middle = elements[region].mean(axis=1)
+        distance = np.linalg.norm(middle - middle.mean(axis=0), axis=1)
+        _add_to_figure(_labels(middle[[np.argmin(distance)]], [marker], "white", font_size, color))

@@ -248,9 +248,10 @@ print("figures:", window.rendered)
 """
 
 
-@pytest.mark.skipif(vtk.vtkVersion().GetVTKMajorVersion()*100
-                    + vtk.vtkVersion().GetVTKMinorVersion() < 904,
-                    reason="VTK before 9.4 needs a display")
+OLD_VTK = (vtk.vtkVersion().GetVTKMajorVersion(), vtk.vtkVersion().GetVTKMinorVersion()) < (9, 4)
+
+
+@pytest.mark.skipif(OLD_VTK, reason="VTK before 9.4 needs a display")
 def test_draw_figures_without_a_window():
     """In a process of its own, since VTK can end the process if it can not draw."""
     env = dict(os.environ, CFV_NO_BLOCK="YES",
@@ -259,3 +260,280 @@ def test_draw_figures_without_a_window():
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "figures: 3" in result.stdout
+
+
+@pytest.mark.skipif(OLD_VTK, reason="VTK before 9.4 needs a display")
+def test_example_with_a_solid():
+    root = Path(__file__).parent.parent
+    env = dict(os.environ, CFV_NO_BLOCK="YES", PYTHONPATH=str(root / "src"))
+    result = subprocess.run([sys.executable, str(root / "examples" / "exv6.py")], env=env,
+                            timeout=120, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    flow_in, flow_out = [float(line.split()[-1]) for line in result.stdout.splitlines()
+                         if line.startswith("Heat flow")]
+    assert flow_in == pytest.approx(flow_out, abs=1)
+    assert flow_in == pytest.approx(887, rel=0.02)
+
+
+# ---- Functions for solids ----
+
+TETRA, HEXA = 4, 5
+
+
+def tetra_box(dofs_per_node=1):
+    """The box, with 6 tetrahedra in each hexahedron."""
+    coords, _, dofs, nodes = box(dofs_per_node)
+    corners = [[0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6],
+               [0, 5, 1, 6]]
+    nodes = nodes[:, corners].reshape(-1, 4)
+    return coords, dofs[nodes].reshape(len(nodes), -1), dofs, nodes
+
+
+def solid(el_type, dofs_per_node=1):
+    return (tetra_box if el_type == TETRA else box)(dofs_per_node)
+
+
+def window():
+    return cfv.VedoPlotWindow.instance().plot_window
+
+
+def area(mesh):
+    """The area, from triangles, since the faces of hexahedra have four corners."""
+    vertices = np.asarray(mesh.vertices, dtype=float)
+    total = 0
+    for face in mesh.cells:
+        p = vertices[list(face)]
+        for i in range(1, len(p) - 1):
+            total += np.linalg.norm(np.cross(p[i] - p[0], p[i + 1] - p[0]))/2
+    return total
+
+
+def label_texts():
+    """The texts of all numbers and markers in the current figure."""
+    texts = []
+    for actor in drawn():
+        if isinstance(actor, vtk.vtkActor2D):
+            strings = actor.GetMapper().GetInput().GetPointData().GetAbstractArray("labels")
+            texts += [strings.GetValue(i) for i in range(strings.GetNumberOfValues())]
+    return texts
+
+
+@pytest.mark.parametrize("dofs_per_node", [1, 3])
+@pytest.mark.parametrize("el_type", [TETRA, HEXA])
+def test_draw_mesh_draws_the_outside(el_type, dofs_per_node):
+    coords, edof, _, _ = solid(el_type, dofs_per_node)
+    mesh = cfv.draw_mesh(coords.tolist(), edof.tolist(), dofs_per_node, el_type, title="Box",
+                         show_nodes=True)
+    assert area(mesh) == pytest.approx(22)
+    if el_type == HEXA:
+        assert mesh.ncells == 22
+    assert len(drawn()) == 2
+    assert len(window().msg[0]) == 1
+
+
+def test_draw_mesh_accepts_both_orders():
+    coords, edof, dofs, _ = box(3)
+    new = [cfv.draw_mesh(coords, edof, 3, HEXA),
+           cfv.draw_mesh(coords=coords, edof=edof, dofs_per_node=3, el_type=HEXA)]
+    old = [cfv.draw_mesh(edof, coords, dofs, SOLID, 0.01, alpha=0.5),
+           cfv.draw_mesh(edof, coords, dof=dofs, element_type=SOLID),
+           cfv.draw_mesh(edof=edof, coord=coords, dof=dofs, element_type=SOLID, color="red")]
+    assert [m.ncells for m in new] == [22, 22]
+    assert [len(m) for m in old] == [6, 6, 6]
+
+    with pytest.raises(TypeError, match="scale"):
+        cfv.draw_mesh(coords, edof, 3, HEXA, scale=2)
+    with pytest.raises(TypeError, match="needs"):
+        cfv.draw_mesh(coords, edof, 3)
+    with pytest.raises(TypeError, match="needs"):
+        cfv.draw_mesh(edof, coords, dofs)
+
+
+@pytest.mark.parametrize("el_type", [TETRA, HEXA])
+def test_draw_nodal_values(el_type):
+    coords, edof, _, _ = solid(el_type)
+    mesh = cfv.draw_nodal_values(field(coords), coords, edof, 1, el_type)
+    np.testing.assert_allclose(mesh.pointdata["values"], field(mesh.vertices), rtol=1e-5)
+
+
+@pytest.mark.parametrize("el_type", [TETRA, HEXA])
+def test_draw_element_values(el_type):
+    coords, edof, _, nodes = solid(el_type)
+    mesh = cfv.draw_element_values(np.arange(len(edof)), coords, edof, 1, el_type)
+
+    # All corners of a face are nodes of the element that the value belongs to
+    vertices = np.asarray(mesh.vertices)
+    for face, element in zip(mesh.cells, np.asarray(mesh.celldata["values"], dtype=int)):
+        for point in vertices[list(face)]:
+            assert np.abs(coords[nodes[element]] - point).sum(axis=1).min() < 1e-6
+
+
+def test_displacements():
+    coords, edof, dofs, _ = box(3)
+    u = np.column_stack((0*coords[:, 0], 0*coords[:, 0], 0.01*coords[:, 0]))
+
+    # The largest displacement is 0.1 times the length 3
+    for a in (u, u.reshape(-1, 1)):
+        mesh = cfv.draw_displacements(a, coords, edof, 3, HEXA, draw_undisplaced_mesh=True)
+        assert mesh.vertices[:, 2].max() == pytest.approx(1.3)
+
+    mesh = cfv.draw_displacements(u, coords, edof, 3, HEXA, magnfac=100)
+    assert mesh.vertices[:, 2].max() == pytest.approx(4)
+    mesh = cfv.draw_nodal_values(coords[:, 0], coords, edof, 3, HEXA, displacements=u,
+                                 magnfac=100, draw_undisplaced_mesh=True)
+    assert mesh.vertices[:, 2].max() == pytest.approx(4)
+    assert cfv.draw_displacements(0*u, coords, edof, 3, HEXA).vertices[:, 2].max() == 1
+
+
+@pytest.mark.parametrize("el_type", [TETRA, HEXA])
+def test_section_with_nodal_values(el_type):
+    coords, edof, _, _ = solid(el_type)
+    section = cfv.draw_section(field(coords), coords, edof, 1, el_type, [1.25, 0, 0], [2, 0, 0])
+
+    points = np.asarray(section.vertices)
+    assert points[:, 0].min() == 0
+    assert points[:, 0].max() == pytest.approx(1.25)
+    np.testing.assert_allclose(section.pointdata["values"], field(points), rtol=1e-5, atol=1e-5)
+
+    # The part that is left is closed: 1.25 x 2 x 1
+    assert area(section) == pytest.approx(2*(1.25*2 + 1.25*1 + 2*1))
+
+
+def test_section_in_a_plane_that_is_not_parallel_to_the_sides():
+    coords, edof, _, _ = solid(TETRA)
+    point, normal = np.array([1.5, 1, 0.5]), np.array([1, 1, -0.5])
+    section = cfv.draw_section(field(coords), coords, edof, 1, TETRA, point, normal)
+    points = np.asarray(section.vertices)
+    distance = (points - point) @ normal
+    assert distance.max() == pytest.approx(0, abs=1e-5)
+    np.testing.assert_allclose(section.pointdata["values"], field(points), rtol=1e-4, atol=1e-4)
+
+
+def test_section_with_element_values():
+    coords, edof, _, nodes = solid(HEXA)
+    values = coords[nodes].mean(axis=1)[:, 0]
+    section = cfv.draw_section(values, coords, edof, 1, HEXA, [1.5, 0, 0], [1, 0, 0])
+    assert set(np.asarray(section.celldata["values"])) == {0.5, 1.5}
+
+
+@pytest.mark.parametrize("el_type", [TETRA, HEXA])
+def test_isosurfaces(el_type):
+    coords, edof, _, _ = solid(el_type)
+    x = coords[:, 0]
+
+    surfaces = cfv.draw_isosurfaces(x, coords, edof, 1, el_type, levels=[0.5, 2.25])
+    np.testing.assert_allclose(np.unique(np.round(surfaces.vertices[:, 0], 4)), [0.5, 2.25])
+    np.testing.assert_allclose(surfaces.pointdata["values"], surfaces.vertices[:, 0], rtol=1e-5)
+    assert area(surfaces) == pytest.approx(2*2)
+
+    surfaces = cfv.draw_isosurfaces(x, coords, edof, 1, el_type, levels=3)
+    np.testing.assert_allclose(np.unique(np.round(surfaces.vertices[:, 0], 4)), [0.75, 1.5, 2.25])
+
+
+def test_color_limits_and_one_color_bar():
+    coords, edof, _, _ = solid(HEXA)
+    x = coords[:, 0]
+
+    # The limits of a section are from the whole solid
+    section = cfv.draw_section(x, coords, edof, 1, HEXA, [1, 0, 0], [1, 0, 0])
+    assert section.mapper.GetLookupTable().GetRange() == (0, 3)
+    surfaces = cfv.draw_isosurfaces(x, coords, edof, 1, HEXA, clim=(-5, 5))
+    assert surfaces.mapper.GetLookupTable().GetRange() == (-5, 5)
+
+    assert section.scalarbar is None
+    assert surfaces.scalarbar is not None
+
+    cfv.figure(2)
+    cfv.draw_nodal_values(x, coords, edof, 1, HEXA)
+    assert surfaces.scalarbar is not None
+
+    # The same value in all nodes
+    cfv.draw_nodal_values(np.ones(len(coords)), coords, edof, 1, HEXA)
+
+
+def test_numbers():
+    coords, edof, dofs, nodes = solid(HEXA)
+    cfv.draw_node_numbers(coords, nodes=[1, 24])
+    assert label_texts() == ["1", "24"]
+
+    ex, ey, ez = np.moveaxis(coords[nodes], 2, 0)
+    cfv.draw_element_numbers(ex, ey, ez)
+    assert label_texts()[2:] == ["1", "2", "3", "4", "5", "6"]
+    points = drawn()[-1].GetMapper().GetInput()
+    assert points.GetPoint(5) == pytest.approx(coords[nodes[5]].mean(axis=0))
+
+    with pytest.raises(ValueError, match="nodes"):
+        cfv.draw_node_numbers(coords, nodes=[25])
+    with pytest.raises(ValueError, match="same shape"):
+        cfv.draw_element_numbers(ex, ey[:2], ez)
+    with pytest.raises(ValueError, match="4 columns"):
+        cfv.draw_element_numbers(ex[:, :3], ey[:, :3], ez[:, :3])
+
+
+def test_boundary_markers():
+    coords, edof, dofs, bdofs, _ = cfst.box_mesh([0, 1, 2], [0, 1], [0, 1], dofs_per_node=3)
+    cfv.draw_boundary_markers(bdofs, coords, dofs)
+    assert sorted(label_texts()) == sorted(bdofs)
+
+    cfv.figure(2)
+    cfv.draw_boundary_markers(bdofs, coords, dofs, markers="left")
+    assert label_texts() == ["left"]
+    np.testing.assert_allclose(np.asarray(drawn()[0].vertices)[:, 0], 0)
+
+    with pytest.raises(ValueError, match="wrong"):
+        cfv.draw_boundary_markers(bdofs, coords, dofs, markers=["wrong"])
+
+
+@pytest.mark.parametrize("el_type", [TETRA, HEXA])
+def test_element_markers(el_type):
+    coords, _, _, nodes = solid(el_type)
+    ex, ey, ez = np.moveaxis(coords[nodes], 2, 0)
+    markers = np.where(ex.mean(axis=1) < 1, 7, 3)
+
+    cfv.draw_element_markers(ex, ey, ez, markers)
+
+    assert label_texts() == ["3", "7"]
+    areas = [area(m) for m in drawn() if not isinstance(m, vtk.vtkActor2D)]
+    np.testing.assert_allclose(areas, [2*(2*2 + 2 + 2), 2*(2 + 2 + 1)], rtol=1e-6)
+
+    with pytest.raises(ValueError, match="one marker for each element"):
+        cfv.draw_element_markers(ex, ey, ez, markers[:-1])
+
+
+def test_errors_for_solids():
+    coords, edof, _, _ = solid(HEXA)
+    x = coords[:, 0]
+
+    def error(text, function, *args, **kwargs):
+        with pytest.raises(ValueError, match=text):
+            function(*args, **kwargs)
+
+    error("vis_mpl", cfv.draw_mesh, coords, edof, 1, 3)
+    error("coords", cfv.draw_mesh, coords[:, :2], edof, 1, HEXA)
+    error("8 columns", cfv.draw_mesh, coords, edof[:, :4], 1, HEXA)
+    error("24 columns", cfv.draw_mesh, coords, edof, 3, HEXA)
+    error("edof has dofs", cfv.draw_mesh, coords[:-1], edof, 1, HEXA)
+    error("each node", cfv.draw_nodal_values, x[:-1], coords, edof, 1, HEXA)
+    error("each element", cfv.draw_element_values, x, coords, edof, 1, HEXA)
+    error("node or element", cfv.draw_section, x[:-1], coords, edof, 1, HEXA, [1, 0, 0], [1, 0, 0])
+    error("not cut", cfv.draw_section, x, coords, edof, 1, HEXA, [9, 0, 0], [1, 0, 0])
+    error("zero", cfv.draw_section, x, coords, edof, 1, HEXA, [1, 0, 0], [0, 0, 0])
+    error("No level", cfv.draw_isosurfaces, x, coords, edof, 1, HEXA, levels=[-1, 9])
+    error("levels", cfv.draw_isosurfaces, x, coords, edof, 1, HEXA, levels=0)
+    assert drawn() == []
+
+
+def test_figure_without_number():
+    coords, edof, _, _ = solid(HEXA)
+    for i in range(3):
+        cfv.figure()
+        assert window().fig == i
+        cfv.draw_mesh(coords, edof, 1, HEXA)
+
+
+def test_doctests():
+    """The examples in the docstrings, with the output that they show."""
+    import doctest
+    result = doctest.testmod(cfv)
+    assert result.attempted > 40
+    assert result.failed == 0

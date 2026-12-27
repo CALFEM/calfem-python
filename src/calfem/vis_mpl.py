@@ -20,6 +20,8 @@ import matplotlib.tri as tri
 
 from calfem.core import beam2crd
 import calfem.core as cfc
+from calfem._vis_common import (_MARKER_COLORS, _chosen_markers, _chosen_numbers,
+                                _nodal_displacements, _node_dofs)
 
 from numpy import sin, cos, pi
 from math import atan2
@@ -470,14 +472,6 @@ def draw_elements(
         ax.set(title=title)
 
 
-_MARKER_COLORS = [
-    "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"
-]
-
-# Matplotlib needs several seconds to draw this many numbers
-_MAX_NUMBERS = 2000
-
-
 def _plane_coords(coords):
     """Check that coords has one row [x, y] for each node."""
     coords = np.asarray(coords, dtype=float)
@@ -496,32 +490,6 @@ def _plane_elements(ex, ey):
         raise ValueError("ex and ey must have the same shape, but have %s and %s"
                          % (ex.shape, ey.shape))
     return ex, ey
-
-
-def _node_dofs(dofs, coords):
-    """Check that dofs has one row for each node."""
-    dofs = np.asarray(dofs)
-    if dofs.ndim == 1:
-        dofs = dofs.reshape(-1, 1)
-    if len(dofs) != len(coords):
-        raise ValueError("dofs must have one row for each node in coords, but has %d rows "
-                         "for %d nodes" % (len(dofs), len(coords)))
-    return dofs
-
-
-def _chosen_numbers(numbers, count, name):
-    """The numbers to draw, all from 1 to count if numbers is None."""
-    if numbers is None:
-        numbers = np.arange(1, count + 1)
-    numbers = np.atleast_1d(np.asarray(numbers))
-    if numbers.size == 0:
-        return numbers.astype(int)
-    if numbers.dtype.kind not in "iu" or numbers.min() < 1 or numbers.max() > count:
-        raise ValueError("%s must be integers from 1 to %d" % (name, count))
-    if len(numbers) > _MAX_NUMBERS:
-        raise ValueError("%d numbers are too many to draw. Use %s to choose at most %d of them."
-                         % (len(numbers), name, _MAX_NUMBERS))
-    return numbers
 
 
 def _draw_text(string, x, y, offset=(0, 0), **kwargs):
@@ -731,15 +699,7 @@ def draw_boundary_markers(bdofs, coords, dofs, markers=None, font_size=10):
     coords = _plane_coords(coords)
     dofs = _node_dofs(dofs, coords)
 
-    if markers is None:
-        markers = [marker for marker in bdofs if marker != 0]
-    elif isinstance(markers, str) or np.ndim(markers) == 0:
-        markers = [markers]
-
-    for marker in markers:
-        if marker not in bdofs:
-            raise ValueError("markers has %r, which is not in bdofs. It has %s"
-                             % (marker, list(bdofs)))
+    markers = _chosen_markers(markers, bdofs)
 
     # The nodes that have at least one dof on the boundary
     on_boundary = [np.isin(dofs, bdofs[marker]).any(axis=1) for marker in markers]
@@ -898,19 +858,6 @@ def draw_node_circles(
 
     if title != None:
         ax.set(title=title)
-
-
-def _nodal_displacements(a, coords, dofs_per_node):
-    """
-    Nodal displacements as an N-by-ndim array, from either the global
-    displacement vector (dofs_per_node values per node) or an N-by-ndim
-    array.
-    """
-    a = np.asarray(a, dtype=float)
-    n_nodes, ndim = coords.shape
-    if a.size == n_nodes * dofs_per_node:
-        return a.reshape(n_nodes, dofs_per_node)[:, :ndim]
-    return a.reshape(n_nodes, ndim)
 
 
 def draw_element_values(
