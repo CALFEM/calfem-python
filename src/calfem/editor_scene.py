@@ -601,7 +601,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 poly_list.insert(insert_index, self.node_splitter.scenePos())
                 new_poly = QPolygonF()
                 for p in poly_list:
-                    new_poly << p
+                    new_poly.append(p)
 
                 # Find markers, if any, from the old poly and place in the corresponding edge or point in the new poly
                 edge_marker_dict = {}
@@ -682,7 +682,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                     pass
                 elif self.first_draw:
                     self.append_text_browser("Polygon point added at: " + self.coords_text(x, y))
-                    self.drawing_poly << QPointF(x, y)
+                    self.drawing_poly.append(QPointF(x, y))
                     point = self.addEllipse(x - 3, y - 3, 6, 6)
                     self.prev_point = QPointF(x, y)
                     self.drawing_points.append(point)
@@ -692,7 +692,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                         self.set_tooltip("Left-click to add new point or right-click to close polygon")
                 else:
                     self.append_text_browser("Polygon point added at: " + self.coords_text(x, y))
-                    self.drawing_poly << QPointF(x, y)
+                    self.drawing_poly.append(QPointF(x, y))
                     point = self.addEllipse(x - 3, y - 3, 6, 6)
                     line = self.addLine(QLineF(self.prev_point, QPointF(x, y)))
                     self.connecting_line_list.append(line)
@@ -719,10 +719,10 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 x2 = r.x() + r.width()
                 y1 = r.y()
                 y2 = r.y() + r.height()
-                self.drawing_rect << QPointF(x1, y1)
-                self.drawing_rect << QPointF(x2, y1)
-                self.drawing_rect << QPointF(x2, y2)
-                self.drawing_rect << QPointF(x1, y2)
+                self.drawing_rect.append(QPointF(x1, y1))
+                self.drawing_rect.append(QPointF(x2, y1))
+                self.drawing_rect.append(QPointF(x2, y2))
+                self.drawing_rect.append(QPointF(x1, y2))
 
                 self.append_text_browser(
                     "Rectangle added with points: (" + str(x1) + " , " + str(-y1) + " ), " + "(" + str(
@@ -1048,7 +1048,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
             # Add each point in the flattened list in corresponding order to the polygon object
             for pointID in flat_list:
                 coords = g.getPointCoords(pointID)
-                poly << QPointF(coords[0], -coords[1])  # canvas has flipped y-axis
+                poly.append(QPointF(coords[0], -coords[1]))  # canvas has flipped y-axis
                 if g.points[pointID][2] != 0:
                     if g.marker_dict:
                         point_marker_dict[i] = g.marker_dict[g.points[pointID][2]]
@@ -1115,7 +1115,7 @@ class EditorScene(QGraphicsScene, QMainWindow):
                 i = 0
                 for pointID in flat_list:
                     coords = g.getPointCoords(pointID)
-                    poly << QPointF(coords[0], -coords[1])  # canvas has flipped y-axis
+                    poly.append(QPointF(coords[0], -coords[1]))  # canvas has flipped y-axis
                     if g.points[pointID][2] != 0:
                         if g.marker_dict:
                             point_marker_dict[i] = g.marker_dict[g.points[pointID][2]]

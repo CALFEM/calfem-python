@@ -208,6 +208,30 @@ def test_window_stays_open_after_an_error(edit, monkeypatch):
     assert window.close()
 
 
+@pytest.mark.parametrize("button, clicks, points", [
+    ("rectButton", [(-100, -80), (100, 60)], {(-100, 80), (100, 80), (100, -60), (-100, -60)}),
+    ("polyButton", [(0, 0), (100, 0), (0, -80)], {(0, 0), (100, 0), (0, 80)}),
+])
+def test_draw_with_the_mouse(edit, app, button, clicks, points):
+    """y is upwards in the geometry"""
+    window = cfe.EditorWindow()
+    window.resize(1200, 800)
+    getattr(window, button).click()
+    app.processEvents()
+    view = window.graphicsView
+    for x, y in clicks:
+        position = view.mapFromScene(QPointF(x, y))
+        QTest.mouseMove(view.viewport(), position)
+        QTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, position)
+        app.processEvents()
+    if button == "polyButton":
+        QTest.mouseClick(view.viewport(), Qt.RightButton, Qt.NoModifier, position)
+    g = window.scene.build_gmsh()
+    assert {tuple(p[0][:2]) for p in g.points.values()} == points
+    assert len(g.curves) == len(points)
+    assert len(g.surfaces) == 1
+
+
 def test_split_an_edge(edit, app):
     """Half of the edge lost its marker, and marker_dict had a number that was not used"""
     window = cfe.EditorWindow()
