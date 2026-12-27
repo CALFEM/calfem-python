@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import warnings
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -90,6 +91,57 @@ def _insertBoundaryElement(boundaryElements, elementType, marker, nodes):
         boundaryElements[marker] = []
     boundaryElements[marker].append(
         {'elm-type': elementType, 'node-number-list': nodes})
+
+
+@contextmanager
+def _gmsh_session(options=(), keep_model=False, remove_signal_handler=True):
+    """
+    Use Gmsh in a with statement. The value is True if Gmsh was already open.
+
+    Gmsh is closed afterwards, also after an error. A session that was open from the start
+    stays open. It gets back its verbosity, the options with the names in options, and its
+    current model, unless keep_model is True.
+    """
+    if not gmsh.isInitialized():
+
+        # Only pass the program name, gmsh would otherwise try to
+        # open other command line arguments as files, e.g. the
+        # connection file of a Jupyter kernel.
+
+        gmsh.initialize(sys.argv[:1], interruptible=False)
+
+        # This is a hack to enable the use of gmsh in
+        # a separate thread.
+
+        if remove_signal_handler:
+            gmsh.oldsig = None
+
+        try:
+            yield False
+        finally:
+            gmsh.finalize()
+        return
+
+    values = {name: gmsh.option.getNumber(name) for name in ["General.Verbosity", *options]}
+    models = gmsh.model.list()
+    model = gmsh.model.getCurrent()
+
+    try:
+        yield True
+    finally:
+        for name, value in values.items():
+            gmsh.option.setNumber(name, value)
+
+        if not keep_model:
+            if gmsh.model.list() != models:
+                gmsh.model.remove()
+
+            # Gmsh replaces the current model if it is empty
+
+            if model in gmsh.model.list():
+                gmsh.model.setCurrent(model)
+            else:
+                gmsh.model.add(model)
 
 
 def create_mesh(geometry, el_type=2, el_size_factor=1, dofs_per_node=1,gmsh_exec_path=None,    
@@ -555,52 +607,16 @@ class GmshMeshGenerator:
     def _run_gmsh(self, geoFilePath, mshFileName, dim):
         """
         Make the mesh in Gmsh and write it to the file mshFileName.
-
-        Gmsh is closed afterwards, also after an error. A session that was open from the
-        start stays open and gets its options and its current model back.
         """
-        if not gmsh.isInitialized():
+        options = [*self._GMSH_DEFAULTS, *self.gmsh_options]
 
-            # Only pass the program name, gmsh would otherwise try to
-            # open other command line arguments as files, e.g. the
-            # connection file of a Jupyter kernel.
+        with _gmsh_session(options, keep_model=not self.initialize_gmsh,
+                           remove_signal_handler=self.remove_gmsh_signal_handler) as was_open:
+            if was_open:
+                for name, value in self._GMSH_DEFAULTS.items():
+                    gmsh.option.setNumber(name, value)
 
-            gmsh.initialize(sys.argv[:1], interruptible=False)
-
-            # This is a hack to enable the use of gmsh in
-            # a separate thread.
-
-            if self.remove_gmsh_signal_handler:
-                gmsh.oldsig = None
-
-            try:
-                self._generate_mesh(geoFilePath, mshFileName, dim)
-            finally:
-                gmsh.finalize()
-            return
-
-        names = ["General.Verbosity", *self._GMSH_DEFAULTS, *self.gmsh_options]
-        options = {name: gmsh.option.getNumber(name) for name in names}
-        models = gmsh.model.list()
-        model = gmsh.model.getCurrent()
-
-        try:
-            for name, value in self._GMSH_DEFAULTS.items():
-                gmsh.option.setNumber(name, value)
             self._generate_mesh(geoFilePath, mshFileName, dim)
-        finally:
-            for name, value in options.items():
-                gmsh.option.setNumber(name, value)
-            if self.initialize_gmsh:
-                if gmsh.model.list() != models:
-                    gmsh.model.remove()
-
-                # Gmsh replaces the current model if it is empty
-
-                if model in gmsh.model.list():
-                    gmsh.model.setCurrent(model)
-                else:
-                    gmsh.model.add(model)
 
     def _generate_mesh(self, geoFilePath, mshFileName, dim):
         """

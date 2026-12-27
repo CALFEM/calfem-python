@@ -17,6 +17,7 @@ lecture notes over short or fast code.
 - `src/calfem/geometry.py`, `mesh.py`: geometry definition and gmsh meshing
 - `src/calfem/structured.py`: meshes of rectangles and boxes, without gmsh
 - `src/calfem/utils.py`: boundary conditions, loads, tables, file helpers
+- `src/calfem/io.py`: import and export of meshes
 - `src/calfem/vis_mpl.py`: default visualisation; `vis.py` is an alias for it
 - `src/calfem/vis_plotly.py`, `vis_vedo.py`: notebook and 3D visualisation
 - `src/calfem/editor*.py`: Qt geometry editor. `editor_resources.py` is generated

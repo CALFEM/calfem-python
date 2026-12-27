@@ -8,6 +8,8 @@ Reading and writing of meshes, results, geometries and arrays.
   (ParaView, Gmsh, Abaqus, ...) in any format supported by meshio, e.g.
   VTU (.vtu), XDMF (.xdmf), VTK (.vtk) or Gmsh (.msh). Requires the optional
   dependency meshio (pip install calfem-python[io]).
+* import_mesh: read a mesh from Gmsh with its boundaries and materials, as the
+  same five variables as from the mesh generator.
 * save_* / load_*: CALFEM's own pickle based formats and MATLAB export.
 
 Usage::
@@ -18,6 +20,7 @@ Usage::
                     point_data={"a": a}, cell_data={"von_mises": vm})
 """
 
+import os
 import pickle
 
 import numpy as np
@@ -270,6 +273,151 @@ def read_mesh(filename, dofs_per_node=1, file_format=None, return_data=False):
             [np.asarray(block_values[i]) for i, _ in blocks]
         )
     return coords, edof, dofs, el_type, point_data, cell_data
+
+
+# Order of the nodes that changes the direction of a 2D element, for each Gmsh element type
+_REVERSED = {
+    2: [0, 2, 1],
+    3: [0, 3, 2, 1],
+    9: [0, 2, 1, 5, 4, 3],
+    16: [0, 3, 2, 1, 7, 6, 5, 4],
+}
+
+
+def import_mesh(filename, dofs_per_node=1):
+    """
+    Import a mesh from Gmsh, with its boundaries and materials.
+
+    The function returns the same five variables as the mesh generator. The boundaries and
+    materials are the physical groups in Gmsh. Make them in Gmsh before the mesh is saved.
+
+    Parameters
+    ----------
+    filename : str or Path
+        Mesh file from Gmsh (.msh).
+    dofs_per_node : int, optional
+        Number of dofs in each node.
+
+    Returns
+    -------
+    coords : ndarray
+        Coordinates of the nodes, one row for each node. It has two columns if all nodes
+        have z = 0, otherwise three.
+    edof : ndarray
+        Dofs of the elements, one row for each element. Elements in the xy-plane are
+        counterclockwise.
+    dofs : ndarray
+        Dofs of the nodes, one row for each node.
+    bdofs : dict
+        Dofs of the groups of points and lines, and in 3D also of surfaces. The key is the
+        name of the group, or its number if it has no name.
+    element_markers : ndarray
+        Number of the group that each element belongs to, or 0 if it has no group. A group
+        with a name also has a number, which is shown in Gmsh.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    ValueError
+        If the file has no elements, has elements of several types or of a type that is not
+        supported, or if an element belongs to several groups.
+
+    See Also
+    --------
+    read_mesh : Read a mesh in other formats, without boundaries and materials.
+    calfem.mesh.GmshMesh : Make a mesh in CALFEM.
+
+    Notes
+    -----
+    The element types are triangles with 3 and 6 nodes, quads with 4 and 8 nodes, tetrahedra
+    with 4 nodes and hexahedra with 8 nodes. Nodes that do not belong to an element are left
+    out, for example the center of a circle.
+    """
+    import gmsh
+    from calfem.mesh import _gmsh_session
+
+    if not os.path.exists(filename):
+        raise FileNotFoundError("The file %s does not exist" % filename)
+
+    with _gmsh_session():
+        gmsh.option.setNumber("General.Verbosity", 0)
+        gmsh.open(str(filename))
+        el_type, elements, element_markers = _gmsh_elements(gmsh.model)
+
+        # Nodes with their number in Gmsh. Keep the nodes that the elements use
+
+        numbers, points, _ = gmsh.model.mesh.getNodes()
+        order = np.argsort(numbers)
+        order = order[np.isin(numbers[order], elements)]
+        numbers = numbers[order]
+        coords = points.reshape(-1, 3)[order]
+
+        # Nodes in the groups of points, lines and surfaces
+
+        dim = gmsh.model.getDimension()
+        groups = {}
+        for group_dim, number in gmsh.model.getPhysicalGroups():
+            if group_dim < dim:
+                name = gmsh.model.getPhysicalName(group_dim, number) or number
+                nodes, _ = gmsh.model.mesh.getNodesForPhysicalGroup(group_dim, number)
+                groups.setdefault(name, []).extend(nodes)
+
+    if np.allclose(coords[:, 2], 0.0):
+        coords = coords[:, :2]
+
+    # Number the nodes from 0 without gaps
+
+    elements = np.searchsorted(numbers, elements)
+
+    if dim == 2 and coords.shape[1] == 2:
+        corners = coords[elements[:, :3]]
+        a = corners[:, 1] - corners[:, 0]
+        b = corners[:, 2] - corners[:, 0]
+        clockwise = a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0] < 0
+        elements[clockwise] = elements[clockwise][:, _REVERSED[el_type]]
+
+    dofs = np.arange(1, len(coords)*dofs_per_node + 1).reshape(-1, dofs_per_node)
+    edof = dofs[elements].reshape(len(elements), -1)
+    bdofs = {name: dofs[np.isin(numbers, nodes)].ravel().tolist()
+             for name, nodes in groups.items()}
+
+    return coords, edof, dofs, bdofs, element_markers
+
+
+def _gmsh_elements(model):
+    """
+    Type, node numbers and markers of the elements with the highest dimension in Gmsh.
+    """
+    dim = model.getDimension()
+    el_types = [int(t) for t in model.mesh.getElementTypes(dim)] if dim > 1 else []
+
+    if not el_types:
+        raise ValueError("The file has no surface or volume elements")
+    if len(el_types) > 1 or el_types[0] not in _GMSH_TO_MESHIO:
+        names = [model.mesh.getElementProperties(t)[0] for t in el_types]
+        raise ValueError("The elements must all be of one type: triangles with 3 or 6 nodes, "
+                         "quads with 4 or 8 nodes, tetrahedra with 4 nodes or hexahedra with 8 "
+                         "nodes. The file has " + ", ".join(names))
+
+    el_type = el_types[0]
+    nodes_per_el = _GMSH_TO_MESHIO[el_type][1]
+    elements = []
+    markers = []
+
+    for _, entity in model.getEntities(dim):
+        numbers, nodes = model.mesh.getElementsByType(el_type, entity)
+        groups = [int(g) for g in model.getPhysicalGroupsForEntity(dim, entity)]
+
+        if len(numbers) > 0 and len(groups) > 1:
+            names = [model.getPhysicalName(dim, g) or str(g) for g in groups]
+            raise ValueError("Each element can only belong to one group, but the file has "
+                             "elements that belong to " + " and ".join(names))
+
+        elements.append(nodes.reshape(-1, nodes_per_el))
+        markers.append(np.full(len(numbers), groups[0] if groups else 0))
+
+    return el_type, np.vstack(elements), np.concatenate(markers)
 
 
 # ------------------------------------------------- CALFEM native formats

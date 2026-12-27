@@ -476,6 +476,42 @@ dofs of the number 2 line. We also have the key 20 with a single dof 2
 in this case. If the *dofsPerNode* property in the mesh generator was
 set to 2 the marker 20 would have contained 2 integers.
 
+## Import a mesh from Gmsh
+
+A geometry that is difficult to describe in Python can be drawn and meshed in the Gmsh
+program. Put the boundaries and the materials in physical groups before you save the mesh. In
+the .geo file they look like this:
+
+```text
+Physical Surface("steel", 7) = {1};
+Physical Curve("fixed", 10) = {4};
+Physical Curve("loaded", 20) = {2};
+```
+
+`import_mesh` reads the saved mesh and returns the same five variables as the mesh generator:
+
+``` Python
+import calfem.io as cfio
+
+coords, edof, dofs, bdofs, element_markers = cfio.import_mesh("part.msh", dofs_per_node=2)
+
+bc = np.array([], int)
+bc_val = np.array([])
+bc, bc_val = cfu.apply_bc(bdofs, bc, bc_val, "fixed", 0.0)
+
+f = np.zeros((dofs.size, 1))
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, "loaded", [1000.0, 0.0])
+```
+
+The keys in `bdofs` are the names of the groups. A group without a name gets its number.
+`element_markers` always has the number of the group, here 7 for steel, and 0 for elements
+without a group.
+
+All elements must be of the same type: triangles with 3 or 6 nodes, quads with 4 or 8 nodes,
+tetrahedra with 4 nodes or hexahedra with 8 nodes. If Gmsh leaves some triangles in a mesh
+with quads, choose another recombination algorithm, for example "simple full-quad". For quads
+with 8 nodes, choose incomplete elements.
+
 ## Complete example with a solver
 
 To illustrate the workflow of the mesh generation modules we implement a

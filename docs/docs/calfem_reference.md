@@ -32,6 +32,10 @@ installed package.
 
 ::: calfem.mesh
 
+## Import and export
+
+::: calfem.io
+
 ## Utility functions
 
 ::: calfem.utils

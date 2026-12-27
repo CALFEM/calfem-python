@@ -84,8 +84,11 @@ element loop.
       (`calfem.structured`, `examples/exs_flw_ring.py`)
 - [x] 2.3 [Plots of numbers and markers](docs/design/mesh_plots.md) for nodes, dofs, elements,
       regions and boundaries (`tests/test_mesh_plots.py`)
-- [ ] 2.4 Stable gmsh layer, meshio import and export, and a function for evenly
-      distributed loads along an edge
+- [x] 2.4 [Loads along edges, Gmsh and mesh import](docs/design/edge_loads.md)
+  - [x] `boundary_edof`, `edge2f` and `apply_edge_load` (`examples/exs_pipe_pressure.py`)
+  - [x] Clean up after Gmsh, also after an error (`tests/test_gmsh_session.py`)
+  - [x] `import_mesh` in `calfem.io`, with boundaries and materials. Fixed
+        `export_vtk_stress`, also on `maint/3.6`
 - [ ] 2.5 Decide on the Qt editor
 
 ## Track 3: Notebooks
