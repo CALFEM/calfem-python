@@ -125,6 +125,20 @@ The other changes normally give an error in old scripts:
 Meshes with quads (`el_type` 3 and 16) could have holes in version 3.6.16 and earlier.
 Such a geometry now gets a new mesh without holes. Other meshes are the same as before.
 
+## The Gmsh program is not used
+
+The mesh generator always uses the Python module for Gmsh. `gmsh_exec_path` and
+`additional_options` had no effect in 3.6 unless `use_gmsh_module` was set to `False`. They now
+give a warning, and `use_gmsh_module` is removed. Set options for Gmsh like this instead:
+
+```python
+mesh.gmsh_options["Mesh.Smoothing"] = 5
+```
+
+If a script has opened Gmsh with `gmsh.initialize()`, `create()` now leaves it open, with the
+same model and options as before. Earlier, it was closed. With `mesh.initialize_gmsh = False`
+the new mesh stays in Gmsh as the current model, as before.
+
 ## Changed input to element functions
 
 - The load in `soli8e` is named `eq`, as in the other functions. Change
