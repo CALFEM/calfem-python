@@ -80,7 +80,7 @@ There were no tests of the module.
 | `offset` | **Changes the array `coord` in the script**, and is not used for displaced solids |
 | `elflux`, `elprinc` | Wrong or infinite length when all values are negative |
 | `render_nodes` for displaced solids, `animation` without `figure`, `export_vtk` to a new folder | An error, or no file |
-| vedo 2023.4.6, the oldest version that was allowed | No displaced solids. 2023.5.0 is the first version that works |
+| vedo 2023.4.6, the oldest version that was allowed | No displaced solids. `add_scalar_bar` also fails up to 2024.5.2, so 2025.5.3 is now the oldest version |
 | `draw_mesh` with 2744 elements | 6 s, since each element is an object of its own |
 
 ### The code

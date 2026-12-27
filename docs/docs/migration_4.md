@@ -242,7 +242,7 @@ running `QApplication`, or creates one, like `init_qt_app`.
 
 ## Solids in vis_vedo
 
-`calfem.vis_vedo` needs vedo 2023.5.0 or later. Existing scripts still work, but some figures
+`calfem.vis_vedo` needs vedo 2025.5.3 or later. Existing scripts still work, but some figures
 change:
 
 - **One value for each node was drawn at the wrong nodes** in `draw_displaced_mesh` and
