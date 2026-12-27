@@ -139,6 +139,13 @@ If a script has opened Gmsh with `gmsh.initialize()`, `create()` now leaves it o
 same model and options as before. Earlier, it was closed. With `mesh.initialize_gmsh = False`
 the new mesh stays in Gmsh as the current model, as before.
 
+## Several points and lines in a geometry
+
+- `Geometry.addPoints` is also named `add_points`, and accepts lists. `markers`, `ids` and
+  `elSizes` were ignored in 3.6 and are now used. The method was also named `points`, but
+  `g.points` has always been the dictionary with the points.
+- `Geometry.splines` accepts lists. As before, a third value in a row is the marker of the line.
+
 ## The geometry editor
 
 - `edit_geometry` always returns two values, `None, {}` if the window is empty. The window stays
