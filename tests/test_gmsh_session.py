@@ -31,6 +31,21 @@ def rectangle():
     return g
 
 
+def box():
+    g = cfg.Geometry()
+    for z in [0, 1]:
+        for x, y in [[0, 0], [1, 0], [1, 1], [0, 1]]:
+            g.point([x, y, z])
+    for a, b in [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4],
+                 [0, 4], [1, 5], [2, 6], [3, 7]]:
+        g.line([a, b])
+    for lines in [[0, 1, 2, 3], [4, 5, 6, 7], [0, 9, 4, 8], [1, 10, 5, 9], [2, 11, 6, 10],
+                  [3, 8, 7, 11]]:
+        g.surface(lines)
+    g.volume([0, 1, 2, 3, 4, 5])
+    return g
+
+
 def make_mesh(**arguments):
     return cfm.GmshMesh(rectangle(), **{"el_size_factor": 0.3, **arguments})
 
@@ -149,14 +164,14 @@ def test_keep_the_mesh_in_gmsh(session):
     assert len(gmsh.model.mesh.getNodes()[0]) == len(coords)
 
 
-def test_default_options():
-    """The defaults in the class are the same as in Gmsh"""
-    gmsh.initialize(readConfigFiles=False)
+def test_same_tetrahedra_in_an_open_session():
+    """Gmsh 5 has another default algorithm in 3D than Gmsh 4"""
+    expected = cfm.GmshMesh(box(), el_type=4, el_size_factor=0.3).create()
+    gmsh.initialize()
     try:
-        values = {name: gmsh.option.getNumber(name) for name in cfm.GmshMesh._GMSH_DEFAULTS}
+        assert_same_mesh(cfm.GmshMesh(box(), el_type=4, el_size_factor=0.3).create(), expected)
     finally:
         gmsh.finalize()
-    assert values == cfm.GmshMesh._GMSH_DEFAULTS
 
 
 def test_mesh_in_a_thread():

@@ -216,7 +216,7 @@ class GmshMeshGenerator:
         "hxt": 10,
     }
 
-    # Options that a mesh can change, with the default values in Gmsh
+    # Options that a mesh can change, with the default values in Gmsh 4
 
     _GMSH_DEFAULTS = {
         "Mesh.ElementOrder": 1,
@@ -611,10 +611,13 @@ class GmshMeshGenerator:
         options = [*self._GMSH_DEFAULTS, *self.gmsh_options]
 
         with _gmsh_session(options, keep_model=not self.initialize_gmsh,
-                           remove_signal_handler=self.remove_gmsh_signal_handler) as was_open:
-            if was_open:
-                for name, value in self._GMSH_DEFAULTS.items():
-                    gmsh.option.setNumber(name, value)
+                           remove_signal_handler=self.remove_gmsh_signal_handler):
+
+            # The mesh must not depend on options that the script has set, or on the
+            # default options in the version of Gmsh
+
+            for name, value in self._GMSH_DEFAULTS.items():
+                gmsh.option.setNumber(name, value)
 
             self._generate_mesh(geoFilePath, mshFileName, dim)
 
