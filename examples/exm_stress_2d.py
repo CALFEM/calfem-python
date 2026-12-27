@@ -216,8 +216,13 @@ cfv.draw_mesh(
     edof,
     dofs_per_node=mesh.dofs_per_node,
     el_type=mesh.el_type,
+    color="gray",
     title="Example 6b - Meshing",
 )
+
+# Check that the support (marker 5) and the load (marker 7) are in the right place
+
+cfv.draw_boundary_markers(bdofs, coords, dofs)
 
 cfv.figure()
 cfv.draw_element_values(

@@ -107,6 +107,7 @@ The times were measured with three runs at the same time and are approximate.
 | `exs_bar2_lb.py` | Node, dof and element numbers of a truss. It had no figure before |
 | `exs_flw_ring.py` | Where the named sides are after the nodes have been moved |
 | `exm_stress_2d_materials.py` | Materials, support and load in a mesh from Gmsh |
+| `exm_stress_2d.py` | Support and load in a structured mesh |
 
 The other examples are unchanged. They would show the same thing again.
 
