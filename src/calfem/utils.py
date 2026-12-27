@@ -491,65 +491,267 @@ def apply_force(boundaryDofs, f, marker, value=0.0, dimension=0):
 applyforce = apply_force
 
 
+# Nodes on the sides of an element, for (dimension, nodes in the element). The nodes at
+# the ends come first, then the node in the middle. The sides are counterclockwise in 2D
+
+_ELEMENT_SIDES = {
+    (2, 3): [[0, 1], [1, 2], [2, 0]],
+    (2, 4): [[0, 1], [1, 2], [2, 3], [3, 0]],
+    (2, 6): [[0, 1, 3], [1, 2, 4], [2, 0, 5]],
+    (2, 8): [[0, 1, 4], [1, 2, 5], [2, 3, 6], [3, 0, 7]],
+    (3, 4): [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]],
+    (3, 8): [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4],
+             [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]],
+}
+
+
+def _check_marker(boundary, name, marker):
+    """Raise an error that lists the markers if the marker does not exist."""
+    if marker not in boundary:
+        raise ValueError("The marker %r is not in %s, which has the markers %s"
+                         % (marker, name, ", ".join(repr(m) for m in boundary)))
+
+
+def boundary_edof(edof, coords, dofs, bdofs, marker):
+    """
+    Find the dofs of the element sides on a boundary.
+
+    Use the result like edof, to loop over the sides of a boundary with a load. In 2D the
+    sides have the same direction as the elements, counterclockwise.
+
+    A side is on the boundary if it belongs to only one element and all its nodes have the
+    marker. If two opposite sides of the model have the same marker and there is only one
+    element between them, the short side between them is also included. Use different
+    markers for the two sides in that case.
+
+    Parameters
+    ----------
+    edof : array_like
+        Dofs of the elements, one row for each element. In 2D, triangles with 3 or 6 nodes
+        and quads with 4 or 8 nodes. In 3D, elements with 4 or 8 nodes.
+    coords : array_like
+        Coordinates of the nodes, one row for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    bdofs : dict
+        Dofs on the boundaries, from the mesher.
+    marker : int or str
+        Marker of the boundary.
+
+    Returns
+    -------
+    edges : ndarray
+        Dofs of the sides, one row for each side. The nodes at the ends come first, then
+        the node in the middle for elements with 6 or 8 nodes.
+
+    Raises
+    ------
+    ValueError
+        If the marker does not exist, the boundary has nodes that are not on the outside of
+        the mesh, for example a line between two materials, or the element type is not one
+        of the above.
+
+    See Also
+    --------
+    calfem.core.edge2f : Load vector for one side.
+    apply_edge_load : Evenly distributed load on a boundary, in one call.
+
+    Examples
+    --------
+    Two elements above each other, with the load 6 per unit length on the right side:
+
+    >>> import numpy as np
+    >>> import calfem.core as cfc
+    >>> import calfem.structured as cfst
+    >>> import calfem.utils as cfu
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh([0, 1], [0, 1, 2])
+    >>> edges = cfu.boundary_edof(edof, coords, dofs, bdofs, "right")
+    >>> print(edges)
+    [[2 4]
+     [4 6]]
+    >>> f = np.zeros((dofs.size, 1))
+    >>> ex, ey = cfc.coordxtr(edges, coords, dofs)
+    >>> for eltopo, elx, ely in zip(edges, ex, ey):
+    ...     f[eltopo - 1] += cfc.edge2f(elx, ely, 6)
+    >>> print(f.T)
+    [[0. 3. 0. 6. 0. 3.]]
+    """
+    _check_marker(bdofs, "bdofs", marker)
+
+    edof = np.asarray(edof)
+    dofs_per_node = np.shape(dofs)[1]
+    dim = np.shape(coords)[1]
+    n_nodes = edof.shape[1]//dofs_per_node
+
+    if (dim, n_nodes) not in _ELEMENT_SIDES:
+        raise ValueError("edof has elements with %d nodes in %dD, which boundary_edof can not use"
+                         % (n_nodes, dim))
+
+    # All sides of all elements, with the dofs of the nodes: [side, node, dof]
+    element_sides = np.array(_ELEMENT_SIDES[dim, n_nodes])
+    sides = edof.reshape(-1, n_nodes, dofs_per_node)[:, element_sides]
+    sides = sides.reshape(-1, element_sides.shape[1], dofs_per_node)
+
+    # Sides with all nodes on the boundary. The first dof is used as node number
+    sides = sides[np.isin(sides[:, :, 0], bdofs[marker]).all(axis=1)]
+
+    # A side inside the model is found twice, once from each element
+    nodes = np.sort(sides[:, :, 0], axis=1)
+    _, first, count = np.unique(nodes, axis=0, return_index=True, return_counts=True)
+    sides = sides[np.sort(first[count == 1])]
+
+    if len(sides) == 0 or not np.isin(bdofs[marker], sides).all():
+        raise ValueError(
+            "The boundary %r has nodes that are not on an element side on the outside of the "
+            "mesh. For a load on a line inside the model, use apply_traction_linear_element"
+            % (marker,))
+
+    return sides.reshape(len(sides), -1)
+
+
+def apply_edge_load(edof, coords, dofs, bdofs, f, marker, q):
+    """
+    Apply an evenly distributed load on a boundary of a 2D model.
+
+    The load is integrated along the element sides on the boundary and added to f. The
+    function does the same as this loop:
+
+        edges = cfu.boundary_edof(edof, coords, dofs, bdofs, marker)
+        ex, ey = cfc.coordxtr(edges, coords, dofs)
+
+        for eltopo, elx, ely in zip(edges, ex, ey):
+            f[eltopo - 1] += cfc.edge2f(elx, ely, q)
+
+    Write the loop yourself if the load is different along the boundary.
+
+    Parameters
+    ----------
+    edof : array_like
+        Dofs of the elements, one row for each element. Triangles with 3 or 6 nodes and
+        quads with 4 or 8 nodes.
+    coords : array_like
+        Coordinates of the nodes, one row for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    bdofs : dict
+        Dofs on the boundaries, from the mesher.
+    f : ndarray
+        Load vector, shape (n, 1) or (n,). It is changed by the function.
+    marker : int or str
+        Marker of the boundary.
+    q : float or array_like
+        Load per unit length, with one value for each dof in a node: [qx, qy] for plane
+        stress and plane strain, and the supplied heat for heat flow. For a load per unit
+        area, multiply by the thickness. For a total force, divide by the length of the
+        boundary.
+
+    Raises
+    ------
+    ValueError
+        If q does not have one value for each dof in a node, the model is not in 2D, or
+        boundary_edof can not find the sides.
+
+    See Also
+    --------
+    boundary_edof : Dofs of the element sides on a boundary.
+    calfem.core.edge2f : Load vector for one side.
+
+    Examples
+    --------
+    A total force of 12 downwards on the top side, which has the length 4. The nodes at the
+    ends get half as much as the node in the middle:
+
+    >>> import numpy as np
+    >>> import calfem.structured as cfst
+    >>> import calfem.utils as cfu
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh(
+    ...     [0, 2, 4], [0, 1], dofs_per_node=2)
+    >>> f = np.zeros((dofs.size, 1))
+    >>> cfu.apply_edge_load(edof, coords, dofs, bdofs, f, "top", [0, -12/4])
+    >>> print(f[dofs[3:] - 1, 0])
+    [[ 0. -3.]
+     [ 0. -6.]
+     [ 0. -3.]]
+    """
+    if np.shape(coords)[1] != 2:
+        raise ValueError("coords must have two columns, since apply_edge_load is for 2D models")
+
+    edges = boundary_edof(edof, coords, dofs, bdofs, marker)
+    ex, ey = cfc.coordxtr(edges, np.asarray(coords), np.asarray(dofs))
+
+    _add_edge_loads(edges, ex, ey, f, q, np.shape(dofs)[1])
+
+
+def _add_edge_loads(edges, ex, ey, f, q, dofs_per_node):
+    """Add the load q on each side to f, which has the shape (n, 1) or (n,)."""
+    if np.size(q) != dofs_per_node:
+        raise ValueError("q must have one value for each dof in a node, %d, but has %d"
+                         % (dofs_per_node, np.size(q)))
+
+    for eltopo, elx, ely in zip(edges, ex, ey):
+        fe = cfc.edge2f(elx, ely, q)
+        f[eltopo - 1] += fe.reshape((-1,) + f.shape[1:])
+
+
 def apply_traction_linear_element(boundaryElements, coords, dofs, F, marker, q):
     """
-    Apply traction on part of boundary with marker.
+    Apply an evenly distributed load on lines from the mesh generator in 2D.
 
-    q is added to all boundaryDofs defined by marker. Applicable
-    to 2D problems with 2 dofs per node. The function works with linear
-    line elements. (elm-type 1 in GMSH).
+    Use apply_edge_load for a load on the outside of a model. This function also works for
+    lines inside the model, for example between two materials. It needs the boundary
+    elements, which GmshMesh returns with return_boundary_elements=True.
 
     Parameters
     ----------
     boundaryElements : dict
-        Dictionary with boundary elements, the key is a marker and the values are lists of elements.
+        Boundary elements from the mesh generator. The key is a marker and the values are
+        lists of elements. Lines with 2 and 3 nodes are used. Points are ignored.
     coords : array_like
-        Coordinates matrix
+        Coordinates of the nodes, one row for each node.
     dofs : array_like
-        Dofs matrix
-    F : array_like
-        force matrix.
+        Dofs of the nodes, one row for each node.
+    F : ndarray
+        Load vector, shape (n, 1) or (n,). It is changed by the function.
     marker : int
-        Boundary marker to assign boundary condition.
-    q : array_like
-        Value to assign boundary condition.
-        shape = [qx qy] in global coordinates
+        Marker of the lines.
+    q : float or array_like
+        Load per unit length, with one value for each dof in a node: [qx, qy] for plane
+        stress and plane strain, and the supplied heat for heat flow. For a load per unit
+        area, multiply by the thickness.
 
+    Raises
+    ------
+    ValueError
+        If the marker does not exist or has no lines, q does not have one value for each
+        dof in a node, or the lines are of another type.
+
+    See Also
+    --------
+    apply_edge_load : Load on the outside of a model, for meshes from any mesher.
+    calfem.core.edge2f : Load vector for one element side.
     """
-    if marker not in boundaryElements:
-        print("Error: Boundary marker", marker, "does not exist.")
-        return
-    for element in boundaryElements[marker]:
-        if element['elm-type'] != 1:
-            print("Error: Wrong element type.")
-            return
+    _check_marker(boundaryElements, "boundaryElements", marker)
 
-    q = np.asarray(q).reshape(2, 1)
+    coords = np.asarray(coords)
+    dofs = np.asarray(dofs)
 
-    # Integration points and weights:
-    Xi = [-1/np.sqrt(3), 1/np.sqrt(3)]
-    W = [1, 1]
+    # Element types in Gmsh: 15 is a point, 1 a line with 2 nodes and 8 a line with 3 nodes
+    lines = [element for element in boundaryElements[marker] if element["elm-type"] != 15]
 
-    # Shape functions:
-    def N1(x): return 1-(1+x)/2
-    def N2(x): return (1+x)/2
+    if not lines:
+        raise ValueError("The marker %r has no lines" % (marker,))
 
-    for element in boundaryElements[marker]:
-        # Loop through integration points:
-        f = np.zeros([4, 1])
-        for xi, w in zip(Xi, W):
-            N = np.array([[N1(xi),      0,  N2(xi),       0],
-                          [0, N1(xi),        0, N2(xi)]])
-            # The minus one is since the nodes in node-number-list start at 1...
-            coord = coords[np.array(element['node-number-list'])-1]
-            v1 = coord[0, :]
-            v2 = coord[1, :]
-            J = np.linalg.norm(v1-v2) / 2
-            f += w * N.T @ q * J
+    for element in lines:
+        if element["elm-type"] not in [1, 8]:
+            raise ValueError("The marker %r has elements of type %d in Gmsh. Only lines with 2 "
+                             "and 3 nodes can be used" % (marker, element["elm-type"]))
 
-        # Minus one since dofs start at 1...
-        idx = dofs[np.array(element['node-number-list'])-1, :].flatten()-1
-        F[idx] += f
+    nodes = np.array([element["node-number-list"] for element in lines])
+    edges = dofs[nodes - 1].reshape(len(lines), -1)
+    ex = coords[nodes - 1, 0]
+    ey = coords[nodes - 1, 1]
+
+    _add_edge_loads(edges, ex, ey, F, q, dofs.shape[1])
 
 applyTractionLinearElement = apply_traction_linear_element
 
@@ -610,7 +812,8 @@ def apply_force_total(boundaryDofs, f, marker, value=0.0, dimension=0):
 
     All nodes get the same force. This is not the same as an evenly distributed
     load, where the nodes at the ends of the line get half as much as the others.
-    The total force is right, but there is an error close to the line.
+    The total force is right, but there is an error close to the line. Use
+    apply_edge_load for an evenly distributed load.
     
     Parameters
     ----------

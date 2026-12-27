@@ -22,10 +22,16 @@ sys.path.insert(0, str(src_dir))
 import calfem.check as cfck
 import calfem.core as cfc
 import calfem.structured as cfst
+import calfem.utils as cfu
 import calfem.vis_mpl as cfv
 
-EXAMPLES = {test.name: test for module in (cfc, cfck, cfst, cfv)
-            for test in doctest.DocTestFinder().find(module, module.__name__) if test.examples}
+# These examples use variables that they do not define
+NOT_TESTED = ["calfem.utils.apply_bc_node", "calfem.utils.apply_force_node",
+              "calfem.utils.apply_force_3d"]
+
+EXAMPLES = {test.name: test for module in (cfc, cfck, cfst, cfu, cfv)
+            for test in doctest.DocTestFinder().find(module, module.__name__)
+            if test.examples and test.name not in NOT_TESTED}
 
 
 @pytest.mark.parametrize("name", EXAMPLES)

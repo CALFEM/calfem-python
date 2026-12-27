@@ -234,6 +234,72 @@ coords = np.column_stack((r*np.cos(angle), r*np.sin(angle)))
 The elements must still have their nodes counterclockwise after the move. The complete
 calculation is in `examples/exs_flw_ring.py`.
 
+## Loads along an edge
+
+A load that is evenly distributed along a boundary is added to `f` with one call. Here is a
+plate with the size 4 x 1 and the thickness 0.1, with a pressure on the top side:
+
+``` Python
+t = 0.1
+p = 5000.0
+
+coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh(
+    np.linspace(0, 4, 9), np.linspace(0, 1, 3), dofs_per_node=2)
+
+f = np.zeros((dofs.size, 1))
+q = [0.0, -p*t]
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, "top", q)
+```
+
+`q` is the load per unit length, with one value for each dof in a node. For plane stress it
+is `[qx, qy]`, and a load per unit area is multiplied by the thickness. If you know the total
+force, divide it by the length of the boundary. For heat flow `q` is a number, for example
+`5.0`.
+
+The function works for all meshes in this guide, with the name or the number of the boundary.
+The nodes at the ends get half as much as the nodes between them.
+
+`apply_edge_load` does the same as this loop over the element sides on the boundary, where
+`edge2f` calculates the integral of N^T q along one side:
+
+``` Python
+f = np.zeros((dofs.size, 1))
+
+edges = cfu.boundary_edof(edof, coords, dofs, bdofs, "top")
+ex_edge, ey_edge = cfc.coordxtr(edges, coords, dofs)
+
+for eltopo, elx, ely in zip(edges, ex_edge, ey_edge):
+    fe = cfc.edge2f(elx, ely, q)
+    f[eltopo - 1] += fe
+```
+
+`edges` has one row of dofs for each side, like `edof` has for each element. Write the loop
+yourself when the load is not the same along the boundary. In this example the load
+increases from the left to the right:
+
+``` Python
+f = np.zeros((dofs.size, 1))
+
+for eltopo, elx, ely in zip(edges, ex_edge, ey_edge):
+    x_middle = (elx[0] + elx[1])/2
+    fe = cfc.edge2f(elx, ely, [0.0, -p*t*x_middle/4])
+    f[eltopo - 1] += fe
+```
+
+`examples/exs_pipe_pressure.py` has a pressure on a curved boundary, where the direction is
+different for each side.
+
+| Function | Use it for |
+| --- | --- |
+| `apply_edge_load` | An evenly distributed load on the outside of the model |
+| `boundary_edof` and `edge2f` | Loads that change along the boundary |
+| `apply_traction_linear_element` | A line inside the model, for example between two materials. The mesh needs `return_boundary_elements=True` |
+| `apply_force` | The same force in every node |
+
+`apply_force_total` divides a force equally between the nodes. The total is right, but the
+nodes at the ends get too much, which gives an error close to the load. The error is larger
+if the sides have different length.
+
 ## Required modules for geometry and mesh generation
 
 To use the CALFEM geometry and mesh generation routines, we use the

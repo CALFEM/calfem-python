@@ -129,7 +129,7 @@ def test_ring_example(capsys, monkeypatch):
 
 def test_code_in_the_mesh_guide():
     page = (root_dir / "docs/docs/mesh_guide.md").read_text(encoding="utf-8")
-    section = page[page.index("## Rectangles and boxes"):page.index("## Required modules")]
+    section = page[page.index("## Rectangles and boxes"):page.index("## Loads along an edge")]
     code = re.findall(r"``` Python\n(.*?)```", section, re.DOTALL)
     assert len(code) == 4
     variables = {"np": np, "cfc": cfc, "cfu": cfu, "bc": np.array([], int), "bc_val": np.array([])}

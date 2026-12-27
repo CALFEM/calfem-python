@@ -75,7 +75,10 @@ bc, bcVal = cfu.applybc(bdofs, bc, bcVal, right_support, 0.0, 2)
 
 f = np.zeros([nDofs, 1])
 
-cfu.applyforcetotal(bdofs, f, top_line, -10e5, 2)
+# The total load 10e5 is evenly distributed along the top line
+
+q = [0.0, -10e5/l]
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, top_line, q)
 
 a, r = cfc.solveq(K, f, bc, bcVal)
 

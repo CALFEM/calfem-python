@@ -5751,6 +5751,93 @@ def soli8s(ex, ey, ez, ep, D, ed):
     return es, et, eci
 
 
+def edge2f(ex, ey, q):
+    """
+    Compute the element load vector for an evenly distributed load along an element side.
+
+    The side has 2 nodes in the 3 and 4 node elements, and 3 nodes in the 6 and 8 node
+    elements.
+
+    Parameters
+    ----------
+    ex : array_like
+        x-coordinates of the nodes on the side, [x1, x2] or [x1, x2, x3], where node 3 is
+        between node 1 and 2.
+    ey : array_like
+        y-coordinates of the nodes, [y1, y2] or [y1, y2, y3].
+    q : float or array_like
+        Load per unit length, with one value for each dof in a node: [qx, qy] for plane
+        stress and plane strain, and the supplied heat for heat flow. For a load per unit
+        area, multiply by the thickness.
+
+    Returns
+    -------
+    fe : ndarray
+        Element load vector, shape (n, 1), where n is the number of dofs on the side.
+
+    Raises
+    ------
+    ValueError
+        If the side does not have 2 or 3 nodes.
+
+    See Also
+    --------
+    calfem.utils.boundary_edof : Dofs of the element sides on a boundary.
+    calfem.utils.apply_edge_load : The same load on a whole boundary, in one call.
+
+    Examples
+    --------
+    A side with length 2 and the load 6 in the x-direction. The nodes get half each:
+
+    >>> import calfem.core as cfc
+    >>> fe = cfc.edge2f([1, 1], [0, 2], [6, 0])
+    >>> print(fe.T.round(3))
+    [[6. 0. 6. 0.]]
+
+    In a side with 3 nodes, the node in the middle gets 4/6 of the load:
+
+    >>> fe = cfc.edge2f([1, 1, 1], [0, 2, 1], [6, 0])
+    >>> print(fe.T.round(3))
+    [[2. 0. 2. 0. 8. 0.]]
+
+    With one dof per node, the load is a number:
+
+    >>> print(cfc.edge2f([1, 1], [0, 2], 6).T.round(3))
+    [[6. 6.]]
+    """
+    q = np.array(q, dtype=float).reshape(-1, 1)
+    coords = np.array([ex, ey], dtype=float).reshape(2, -1).T
+
+    n_nodes = len(coords)
+    n_dofs = len(q)         # dofs per node
+
+    if n_nodes not in [2, 3]:
+        raise ValueError("ex and ey must have 2 or 3 nodes, but have %d" % n_nodes)
+
+    fe = np.zeros((n_nodes*n_dofs, 1))
+
+    for xsi, w in gauss_points(n_nodes, 1):
+        # Shape functions and their derivatives with respect to xsi
+        if n_nodes == 2:
+            Ni = np.array([1-xsi, 1+xsi])/2
+            dNr = np.array([-1, 1])/2
+        else:
+            Ni = np.array([xsi*(xsi-1)/2, xsi*(xsi+1)/2, 1-xsi**2])
+            dNr = np.array([xsi-1/2, xsi+1/2, -2*xsi])
+
+        # Length along the side for a step in xsi
+        detJ = np.linalg.norm(dNr @ coords)
+
+        # One row for each dof in a node
+        N = np.zeros((n_dofs, n_nodes*n_dofs))
+        for i in range(n_dofs):
+            N[i, i::n_dofs] = Ni
+
+        fe += N.T @ q * detJ*w
+
+    return fe
+
+
 def assem(edof: ArrayLike, K: Union[NDArray[np.floating], csr_matrix, csc_matrix, lil_matrix], Ke: ArrayLike, f: Optional[ArrayLike] = None, fe: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
     Assemble element matrices Ke (and fe) into the global stiffness matrix K (and global force vector f).

@@ -219,7 +219,10 @@ bc, bcVal = cfu.applybc(bdofs, bc, bcVal, mark_fixed, 0.0)
 
 f = np.zeros([nDofs,1])
 
-cfu.applyforcetotal(bdofs, f, mark_load, value = -10e5, dimension=2)
+# The total load 10e5 is evenly distributed along the upper line, which has length 1
+
+q = [0.0, -10e5/1.0]
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, mark_load, q)
 
 a,r = cfc.spsolveq(K, f, bc, bcVal)
 ```

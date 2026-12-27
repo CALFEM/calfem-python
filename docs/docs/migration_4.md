@@ -154,6 +154,27 @@ Such a geometry now gets a new mesh without holes. Other meshes are the same as 
   `[ptype, t, ir]`, in `plani4`. More values used to be ignored.
 - `beam2de` no longer prints its input.
 
+## Loads along an edge
+
+The new function `apply_edge_load` integrates an evenly distributed load along a boundary,
+see the [mesh guide](mesh_guide.md#loads-along-an-edge). `apply_force_total` is unchanged,
+but it gives the nodes at the ends too much. To get a better result, change
+
+```python
+cfu.apply_force_total(bdofs, f, top_id, -10e5, dimension=2)
+```
+
+to this, where `length` is the length of the boundary:
+
+```python
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, top_id, [0, -10e5/length])
+```
+
+`apply_traction_linear_element` now also works for elements with 8 nodes and for heat flow,
+and ignores marked points on the line. It raises a `ValueError` if it can not apply the load.
+It used to print a message, and the calculation continued without the load. **Check scripts
+that printed "Wrong element type".**
+
 ## One or several elements in plants and flw2ts
 
 `plants` and `flw2ts` in `calfem.core` now use the shape of `ex` to decide if the
