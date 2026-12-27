@@ -240,6 +240,32 @@ layout.addWidget(cfv.figure_widget(fig))
 `calfem.ui.app_instance` no longer takes the argument `useVisVis`. It returns the
 running `QApplication`, or creates one, like `init_qt_app`.
 
+## Solids in vis_vedo
+
+`calfem.vis_vedo` needs vedo 2023.5.0 or later. Existing scripts still work, but some figures
+change:
+
+- **One value for each node was drawn at the wrong nodes** in `draw_displaced_mesh` and
+  `animation` for solids (element types 3 and 4). This is corrected. Values for each element,
+  and values for the nodes of each element, were right.
+- `offset` no longer changes the coordinates in the script. It is now also used for displaced
+  solids.
+- The vectors from `elflux` and `elprinc` are scaled with the largest absolute value. The length
+  was wrong if all values were negative.
+
+`vis_vedo` now also has functions for solids with the same arguments as in `vis_mpl`, for
+tetrahedra with 4 nodes and hexahedra with 8 nodes. `draw_section` and `draw_isosurfaces` show
+the inside of the solid:
+
+```python
+cfv.draw_mesh(coords, edof, dofs_per_node, el_type)
+cfv.draw_section(T, coords, edof, dofs_per_node, el_type, point=[0, 0.5, 0], normal=[0, -1, 0])
+```
+
+`draw_mesh(edof, coord, dof, element_type)` can still be used. Note that the two orders have
+different element types: a hexahedron is `el_type=5`, as in Gmsh, but `element_type=4`.
+`examples/exv6.py` shows the functions.
+
 ## From solver to an element loop
 
 `Plan2DSolver` and `Flow2DSolver` hid the assembly. Write the steps out:
