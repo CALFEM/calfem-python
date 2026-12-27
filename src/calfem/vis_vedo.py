@@ -8,6 +8,8 @@ Module for 3D visualization in CALFEM using Vedo (https://vedo.embl.es/)
 @author: Andreas Åmand
 """
 
+import os
+
 import numpy as np
 import vedo as v
 import vtk
@@ -73,22 +75,22 @@ class VedoMainWindow():
         self.plt = {}
 
         # Variables for handeling main objects to render
-        self.geometries = [[]]
-        self.meshes = [[]]
-        self.nodes = [[]]
+        self.geometries = []
+        self.meshes = []
+        self.nodes = []
 
         # Variables for handeling optional objects to render
-        self.msg = [[]]
-        self.proj = [[]]
-        self.rulers = [[]]
-        self.vectors = [[]]
-        self.dia_lines = [[]]
-        self.dia_points = [[]]
-        self.dia_axes = [[]]
+        self.msg = []
+        self.proj = []
+        self.rulers = []
+        self.vectors = []
+        self.dia_lines = []
+        self.dia_points = []
+        self.dia_axes = []
 
         # Variables for handeling animations
-        self.keyframes = [[]]
-        self.keyframe_dict = [[]]
+        self.keyframes = []
+        self.keyframe_dict = []
         self.loop = None
         self.dt = 500 #milliseconds
 
@@ -106,6 +108,26 @@ class VedoMainWindow():
         #v.settings.default_font = 'Courier'
         #v.settings.default_font = 'Comae'
         #v.settings.default_font = 'Calco'
+
+        self.select_figure(0)
+
+    def select_figure(self, fig):
+        """
+        Routine for choosing the figure to add objects to. The first figure has index 0.
+        NOTE: not to be run by a user
+        """
+        self.fig = fig
+
+        while len(self.meshes) <= fig:
+            for objects in (self.geometries, self.meshes, self.nodes, self.msg, self.proj,
+                            self.rulers, self.vectors, self.dia_lines, self.dia_points,
+                            self.dia_axes, self.keyframes, self.keyframe_dict):
+                objects.append([])
+
+            self.bg.append('white')
+            self.mode_2D.append(False)
+            self.mode_hover.append(False)
+            self.mode_anim.append(False)
 
     def click(self,evt):
         """
@@ -133,30 +155,11 @@ class VedoMainWindow():
         NOTE: not to be run by a user
         """
 
-        while len(self.meshes) < self.fig + 1:
-            self.geometries.append([])
-            self.meshes.append([])
-            self.nodes.append([])
+        # Draw without a window, for tests. The small axes in the corner need a window
+        no_window = "CFV_NO_BLOCK" in os.environ
+        window_opts = dict(axes=0 if no_window else 4, offscreen=no_window)
 
-            self.msg.append([])
-            self.proj.append([])
-            self.rulers.append([])
-            self.vectors.append([])
-
-            self.dia_lines.append([])
-            self.dia_points.append([])
-            self.dia_axes.append([])
-
-            self.keyframes.append([])
-            self.keyframe_dict.append([])
-
-        while len(self.mode_2D) < self.fig + 1:
-            self.bg.append('w')
-            self.mode_2D.append(False)
-            self.mode_hover.append(False)
-            self.mode_anim.append(False)
-
-        for plot in range(self.rendered, self.fig+1):
+        for plot in range(self.rendered, len(self.meshes)):
             if self.mode_2D[plot] is True:
                 pp = True
                 mode = 5
@@ -166,9 +169,9 @@ class VedoMainWindow():
             
             if self.mode_anim[plot] == True:
                 v.settings.immediate_rendering = True
-                opts = dict(axes=4, interactive=0, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
-                keyframes = self.keyframes[self.fig]
-                keyframe_dict = self.keyframe_dict[self.fig]
+                opts = dict(**window_opts, interactive=0, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
+                keyframes = self.keyframes[plot]
+                keyframe_dict = self.keyframe_dict[plot]
                 nmesh = len(keyframes)
                 plt = v.Plotter(**opts)
 
@@ -183,17 +186,17 @@ class VedoMainWindow():
 
 
                 for j in range(len(self.msg[plot])):
-                    if self.bg[self.fig] == 'black':
+                    if self.bg[plot] == 'black':
                         self.msg[plot][j].c('w')
                     plt.add(self.msg[plot][j])
 
                 for j in range(len(self.proj[plot])):
-                    if self.bg[self.fig] == 'black':
+                    if self.bg[plot] == 'black':
                         self.proj[plot][j].c('w')
                     plt.add(self.proj[plot][j])
 
                 for j in range(len(self.rulers[plot])):
-                    if self.bg[self.fig] == 'black':
+                    if self.bg[plot] == 'black':
                         self.rulers[plot][j].c('w')
                     plt.add(self.rulers[plot][j])
 
@@ -204,12 +207,12 @@ class VedoMainWindow():
                     plt.add(self.dia_lines[plot][j])
 
                 for j in range(len(self.dia_points[plot])):
-                    if self.bg[self.fig] == 'black':
+                    if self.bg[plot] == 'black':
                         self.dia_points[plot][j].c('w')
                     plt.add(self.dia_points[plot][j])
 
                 for j in range(len(self.dia_axes[plot])):
-                    if self.bg[self.fig] == 'black':
+                    if self.bg[plot] == 'black':
                         lst = self.dia_axes[plot][j].unpack()
                         for k in lst:
                             k.c('w')
@@ -224,7 +227,8 @@ class VedoMainWindow():
                     
                     for key, val in keyframe_dict[0].items():
 
-                        time.sleep(self.dt/1000)
+                        if not no_window:
+                            time.sleep(self.dt/1000)
                         for i in range(nmesh):
                             plt.pop()
                         
@@ -236,22 +240,22 @@ class VedoMainWindow():
 
                         if escaped: break
 
-                    if escaped: break  # if ESC is hit during the loop
+                    if escaped or no_window: break  # if ESC is hit during the loop
 
                 plt.close()
                 v.settings.immediate_rendering = False
 
             
             else:
-                if self.bg[self.fig] != 'white':
-                    opts = dict(bg=self.bg[self.fig], mode=mode, axes=4, interactive=False, new=True, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
-                    if self.bg[self.fig] == 'black':
+                if self.bg[plot] != 'white':
+                    opts = dict(bg=self.bg[plot], mode=mode, **window_opts, interactive=False, new=True, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
+                    if self.bg[plot] == 'black':
                         self.click_msg.c('w')
                         for j in range(len(self.geometries[plot])):
                             for k in range(len(self.geometries[plot][j])):
                                 self.geometries[plot][j][k].c('w')
                 else:
-                    opts = dict(mode=mode, axes=4, interactive=False, new=True, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
+                    opts = dict(mode=mode, **window_opts, interactive=False, new=True, title=f'Figure {plot+1} - CALFEM vedo visualization tool')
                 plt = v.show(self.geometries[plot], self.meshes[plot], self.nodes[plot], self.click_msg, **opts)
                 plt.parallel_projection(value=pp)
 
@@ -263,17 +267,17 @@ class VedoMainWindow():
             self.plt[f'Figure {plot+1} - CALFEM vedo visualization tool'] = plt
 
             for j in range(len(self.msg[plot])):
-                if self.bg[self.fig] == 'black':
+                if self.bg[plot] == 'black':
                     self.msg[plot][j].c('w')
                 plt.add(self.msg[plot][j])
 
             for j in range(len(self.proj[plot])):
-                if self.bg[self.fig] == 'black':
+                if self.bg[plot] == 'black':
                     self.proj[plot][j].c('w')
                 plt.add(self.proj[plot][j])
 
             for j in range(len(self.rulers[plot])):
-                if self.bg[self.fig] == 'black':
+                if self.bg[plot] == 'black':
                     self.rulers[plot][j].c('w')
                 plt.add(self.rulers[plot][j])
 
@@ -284,12 +288,12 @@ class VedoMainWindow():
                 plt.add(self.dia_lines[plot][j])
 
             for j in range(len(self.dia_points[plot])):
-                if self.bg[self.fig] == 'black':
+                if self.bg[plot] == 'black':
                     self.dia_points[plot][j].c('w')
                 plt.add(self.dia_points[plot][j])
 
             for j in range(len(self.dia_axes[plot])):
-                if self.bg[self.fig] == 'black':
+                if self.bg[plot] == 'black':
                     lst = self.dia_axes[plot][j].unpack()
                     for k in lst:
                         k.c('w')
@@ -494,11 +498,9 @@ def draw_mesh(
     app = init_app()
     plot_window = VedoPlotWindow.instance().plot_window
 
-    if np.size(coord, axis = 1) == 1:
-        coord = np.append(coord, np.zeros((np.size(coord, axis = 0),1)), axis=1)
-        coord = np.append(coord, np.zeros((np.size(coord, axis = 0),1)), axis=1)
-    elif np.size(coord, axis = 1) == 2:
-        coord = np.append(coord, np.zeros((np.size(coord, axis = 0),1)), axis=1)
+    edof = np.asarray(edof)
+    dof = np.asarray(dof)
+    coord = vdu.coordinates_3d(coord) + np.asarray(offset)
 
     if 1 <= element_type <= 6:
         nel, ndof_per_el, nnode, ndim, ndof, ndof_per_n = vdu.check_input(edof,coord,dof,element_type,nseg=nseg)
@@ -521,8 +523,6 @@ def draw_mesh(
         ncoord = np.size(coord, axis = 0)
         nel = np.size(edof, axis = 0)
         elements = []
-
-        coord[:] += offset
 
         if element_type == 5:
             for i in range(nel):
@@ -609,8 +609,6 @@ def draw_mesh(
 
         meshes = []
         nel = np.size(edof, axis = 0)
-
-        coord[:] += offset
 
         for i in range(nel):
             eq_dict = {}
@@ -753,13 +751,18 @@ def draw_displaced_mesh(
     app = init_app()
     plot_window = VedoPlotWindow.instance().plot_window
 
+    # One row for each element or node, except for elements with a length
     values = scalars
+    if values is not None:
+        values = np.asarray(values, dtype=float)
+        if element_type in (1, 2, 5):
+            values = values.ravel()
+        elif values.ndim == 1:
+            values = values.reshape(-1, 1)
 
-    if np.size(coord, axis = 1) == 1:
-        coord = np.append(coord, np.zeros((np.size(coord, axis = 0),1)), axis=1)
-        coord = np.append(coord, np.zeros((np.size(coord, axis = 0),1)), axis=1)
-    elif np.size(coord, axis = 1) == 2:
-        coord = np.append(coord, np.zeros((np.size(coord, axis = 0),1)), axis=1)
+    edof = np.asarray(edof)
+    dof = np.asarray(dof)
+    coord = vdu.coordinates_3d(coord) + np.asarray(offset)
 
     if 1 <= element_type <= 6:
         if a is None and values is None:
@@ -795,7 +798,6 @@ def draw_displaced_mesh(
     if element_type == 1 or element_type == 2 or element_type == 5:
         ndof = np.size(dof, axis = 0)*np.size(dof, axis = 1)
         ncoord = np.size(coord, axis = 0)
-        coord[:] += offset
         def_coord = np.zeros([ncoord,3])
 
         if vmin == None and vmax == None:
@@ -962,8 +964,6 @@ def draw_displaced_mesh(
     # Elements w/ a volume/surface (flow, solid & plate)
     elif element_type == 3 or element_type == 4 or element_type == 6:
         ex,ey,ez = cfc.coordxtr(edof,coord,dof)
-        coord[:] += offset
-
         ed = cfc.extract_eldisp(edof,a)
         if element_type == 3:
             if val != 'nodal_values_by_el':
@@ -980,7 +980,7 @@ def draw_displaced_mesh(
         elif element_type == 6:
             coord2, topo, node_dofs, a_node, test = vdu.convert_to_node_topo(edof,ex,ey,ez,ed,ignore_first=False)
             def_coord = coord2
-            def_coord[:,2] = a_node[:,0]*def_scale
+            def_coord[:,2] = a_node[:,0]*def_scale + offset[2]
 
         if element_type == 3 or element_type == 4:
             ct = vtk.VTK_HEXAHEDRON
@@ -995,7 +995,8 @@ def draw_displaced_mesh(
             elif val and val == 'nodal_values_by_el':
                 ug.pointdata[scalar_title] = np.ravel(vdu.convert_nodal_values(edof,topo,dof,values))
             elif val and val == 'nodal_values':
-                ug.pointdata[scalar_title] = np.ravel(values)
+                # The nodes of the grid are not in the same order as in coord
+                ug.pointdata[scalar_title] = np.ravel(values)[vdu.node_rows(node_dofs, dof)]
 
             mesh = ug.tomesh(fill=True).alpha(alpha)
 
@@ -1032,14 +1033,15 @@ def draw_displaced_mesh(
         if only_ret == False:
 
             if render_nodes == True:
+                # The nodes in the same order as in coord
+                node_coord = coord.copy()
+                node_coord[vdu.node_rows(node_dofs, dof)] = def_coord
                 if element_type == 3:
-                    nodes = vdu.get_node_elements(def_coord,scale,alpha,dof,dofs_per_node=1)
+                    nodes = vdu.get_node_elements(node_coord,scale,alpha,dof,dofs_per_node=1)
                 elif element_type == 4 or element_type == 6:
-                    nodes = vdu.get_node_elements(def_coord,scale,alpha,dof,dofs_per_node=3)
-                plot_window.meshes[plot_window.fig].extend(elements)
+                    nodes = vdu.get_node_elements(node_coord,scale,alpha,dof,dofs_per_node=3)
                 plot_window.nodes[plot_window.fig].extend(nodes)
-            else:
-                plot_window.meshes[plot_window.fig].append(mesh)
+            plot_window.meshes[plot_window.fig].append(mesh)
 
         return mesh
 
@@ -1122,7 +1124,9 @@ def animation(
 
     nnode = np.size(coord,0)
 
-    values = scalars
+    values = None if scalars is None else np.asarray(scalars, dtype=float)
+    if a is not None:
+        a = np.asarray(a, dtype=float)
 
     if element_type == 1 or element_type == 3:
         ndof_per_n = 1
@@ -1547,7 +1551,7 @@ def elprinc(ex,ey,ez,val,vec,ed=None,scale=.1, colormap = 'jet', unit='Pa'):
     nel = np.size(ex,0)
     n = int((np.size(val,0)*np.size(val,1))/np.size(ex,0))
 
-    upd_scale = (1/np.max(val))*scale
+    upd_scale = scale/np.max(np.abs(val))
 
     if ed is None:
         ed = np.zeros((nel,3))
@@ -1593,7 +1597,8 @@ def elflux(ex,ey,ez,vec,ed=None,scale=.1, colormap = 'jet', unit='W/m^2'):
     plot_window = VedoPlotWindow.instance().plot_window
 
     nel = np.size(ex,0)
-    upd_scale = (1/np.max(vec))*scale
+    lengths = np.linalg.norm(vec, axis=1)
+    upd_scale = scale/np.max(lengths)
 
     if ed is None:
         ed = np.zeros((nel,3))
@@ -1601,11 +1606,11 @@ def elflux(ex,ey,ez,vec,ed=None,scale=.1, colormap = 'jet', unit='W/m^2'):
     points = []
     vectors = []
     text = []
-    vmin = np.min(vec)
-    vmax = np.max(vec)
+    vmin = np.min(lengths)
+    vmax = np.max(lengths)
     values = []
     for i in range(nel):
-        flux_tot = np.sqrt(vec[i,0]**2 + vec[i,1]**2 + vec[i,2]**2)
+        flux_tot = lengths[i]
         points.append([np.average(ex[i])+ed[i,0], np.average(ey[i])+ed[i,1], np.average(ez[i])+ed[i,2]])
         text.append(f'Flux at El. {i+1}: {np.round(flux_tot,3)} {unit}')
         values.append([flux_tot,flux_tot,flux_tot,flux_tot,flux_tot,flux_tot])
@@ -1652,7 +1657,7 @@ def import_mat(file,list=None):
 
 def export_vtk(file, meshes):
     """
-    Routine for exporting to VTK (ParaView).
+    Routine for exporting to VTK (ParaView). The folder is created if it does not exist.
 
     :param str file: File name for export (without .vtk-file type)
     :param list meshes: List of mesh actors or single mesh actor
@@ -1662,6 +1667,10 @@ def export_vtk(file, meshes):
     else:
         mesh = meshes
     
+    folder = os.path.dirname(file)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+
     v.write(mesh, file+".vtk")
 
 
@@ -1687,38 +1696,7 @@ def figure(fig,bg='white',flat=False,hover=False):
     if fig < 1:
         raise ValueError("figure: Please give a positive integer (> 0)")
     else:
-        plot_window.fig = fig - 1
-
-    #print("Selecting figure ",fig)
-    if fig > 1:
-        while len(plot_window.meshes) < plot_window.fig + 1:
-            plot_window.geometries.append([])
-            plot_window.meshes.append([])
-            plot_window.nodes.append([])
-
-            plot_window.msg.append([])
-            plot_window.proj.append([])
-            plot_window.rulers.append([])
-            plot_window.vectors.append([])
-
-            plot_window.dia_lines.append([])
-            plot_window.dia_points.append([])
-            plot_window.dia_axes.append([])
-
-            plot_window.keyframes.append([])
-            plot_window.keyframe_dict.append([])
-
-        while len(plot_window.mode_2D) < plot_window.fig + 1:
-            plot_window.bg.append(bg)
-            plot_window.mode_2D.append(False)
-            plot_window.mode_hover.append(False)
-            plot_window.mode_anim.append(False)
-
-    elif fig == 1:
-        plot_window.bg.append(bg)
-        plot_window.mode_2D.append(False)
-        plot_window.mode_hover.append(False)
-        plot_window.mode_anim.append(False)
+        plot_window.select_figure(fig - 1)
 
     plot_window.bg[fig-1] = bg
 

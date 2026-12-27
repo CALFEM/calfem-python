@@ -74,7 +74,7 @@ pyqt6 = [ "qtpy>=2.3", "PyQt6>=6.5" ]
 pyside6 = [ "qtpy>=2.3", "PySide6>=6.5" ]
 pyvtk = [ "pyvtk>=0.5.18" ]
 qtpy = [ "qtpy>=2.3" ]
-vedo = [ "vedo>=2023.4.6" ]
+vedo = [ "vedo>=2023.5.0" ]
 vtk = [ "vtk>=9.2" ]
 
 # For development

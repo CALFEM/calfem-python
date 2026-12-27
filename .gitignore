@@ -53,3 +53,4 @@ test_examples.log
 examples/*.vtu
 examples/*.html
 /tests/__pycache__
+examples/export/

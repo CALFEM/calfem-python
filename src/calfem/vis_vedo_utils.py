@@ -199,6 +199,34 @@ def get_coord_from_edof(edof_row,dof,element_type):
     return np.array(coords)
 
 
+def coordinates_3d(coord):
+    """
+    Routine to get a new array with x-, y- and z-coordinates for each node.
+
+    :param array coord: Nodal coordinates [number of nodes x 1-3]
+
+    :return array coord: Nodal coordinates [number of nodes x 3]
+    """
+    coord = np.asarray(coord, dtype=float)
+    coord_3d = np.zeros((len(coord), 3))
+    coord_3d[:, :coord.shape[1]] = coord
+    return coord_3d
+
+def node_rows(node_dofs, dof):
+    """
+    Routine to find the nodes from convert_to_node_topo in dof and coord.
+
+    :param array node_dofs: Dofs for each node from convert_to_node_topo
+    :param array dof: Global degrees of freedom [number of nodes x degrees of freedom per node]
+
+    :return array rows: The row in dof and coord for each node
+    """
+    row_of_dof = {}
+    for row, dofs in enumerate(np.asarray(dof)):
+        for d in dofs:
+            row_of_dof[d] = row
+    return np.array([row_of_dof[dofs[0]] for dofs in node_dofs])
+
 def get_a_from_coord(coord_row_num,num_of_deformations,a,scale=1):
     """
     Routine to get node displacements based on coordinates.
@@ -413,7 +441,7 @@ def check_input(edof,coord,dof,element_type,a=None,values=None,nseg=None):
                 raise ValueError(element_name + " element: Invalid number of element-/nodal scalars, please make sure the number of scalar values correspond to total number of elements/nodes")
             
         else:
-            number_of_values = np.size(values, axis=0)*np.size(values, axis=1)
+            number_of_values = np.size(values)
 
             if number_of_values == number_of_elements:
                 val = 'el_values'
