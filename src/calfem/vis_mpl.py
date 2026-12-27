@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import matplotlib.collections
 import matplotlib.path as mpp
 import matplotlib.patches as patches
+import matplotlib.patheffects as patheffects
 import matplotlib as mpl
 import matplotlib.tri as tri
 
@@ -313,31 +314,38 @@ def draw_mesh(
     show_nodes=False,
 ):
     """
-    Draws wire mesh of model in 2D or 3D. Returns the Mesh object that represents
-    the mesh.
-    
+    Draw the lines of a mesh in the current axes. A mesh in 3D is drawn seen from above.
+
     Parameters
     ----------
     coords : ndarray
-        An N-by-2 or N-by-3 array. Row i contains the x,y,z coordinates of node i.
+        Coordinates of the nodes, one row [x, y] or [x, y, z] for each node.
     edof : ndarray
-        An E-by-L array. Element topology. (E is the number of elements and L is the number of dofs per element)
-    dofs_per_nodes : int
-        Integer. Dofs per node.
+        Dofs of the elements, one row for each element.
+    dofs_per_node : int
+        Number of dofs in each node.
     el_type : int
-        Integer. Element Type. See Gmsh manual for details. Usually 2 for triangles or 3 for quadrangles.
-    axes : matplotlib.axes.Axes, optional
-        Matplotlib Axes. The Axes where the model will be drawn. If unspecified the current Axes will be used, or a new Axes will be created if none exist.
-    axes_adjust : bool, optional
-        Boolean. True if the view should be changed to show the whole model. Default True.
+        Element type, the same numbers as in Gmsh. Usually 2 for triangles or 3 for quads.
     title : str, optional
-        String. Changes title of the figure. Default "Mesh".
+        Title of the figure.
     color : tuple or str, optional
-        3-tuple or char. Color of the wire. Defaults to black (0,0,0). Can also be given as a character in 'rgbycmkw'.
+        Color of the lines.
     face_color : tuple or str, optional
-        3-tuple or char. Color of the faces. Defaults to white (1,1,1). Parameter filled must be True or faces will not be drawn at all.
+        Color of the elements, if filled is True.
+    node_color : tuple or str, optional
+        Color of the nodes, if show_nodes is True.
     filled : bool, optional
-        Boolean. Faces will be drawn if True. Otherwise only the wire is drawn. Default False.
+        True to fill the elements with face_color.
+    show_nodes : bool, optional
+        True to draw a dot at each node.
+
+    See Also
+    --------
+    draw_node_numbers : Draw the node numbers.
+    draw_dof_numbers : Draw the dof numbers.
+    draw_element_numbers : Draw the element numbers.
+    draw_boundary_markers : Draw the marker of each boundary.
+    draw_element_markers : Draw the marker of each region.
     """
 
     verts, faces, vertices_per_face, is_3d = ce2vf(coords, edof, dofs_per_node, el_type)
@@ -462,6 +470,374 @@ def draw_elements(
         ax.set(title=title)
 
 
+_MARKER_COLORS = [
+    "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"
+]
+
+# Matplotlib needs several seconds to draw this many numbers
+_MAX_NUMBERS = 2000
+
+
+def _plane_coords(coords):
+    """Check that coords has one row [x, y] for each node."""
+    coords = np.asarray(coords, dtype=float)
+    if coords.ndim != 2 or coords.shape[1] != 2:
+        raise ValueError(
+            "coords must have one row [x, y] for each node, but has the shape %s. "
+            "3D meshes can not be drawn with numbers." % (coords.shape,))
+    return coords
+
+
+def _plane_elements(ex, ey):
+    """Check that ex and ey have the same shape, with one row for each element."""
+    ex = np.atleast_2d(np.asarray(ex, dtype=float))
+    ey = np.atleast_2d(np.asarray(ey, dtype=float))
+    if ex.shape != ey.shape:
+        raise ValueError("ex and ey must have the same shape, but have %s and %s"
+                         % (ex.shape, ey.shape))
+    return ex, ey
+
+
+def _node_dofs(dofs, coords):
+    """Check that dofs has one row for each node."""
+    dofs = np.asarray(dofs)
+    if dofs.ndim == 1:
+        dofs = dofs.reshape(-1, 1)
+    if len(dofs) != len(coords):
+        raise ValueError("dofs must have one row for each node in coords, but has %d rows "
+                         "for %d nodes" % (len(dofs), len(coords)))
+    return dofs
+
+
+def _chosen_numbers(numbers, count, name):
+    """The numbers to draw, all from 1 to count if numbers is None."""
+    if numbers is None:
+        numbers = np.arange(1, count + 1)
+    numbers = np.atleast_1d(np.asarray(numbers))
+    if numbers.size == 0:
+        return numbers.astype(int)
+    if numbers.dtype.kind not in "iu" or numbers.min() < 1 or numbers.max() > count:
+        raise ValueError("%s must be integers from 1 to %d" % (name, count))
+    if len(numbers) > _MAX_NUMBERS:
+        raise ValueError("%d numbers are too many to draw. Use %s to choose at most %d of them."
+                         % (len(numbers), name, _MAX_NUMBERS))
+    return numbers
+
+
+def _draw_text(string, x, y, offset=(0, 0), **kwargs):
+    """Draw text at a distance in points from x, y. It is hidden if x, y is outside the axes."""
+    plt.gca().annotate(string, (x, y), xytext=offset, textcoords="offset points",
+                       annotation_clip=True, **kwargs)
+
+
+def _draw_marker_label(marker, x, y, color, font_size, offset=(0, 0)):
+    """Draw the marker in a box with a coloured frame."""
+    _draw_text(str(marker), x, y, offset, ha="center", va="center", fontsize=font_size,
+               zorder=8, bbox=dict(boxstyle="round,pad=0.25", facecolor="white",
+                                   edgecolor=color, linewidth=1.5))
+
+
+def _draw_node_texts(coords, nodes, texts, offset, align, dot_color, color, font_size):
+    """Draw a dot and a text at each node."""
+    ax = plt.gca()
+    x, y = coords[nodes - 1].T
+    ax.plot(x, y, "o", markersize=3, color=dot_color, zorder=5)
+    # A white outline makes the text readable on top of the lines
+    outline = [patheffects.withStroke(linewidth=2.5, foreground="white")]
+    for xn, yn, string in zip(x, y, texts):
+        _draw_text(string, xn, yn, offset, ha="left", va=align, color=color,
+                   fontsize=font_size, zorder=7, path_effects=outline)
+    ax.set_aspect("equal")
+
+
+def draw_node_numbers(coords, nodes=None, color="black", font_size=9):
+    """
+    Draw a dot and the node number at each node.
+
+    Draw the mesh first, with draw_mesh or eldraw2. Numbers outside the axes are not
+    drawn, so zoom in to read the numbers in a large mesh.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] for each node.
+    nodes : array_like, optional
+        The node numbers to draw, starting with 1. All nodes if not given.
+    color : tuple or str, optional
+        Color of the numbers and dots.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, a node does not exist or there are more than 2000 numbers.
+
+    See Also
+    --------
+    draw_dof_numbers : Draw the dof numbers.
+    draw_element_numbers : Draw the element numbers.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_mpl as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh([0, 1, 2], [0, 1])
+    >>> cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=3)
+    >>> cfv.draw_node_numbers(coords)
+    """
+    coords = _plane_coords(coords)
+    nodes = _chosen_numbers(nodes, len(coords), "nodes")
+    _draw_node_texts(coords, nodes, [str(n) for n in nodes], (4, 3), "bottom",
+                     color, color, font_size)
+
+
+def draw_dof_numbers(coords, dofs, nodes=None, color="#1757ac", font_size=8):
+    """
+    Draw the dof numbers of each node, below the node.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    nodes : array_like, optional
+        The nodes to draw dof numbers for, starting with 1. All nodes if not given.
+    color : tuple or str, optional
+        Color of the numbers.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, dofs does not have one row for each node, a node does not
+        exist or there are more than 2000 nodes.
+
+    See Also
+    --------
+    draw_node_numbers : Draw the node numbers.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_mpl as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh(
+    ...     [0, 1, 2], [0, 1], dofs_per_node=2)
+    >>> cfv.draw_mesh(coords, edof, dofs_per_node=2, el_type=3)
+    >>> cfv.draw_dof_numbers(coords, dofs)
+    """
+    coords = _plane_coords(coords)
+    dofs = _node_dofs(dofs, coords)
+    nodes = _chosen_numbers(nodes, len(coords), "nodes")
+    texts = [", ".join(str(dof) for dof in dofs[n - 1]) for n in nodes]
+    _draw_node_texts(coords, nodes, texts, (4, -3), "top", "black", color, font_size)
+
+
+def draw_element_numbers(ex, ey, elements=None, color="black", font_size=9):
+    """
+    Draw the element number in a circle in the middle of each element.
+
+    The number of a bar or beam is a little closer to the first node, so that the numbers
+    of two crossing bars are not on top of each other.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Coordinates of the element nodes, one row for each element.
+    elements : array_like, optional
+        The element numbers to draw, starting with 1. All elements if not given.
+    color : tuple or str, optional
+        Color of the numbers and circles.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If ex and ey have different shapes, an element does not exist or there are more
+        than 2000 numbers.
+
+    See Also
+    --------
+    draw_node_numbers : Draw the node numbers.
+    draw_element_markers : Draw the marker of each region.
+
+    Examples
+    --------
+    >>> import calfem.vis_mpl as cfv
+    >>> ex = [[0, 0], [0, 4], [4, 4]]
+    >>> ey = [[0, 3], [3, 3], [3, 0]]
+    >>> cfv.eldraw2(ex, ey)
+    >>> cfv.draw_element_numbers(ex, ey)
+    """
+    ex, ey = _plane_elements(ex, ey)
+    elements = _chosen_numbers(elements, len(ex), "elements")
+
+    if ex.shape[1] == 2:
+        x = 0.6*ex[:, 0] + 0.4*ex[:, 1]
+        y = 0.6*ey[:, 0] + 0.4*ey[:, 1]
+    else:
+        x = ex.mean(axis=1)
+        y = ey.mean(axis=1)
+
+    for n in elements:
+        _draw_text(str(n), x[n - 1], y[n - 1], ha="center", va="center",
+                   color=color, fontsize=font_size, zorder=6,
+                   bbox=dict(boxstyle="circle,pad=0.2", facecolor="white",
+                             edgecolor=color, linewidth=0.7))
+
+
+def draw_boundary_markers(bdofs, coords, dofs, markers=None, font_size=10):
+    """
+    Draw the nodes on each boundary in one color, and a label with the marker.
+
+    A corner that belongs to two boundaries gets a dot with two colors. There are eight
+    colors, which are used again if there are more markers.
+
+    Parameters
+    ----------
+    bdofs : dict
+        Dofs on the boundary for each marker.
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    markers : list, optional
+        The markers to draw. All markers if not given, except marker 0, which has the
+        lines without a marker in a mesh from Gmsh.
+    font_size : float, optional
+        Size of the labels in points.
+
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, dofs does not have one row for each node or a marker is not
+        in bdofs.
+
+    See Also
+    --------
+    draw_element_markers : Draw the marker of each region.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_mpl as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh([0, 1, 2], [0, 1])
+    >>> cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=3)
+    >>> cfv.draw_boundary_markers(bdofs, coords, dofs, markers=["left", "right"])
+    """
+    coords = _plane_coords(coords)
+    dofs = _node_dofs(dofs, coords)
+
+    if markers is None:
+        markers = [marker for marker in bdofs if marker != 0]
+    elif isinstance(markers, str) or np.ndim(markers) == 0:
+        markers = [markers]
+
+    for marker in markers:
+        if marker not in bdofs:
+            raise ValueError("markers has %r, which is not in bdofs. It has %s"
+                             % (marker, list(bdofs)))
+
+    # The nodes that have at least one dof on the boundary
+    on_boundary = [np.isin(dofs, bdofs[marker]).any(axis=1) for marker in markers]
+
+    # Number of boundaries that are not drawn yet at each node. The first one gets the
+    # largest dot, so that all colors are seen
+    remaining = np.sum(on_boundary, axis=0)
+
+    ax = plt.gca()
+
+    for i, (marker, nodes) in enumerate(zip(markers, on_boundary)):
+        if not nodes.any():
+            continue
+
+        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
+        points = coords[nodes]
+        diameter = 7 + 5*(remaining[nodes] - 1)
+        ax.scatter(points[:, 0], points[:, 1], s=diameter**2, color=color, linewidths=0,
+                   zorder=4 + i/len(markers))
+        remaining[nodes] -= 1
+
+        # The label is between two nodes near the middle of the boundary
+        distance = np.linalg.norm(points - points.mean(axis=0), axis=1)
+        middle = points[np.argmin(distance)]
+        nearest = np.argsort(np.linalg.norm(points - middle, axis=1))[:2]
+        x, y = points[nearest].mean(axis=0)
+        _draw_marker_label(marker, x, y, color, font_size)
+
+    ax.set_aspect("equal")
+
+
+def draw_element_markers(ex, ey, element_markers, font_size=10):
+    """
+    Draw the elements of each region in one color, and a label with the marker.
+
+    There are eight colors, which are used again if there are more markers.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Coordinates of the element nodes, one row for each element.
+    element_markers : array_like
+        Marker of each element.
+    font_size : float, optional
+        Size of the labels in points.
+
+    Raises
+    ------
+    ValueError
+        If ex and ey have different shapes or element_markers does not have one marker for
+        each element.
+
+    See Also
+    --------
+    draw_boundary_markers : Draw the marker of each boundary.
+    draw_element_numbers : Draw the element numbers.
+
+    Examples
+    --------
+    >>> import calfem.core as cfc
+    >>> import calfem.structured as cfst
+    >>> import calfem.vis_mpl as cfv
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh([0, 1, 2], [0, 1])
+    >>> element_markers[1] = 5
+    >>> ex, ey = cfc.coordxtr(edof, coords, dofs)
+    >>> cfv.draw_element_markers(ex, ey, element_markers)
+    """
+    ex, ey = _plane_elements(ex, ey)
+    element_markers = np.asarray(element_markers)
+
+    if element_markers.shape != (len(ex),):
+        raise ValueError("element_markers must have one marker for each element, but has the "
+                         "shape %s for %d elements" % (element_markers.shape, len(ex)))
+
+    # The corners come first in elements with nodes on the sides
+    corners = {6: 3, 8: 4, 9: 4}.get(ex.shape[1], ex.shape[1])
+    line_width = 6 if corners == 2 else 0
+
+    ax = plt.gca()
+
+    for i, marker in enumerate(np.unique(element_markers)):
+        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
+        x = ex[element_markers == marker, :corners]
+        y = ey[element_markers == marker, :corners]
+        ax.add_collection(matplotlib.collections.PolyCollection(
+            np.dstack((x, y)), facecolor=color, edgecolor=color, linewidth=line_width,
+            alpha=0.25, zorder=0))
+
+        # The label is below the middle of an element, where the element number is
+        middle = np.column_stack((x.mean(axis=1), y.mean(axis=1)))
+        distance = np.linalg.norm(middle - middle.mean(axis=0), axis=1)
+        x, y = middle[np.argmin(distance)]
+        _draw_marker_label(marker, x, y, color, font_size, offset=(0, -17))
+
+    ax.autoscale_view()
+    ax.set_aspect("equal")
+
+
 def draw_node_circles(
     ex,
     ey,
@@ -472,25 +848,28 @@ def draw_node_circles(
     marker_type="o",
 ):
     """
-    Draws wire mesh of model in 2D or 3D. Returns the Mesh object that represents
-    the mesh.
-    
+    Draw a marker at each element node in the current axes.
+
     Parameters
     ----------
     ex : ndarray
-        Element x-coordinates array.
+        Element x-coordinates, one row for each element.
     ey : ndarray
-        Element y-coordinates array.
+        Element y-coordinates, one row for each element.
     title : str, optional
-        Changes title of the figure. Default "".
+        Title of the figure.
     color : tuple or str, optional
-        Color of the wire. Defaults to black (0,0,0). Can also be given as a character in 'rgbycmkw'.
+        Color of the markers.
     face_color : tuple or str, optional
-        Color of the faces. Defaults to (0.8,0.8,0.8). Parameter filled must be True or faces will not be drawn at all.
+        Not used.
     filled : bool, optional
-        Faces will be drawn if True. Otherwise only the wire is drawn. Default False.
+        True for filled markers, otherwise only the outline is drawn.
     marker_type : str, optional
-        Marker type for drawing. Default "o".
+        Matplotlib marker, for example "o" or "x".
+
+    See Also
+    --------
+    draw_node_numbers : Draw a dot and the node number at each node.
     """
 
     nel = ex.shape[0]

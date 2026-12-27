@@ -135,7 +135,7 @@ def test_error_for_3d_elements_in_2d(el_type):
 
 def test_code_in_the_mesh_guide(capsys):
     page = (root_dir / "docs/docs/mesh_guide.md").read_text(encoding="utf-8")
-    section = page[page.index("## What is a mesh?"):page.index("## Rectangles and boxes")]
+    section = page[page.index("## What is a mesh?"):page.index("## Check the mesh in a figure")]
     arrays, loop, gmsh, nodes = re.findall(r"``` Python\n(.*?)```", section, re.DOTALL)
 
     variables = {}

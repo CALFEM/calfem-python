@@ -63,10 +63,15 @@ ex, ey = cfc.coordxtr(edof, coord, dofs)
 K = np.zeros((15, 15))  # Global conductivity matrix
 f = np.zeros((15, 1))   # Global source vector (no sources in this problem)
 
-# ----- Generate FE-mesh -----
+# ----- Draw the mesh with node and element numbers -----
 
-# clf; eldraw2(Ex,Ey,[1 3 0],Edof(:,1));
-# disp('PRESS ENTER TO CONTINUE'); pause; clf;
+# There is one dof in each node, so the dof numbers are the same as the node numbers
+
+cfv.figure()
+cfv.eldraw2(ex, ey, [1, 2, 0])
+cfv.draw_node_numbers(coord)
+cfv.draw_element_numbers(ex, ey)
+cfv.title("Node and element numbers")
 
 # ----- Create and assemble element matrices -----
 

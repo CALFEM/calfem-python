@@ -69,6 +69,15 @@ for n in [5, 10, 20]:
 
     print("%16d   %13.5f" % (n, error))
 
+# ----- Draw the finest mesh with the names of the sides ---------
+
+# The names are from the rectangle. After the nodes have been moved,
+# left is the inside and right is the outside of the pipe
+
+cfv.figure(fig_size=(6, 6))
+cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=3, color="gray", title="Boundaries")
+cfv.draw_boundary_markers(bdofs, coords, dofs)
+
 # ----- Draw the temperature in the finest mesh ------------------
 
 cfv.figure(fig_size=(7, 6))

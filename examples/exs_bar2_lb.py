@@ -19,6 +19,7 @@
 import numpy as np
 import calfem.core as cfc
 import calfem.utils as cfu
+import calfem.vis_mpl as cfv
 
 cfu.disp_h1("Analysis of a plane truss using loops and extraction of element coordinates from a global coordinate matrix.")
 
@@ -74,6 +75,15 @@ dof = np.array([
 
 ex, ey = cfc.coordxtr(edof, coord, dof, 2)
 
+# ----- Draw the truss with node, dof and element numbers --------
+
+cfv.figure()
+cfv.eldraw2(ex, ey, [1, 2, 0])
+cfv.draw_node_numbers(coord)
+cfv.draw_dof_numbers(coord, dof)
+cfv.draw_element_numbers(ex, ey)
+cfv.title("Node, dof and element numbers")
+
 # ----- Create element stiffness matrices Ke and assemble into K -
 
 for elx, ely, eltopo in zip(ex, ey, edof):
@@ -107,3 +117,5 @@ for elx, ely, eld in zip(ex, ey, ed):
     N[i] = es[0][0]
     print("N%d = %g" % (i + 1, N[i]))
     i += 1
+
+cfv.show_and_wait()

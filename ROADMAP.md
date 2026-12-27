@@ -82,7 +82,8 @@ element loop.
       (`tests/test_mesh.py`). Fixed quad meshes with holes, also on `maint/3.6`
 - [x] 2.2 [Structured meshers](docs/design/structured_meshers.md) in pure Python
       (`calfem.structured`, `examples/exs_flw_ring.py`)
-- [ ] 2.3 Plots of node, element and dof numbers and boundary markers
+- [x] 2.3 [Plots of numbers and markers](docs/design/mesh_plots.md) for nodes, dofs, elements,
+      regions and boundaries (`tests/test_mesh_plots.py`)
 - [ ] 2.4 Stable gmsh layer, meshio import and export, and a function for evenly
       distributed loads along an edge
 - [ ] 2.5 Decide on the Qt editor

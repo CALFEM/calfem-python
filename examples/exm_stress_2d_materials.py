@@ -201,6 +201,13 @@ cfv.draw_mesh(
     title="Mesh",
 )  # Draws the mesh.
 
+# Check that the materials, the support and the load are in the right place
+
+cfv.figure()
+cfv.draw_mesh(coords, edof, dofs_per_node, el_type, color="gray", title="Markers")
+cfv.draw_element_markers(ex, ey, elementmarkers)
+cfv.draw_boundary_markers(bdofs, coords, dofs)
+
 cfv.figure()
 cfv.draw_displacements(
     a,

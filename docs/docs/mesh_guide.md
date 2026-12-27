@@ -136,8 +136,55 @@ dofs_per_node = dofs.shape[1]
 nodes = np.unique((np.array(bdofs[10]) - 1)//dofs_per_node + 1)
 ```
 
-The next section makes simple meshes without a mesh generator. The rest of this guide shows
-how to describe other geometries and use the mesh generator.
+The next section shows how to see the variables in a figure. After that come simple meshes
+without a mesh generator. The rest of this guide shows how to describe other geometries and
+use the mesh generator.
+
+## Check the mesh in a figure
+
+Draw the numbers and markers on top of the mesh before you solve the problem. Then you can
+see that the element topology is right and that the boundary conditions are on the right
+side. Here is the wall that was written by hand:
+
+``` Python
+import calfem.vis_mpl as cfv
+
+ex, ey = cfc.coordxtr(edof, coords, dofs)
+
+cfv.figure()
+cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=3, color="gray")
+cfv.draw_node_numbers(coords)
+cfv.draw_dof_numbers(coords, dofs)
+cfv.draw_element_numbers(ex, ey)
+cfv.draw_element_markers(ex, ey, element_markers)
+cfv.draw_boundary_markers(bdofs, coords, dofs)
+cfv.show_and_wait()
+```
+
+![The wall with node, dof and element numbers and markers](images/mesh_numbers.png)
+
+| Function | Draws |
+| --- | --- |
+| `draw_node_numbers` | The node numbers, in black above the nodes |
+| `draw_dof_numbers` | The dof numbers, in blue below the nodes |
+| `draw_element_numbers` | The element numbers, in circles |
+| `draw_element_markers` | The regions in different colors, with the marker in a box |
+| `draw_boundary_markers` | The boundary nodes in different colors, with the marker in a box |
+
+Use only the functions you need. For a truss or a frame, draw the elements with `eldraw2`
+instead of `draw_mesh`.
+
+In a mesh with more than about 100 elements the numbers cover each other. Zoom in, or choose
+what to draw. This draws only the nodes on the left side:
+
+``` Python
+dofs_per_node = dofs.shape[1]
+left = np.unique((np.array(bdofs[10]) - 1)//dofs_per_node + 1)
+cfv.draw_node_numbers(coords, nodes=left)
+```
+
+`draw_element_numbers` has the argument `elements`, and `draw_boundary_markers` has
+`markers`. The functions do not draw meshes in 3D.
 
 ## Rectangles and boxes
 
