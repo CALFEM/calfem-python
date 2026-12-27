@@ -4,7 +4,7 @@ from functools import cmp_to_key
 import numpy as np
 from qtpy.QtCore import QPointF, QLineF, QRectF, QRegularExpression, Qt
 from qtpy.QtGui import QPen, QColor, QBrush, QPolygonF, QFont, QRegularExpressionValidator
-from qtpy.QtWidgets import QApplication, QWidget, QMainWindow, QFileDialog, QGraphicsScene, \
+from qtpy.QtWidgets import QApplication, QMessageBox, QWidget, QMainWindow, QFileDialog, QGraphicsScene, \
     QGraphicsItem, QGraphicsPolygonItem, QToolButton, \
     QGraphicsEllipseItem, QLineEdit, QFormLayout, QGraphicsLineItem, QGraphicsTextItem, QGridLayout, QPushButton
 
@@ -18,6 +18,15 @@ setattr(calfem.geometry.Geometry, "marker_dict", None)
 setattr(QGraphicsEllipseItem, "marker", None)
 setattr(QGraphicsEllipseItem, "localIndex", None)
 setattr(QGraphicsLineItem, "localIndex", None)
+
+
+def check_curves(g):
+    """The scene only has straight lines. Raise a ValueError if the geometry has other curves."""
+    for ID, curve in g.curves.items():
+        name, points = curve[0], curve[1]
+        if len(points) != 2:
+            raise ValueError("The geometry editor can only edit straight lines between two points, "
+                             "but curve %d is a %s with %d points" % (ID, name.lower(), len(points)))
 
 
 class EditorScene(QGraphicsScene, QMainWindow):
@@ -880,6 +889,16 @@ class EditorScene(QGraphicsScene, QMainWindow):
 
             if not g:
                 return  # Abort if no file is loaded
+
+            # An error would not be seen in the window
+
+            try:
+                check_curves(g)
+            except ValueError as error:
+                QMessageBox.critical(self.parent(), "Error!", str(error))
+                return
+
+        check_curves(g)
 
         added_polygons = []
 

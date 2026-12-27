@@ -47,13 +47,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Install system libraries for Gmsh
+      - name: Install system libraries for Gmsh and Qt
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+          sudo apt-get install -y libglu1-mesa libegl1 libxrender1 libxcursor1 libxft2 libxinerama1
       - name: Install CALFEM
-        run: python -m pip install -e ".[io,plotly,pyvtk]" "${{ matrix.numpy }}" pytest
+        run: python -m pip install -e ".[io,plotly,pyvtk,pyside6]" "${{ matrix.numpy }}" pytest
       - name: Test the library
         run: python -m pytest --ignore=tests/test_examples.py
       - name: Test the examples
