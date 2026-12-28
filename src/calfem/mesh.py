@@ -18,7 +18,15 @@ from calfem.utils import which
 import calfem.core as cfc
 import logging as cflog
 
-import gmsh
+try:
+    import gmsh
+except ModuleNotFoundError as err:
+    if sys.platform != "emscripten":
+        raise
+    raise ImportError(
+        "calfem.mesh needs Gmsh, which does not work in the web browser. "
+        "Use calfem.structured for rectangular meshes, or run the notebook in Jupyter or Colab."
+    ) from err
 
 
 def error(msg):

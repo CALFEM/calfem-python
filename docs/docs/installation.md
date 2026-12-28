@@ -1,5 +1,7 @@
 # Installation instructions
 
+To try CALFEM without installing it, use the [exercises in the browser](exercises.md).
+
 CALFEM for Python needs Python 3.10 or later. Install it with pip:
 
     pip install calfem-python
@@ -15,7 +17,7 @@ install them:
 
 | Group | Gives | Packages |
 | --- | --- | --- |
-| `notebook` | Interactive plots, `calfem.vis_plotly`, and sliders in notebooks | plotly, ipython, ipywidgets |
+| `notebook` | Interactive plots, `calfem.vis_plotly`, and sliders in notebooks | plotly, nbformat, ipython, ipywidgets |
 | `3d` | 3D visualisation, `calfem.vis_vedo` | vedo, vtk |
 | `qt` | The geometry editor and figures in Qt windows | qtpy, PySide6 |
 | `export` | Export to ParaView and other formats | meshio, h5py, pyvtk |

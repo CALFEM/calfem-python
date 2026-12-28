@@ -25,6 +25,18 @@ pytest.
 GitHub runs the same tests on Windows, macOS and Linux for each pull request, with
 Python 3.10 and 3.14. They are defined in `.github/workflows/tests.yml`.
 
+## Building the documentation
+
+    pip install -r docs/requirements.txt
+    zensical build
+    python docs/exercises/build.py site/jupyter
+
+The last command adds the [exercises that run in the browser](exercises.md). To run all of them
+in Chrome:
+
+    pip install playwright
+    python docs/exercises/run_in_browser.py site/jupyter
+
 ## Creating a fork in GitHub
 
 To be able to submit code changes and addition it is a good idea to

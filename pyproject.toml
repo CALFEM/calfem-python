@@ -7,7 +7,8 @@ authors = [
     {name = "Jonas Lindemann", email = "jonas.lindemann@gmail.com"},
 ]
 dependencies = [
-    "gmsh>=4.12",
+    # Gmsh does not exist for Python in the web browser (JupyterLite)
+    "gmsh>=4.12; sys_platform != 'emscripten'",
     "matplotlib>=3.8.1",
     # NumPy 1.23 solves equations wrong on some processors with AVX-512 (OpenBLAS 0.3.20)
     "numpy>=1.24",
@@ -62,7 +63,9 @@ path = "src/calfem/__init__.py"
 [project.optional-dependencies]
 # Groups for users
 qt = [ "calfem-python[pyside6]" ]
-notebook = [ "calfem-python[plotly]", "ipython>=8.0", "ipywidgets>=7.7" ]
+# IPython 7.34 is the version in Colab. The packages are written out, since JupyterLite does
+# not follow groups in groups. Plotly needs nbformat to show figures
+notebook = [ "plotly>=5.15", "nbformat>=5.1", "ipython>=7.34", "ipywidgets>=7.7" ]
 3d = [ "calfem-python[vedo,vtk]" ]
 export = [ "calfem-python[io,pyvtk]" ]
 all = [ "calfem-python[qt,notebook,3d,export]" ]

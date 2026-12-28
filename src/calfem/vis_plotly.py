@@ -53,6 +53,7 @@ from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chos
                                 _matrix_places, _nodal_displacements, _node_dofs, _outer_faces,
                                 _plane_coords, _quad8_edges, _topology, _values_for,
                                 topo_to_tri)
+import calfem.utils as cfu
 
 
 _current_figure = None
@@ -189,14 +190,8 @@ def close_all():
 
 
 def _in_notebook():
-    """True when running in a Jupyter kernel (Jupyter, Colab, VS Code
-    notebooks, ...)."""
-    try:
-        from IPython import get_ipython
-    except ImportError:
-        return False
-    shell = get_ipython()
-    return shell is not None and "IPKernelApp" in shell.config
+    """True when running in a notebook (Jupyter, JupyterLite, Colab, VS Code, ...)."""
+    return cfu.type_of_script() == "jupyter"
 
 
 def _open_file(filename):

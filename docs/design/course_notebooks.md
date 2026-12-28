@@ -1,6 +1,25 @@
 # Course notebooks for JupyterLite and Colab (track 3.5)
 
-Proposal, December 2026. Nothing is implemented. JupyterLite was tested with a prototype.
+Agreed and implemented, December 2026. The site is published by Read the Docs, not by GitHub Pages as first
+suggested. The links to Colab wait until 4.0 is on PyPI.
+
+## Result
+
+- [Exercises in the Browser](../docs/exercises.md) has links to eight notebooks, `examples/exs_*.ipynb`. Read the Docs builds
+  the site together with the documentation, in the folder `jupyter`. Each version of the documentation has its own
+  version of CALFEM and the notebooks.
+- `docs/exercises/build.py` builds the site, 24 MB. `docs/exercises/run_in_browser.py` runs all notebooks in Chrome and stops
+  if one of them gives an error. Both are run on GitHub for each push. Read the Docs does not wait for that result.
+- The versions of JupyterLite are fixed in `docs/requirements.txt`, since they decide which Python, NumPy and SciPy the
+  exercises use. Run the notebooks in Chrome when they are changed.
+- New exercises: copy the first cell from another notebook, name the file `exs_*.ipynb` and add it to the page. A test
+  compares the page with the folder.
+
+When 4.0 is released:
+
+1. Change `>=4.0.0.dev0` to `>=4` in the first cell of the notebooks, and in `tests/test_notebook.py`.
+2. Change `/en/develop/` to `/en/latest/` in `README.md` and `exs_own_element.ipynb`.
+3. Add links to Colab in the page, also for `exm_plate_study.ipynb`, and try them with a Google account.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -82,34 +101,28 @@ The new ones are made from scripts with the same names. Each ends with a few que
 
 ## Decisions
 
-1. **Which service?** Suggestion: A.
-2. **Install in the browser?** Suggestion: leave out Gmsh there, with the line in the table above.
+1. **Which service?** A.
+2. **Install in the browser?** Leave out Gmsh there, with the line in the table above.
    `calfem.mesh` gives a clear message.
-3. **First cell?** Suggestion: only `%pip install -q "calfem-python[notebook]>=4.0.0.dev0"`, in all notebooks. It replaces the
+3. **First cell?** Only `%pip install -q "calfem-python[notebook]>=4.0.0.dev0"`, in all notebooks. It replaces the
    test with `find_spec`, and is quick if everything is already installed. With `>=4`, development versions are not
    accepted. It is changed to `>=4` when 4.0 is released.
-4. **IPython in the group `notebook`?** Suggestion: `ipython>=7.34`, for Colab, tested on GitHub in the job with the oldest
+4. **IPython in the group `notebook`?** `ipython>=7.34`, for Colab, tested on GitHub in the job with the oldest
    versions.
-5. **Which notebooks?** Suggestion: the eight above, so four new ones.
-6. **Where is the site?** Suggestion: GitHub Pages, at `calfem.github.io/calfem-python/`, built by GitHub Actions from
-   `develop`. That address is already in `zensical.toml`, but Pages is not turned on for the repository. It must be done by an
-   owner, under Settings and Pages. The site is about 25 MB.
-7. **Which version of CALFEM does the site have?** Suggestion: the one in the repository, built together with the site.
+5. **Which notebooks?** The eight above, so four new ones.
+6. **Where is the site?** On Read the Docs, together with the documentation of the same version:
+   `calfem-for-python.readthedocs.io/en/develop/exercises/`. The suggestion was GitHub Pages, but the documentation is
+   already built for `develop` on Read the Docs, so no other service is needed.
+7. **Which version of CALFEM does the site have?** The one in the repository, built together with the site.
    Then the notebooks and the library always match, and it can be tried before 4.0 is on PyPI.
-8. **Links to Colab?** Suggestion: on the documentation page for all notebooks, but published when 4.0 is on PyPI. Until then
+8. **Links to Colab?** On the documentation page for all notebooks, but published when 4.0 is on PyPI. Until then
    they would install 3.6.
-9. **Tests?** Suggestion: the notebooks are run by the ordinary tests, as today. When the site is built, one notebook is also
-   opened in Chrome and run to the end. The site is not published if that fails.
-10. **Documentation?** Suggestion: a page "Exercises in the Browser" with the table of notebooks and links, how to download
+9. **Tests?** The notebooks are run by the ordinary tests. GitHub also builds the site and runs all eight in Chrome.
+10. **Documentation?** A page "Exercises in the Browser" with the table of notebooks and links, how to download
     your work, and that it is otherwise only saved in that browser.
-11. **`maint/3.6`?** Suggestion: no changes.
+11. **`maint/3.6`?** No changes.
 
-## Work
-
-1. The corrections in the library and `pyproject.toml`, with tests.
-2. The four new notebooks, and the first cell in those that exist.
-3. The site: a workflow that builds it, runs a notebook in Chrome and publishes it.
-4. The page, and the installation page and the readme.
+## Not done
 
 To be tried by hand by someone with a Google account: one notebook with sliders and `exm_plate_study.ipynb` in Colab.
 

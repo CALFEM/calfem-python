@@ -1,6 +1,6 @@
 [project]
 site_name = "CALFEM for Python"
-site_url = "https://calfem.github.io/calfem-python/"
+site_url = "https://calfem-for-python.readthedocs.io/en/latest/"
 site_description = "Documentation for CALFEM for Python."
 site_author = "Jonas Lindemann et al"
 repo_url = "https://github.com/CALFEM/calfem-python"
@@ -12,6 +12,7 @@ copyright = "Copyright &copy; 2016-2026 Jonas Lindemann et al"
 nav = [
   { "Home" = "index.md" },
   { "Installation" = "installation.md" },
+  { "Exercises in the Browser" = "exercises.md" },
   { "Using CALFEM" = "using_calfem.md" },
   { "Assembly Step by Step" = "assembly.md" },
   { "Writing Your Own Element" = "own_element.md" },

@@ -25,7 +25,8 @@ lecture notes over short or fast code.
 - `src/calfem/editor*.py`: Qt geometry editor. `editor_resources.py` is generated
 - `examples/`: `exs_` structural, `exm_` mesh, `exd_` dynamics, `exn_` nonlinear,
   `exv` visualisation
-- `docs/docs/`: documentation, built with zensical (`zensical.toml`)
+- `docs/docs/`: documentation, built with zensical (`zensical.toml`) by Read the Docs
+- `docs/exercises/`: builds the JupyterLite site with `examples/exs_*.ipynb`, and runs it in Chrome
 
 ## Conventions
 

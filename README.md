@@ -21,6 +21,10 @@ While both the MATLAB and Python versions of CALFEM are open-source (MIT License
 
 CALFEM for Python is released under the MIT license, which enables its use in open-source as well as commercial projects.
 
+## Try it in the browser
+
+There are [exercises](https://calfem-for-python.readthedocs.io/en/develop/exercises/) that run in the web browser, without installing anything.
+
 ## Installation
 
 Install CALFEM for Python using
@@ -44,7 +48,7 @@ be installed in groups:
 
 | Group | Installs | Needed for |
 | --- | --- | --- |
-| `notebook` | plotly, ipython | Interactive plots in notebooks |
+| `notebook` | plotly, nbformat, ipython, ipywidgets | Interactive plots and sliders in notebooks |
 | `3d` | vedo, vtk | 3D visualisation |
 | `qt` | qtpy, PySide6 | The geometry editor and figures in Qt windows |
 | `export` | meshio, h5py, pyvtk | Export to ParaView and other formats |

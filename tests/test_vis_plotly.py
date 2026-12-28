@@ -153,6 +153,13 @@ def test_show_uses_plotly_renderer_when_requested(monkeypatch):
     assert shown == ["json", None]
 
 
+def test_notebooks_are_recognised(monkeypatch):
+    """Also JupyterLite, which has no IPKernelApp."""
+    for kind, expected in [("jupyter", True), ("ipython", False), ("terminal", False)]:
+        monkeypatch.setattr("calfem.utils.type_of_script", lambda: kind)
+        assert cfv._in_notebook() == expected
+
+
 def test_show_inline_in_notebooks(monkeypatch):
     shown = []
     monkeypatch.setattr(go.Figure, "show",

@@ -3,6 +3,8 @@
 Test the functions that display text and tables, in a Jupyter kernel and outside it.
 """
 
+import importlib
+import re
 import sys
 from pathlib import Path
 
@@ -17,11 +19,12 @@ import calfem.utils as cfu
 USE_SRC = "import sys; sys.path.insert(0, %r)" % str(src_dir)
 
 
-def run_notebook(notebook):
+def run_notebook(notebook, folder=root_dir):
     """Run a notebook in a new kernel. An error in a cell gives an error here."""
     pytest.importorskip("ipykernel")
     nbclient = pytest.importorskip("nbclient")
-    nbclient.NotebookClient(notebook, timeout=120, kernel_name="python3").execute()
+    nbclient.NotebookClient(notebook, timeout=120, kernel_name="python3",
+                            resources={"metadata": {"path": str(folder)}}).execute()
     return notebook
 
 
@@ -98,15 +101,70 @@ def test_plotly_figures_are_shown_once(monkeypatch):
     assert figures == [[True], [], [True], [True], [True], []]
 
 
-@pytest.mark.parametrize("name", ["exs_beam1.ipynb", "exs_beam2.ipynb", "exs_beam2_study.ipynb",
-                                  "exm_plate_study.ipynb", "exs_bar2_assembly.ipynb"])
-def test_example_notebooks(name):
-    if name.endswith(("_study.ipynb", "_assembly.ipynb")):
-        pytest.importorskip("ipywidgets")
+INSTALL = '%pip install -q "calfem-python[notebook]>=4.0.0.dev0"'
+
+
+def example_notebook(name):
+    """Read a notebook in examples. The installation is removed, since the tests use src."""
     nbformat = pytest.importorskip("nbformat")
     notebook = nbformat.read(root_dir / "examples" / name, as_version=4)
+    first = next(cell for cell in notebook.cells if cell.cell_type == "code")
+    assert first.source.splitlines()[0] == INSTALL
+    first.source = first.source.replace(INSTALL, "")
+    return notebook
+
+
+@pytest.mark.parametrize("name", ["exs_beam1.ipynb", "exs_beam2.ipynb", "exs_beam2_study.ipynb",
+                                  "exm_plate_study.ipynb", "exs_bar2_assembly.ipynb",
+                                  "exs_spring.ipynb", "exs_flw_temp1.ipynb",
+                                  "exs_own_element.ipynb", "exs_flw_ring.ipynb",
+                                  "exm_plotly.ipynb"])
+def test_example_notebooks(name, tmp_path):
+    if name.endswith(("_study.ipynb", "_assembly.ipynb")):
+        pytest.importorskip("ipywidgets")
+    if name == "exm_plotly.ipynb":
+        pytest.importorskip("plotly")
+    nbformat = pytest.importorskip("nbformat")
+    notebook = example_notebook(name)
+    notebook.cells.insert(0, nbformat.v4.new_code_cell(USE_SRC))
+    run_notebook(notebook, tmp_path)
+
+
+def test_finished_element_in_the_notebook():
+    """The exercise is solved with the hints in it, and the element is used in the model."""
+    notebook = example_notebook("exs_own_element.ipynb")
+    element = next(cell for cell in notebook.cells if "def flow_element" in cell.source)
+    for hint, code in [("Jacobian", "JT = dNr @ coords; detJ = np.linalg.det(JT)"),
+                       ("B, the", "B = np.linalg.inv(JT) @ dNr"),
+                       ("add the", "Ke += B.T @ D @ B * t*detJ*w")]:
+        lines = [line for line in element.source.splitlines() if "# Write: " in line and hint in line]
+        assert len(lines) == 1
+        element.source = element.source.replace(lines[0], "        " + code)
+    nbformat = pytest.importorskip("nbformat")
     notebook.cells.insert(0, nbformat.v4.new_code_cell(USE_SRC))
     run_notebook(notebook)
+    checks, model = [cell for cell in notebook.cells if cell.cell_type == "code"][-2:]
+    assert "WRONG" not in checks.outputs[0].text
+    assert "50.00" in model.outputs[0].data["text/plain"]
+
+
+def test_page_with_exercises():
+    """The site has the notebooks exs_*.ipynb, which can not use Gmsh."""
+    page = (root_dir / "docs/docs/exercises.md").read_text(encoding="utf-8")
+    links = re.findall(r"\(jupyter/lab/index\.html\?path=(.*?)\)", page)
+    notebooks = {path.name: path.read_text(encoding="utf-8")
+                 for path in (root_dir / "examples").glob("exs_*.ipynb")}
+    assert sorted(links) == sorted(notebooks)
+    assert not any("calfem.mesh" in text or "gmsh" in text for text in notebooks.values())
+
+
+def test_mesh_in_the_browser(monkeypatch):
+    """Gmsh does not exist for Python in the web browser."""
+    monkeypatch.setitem(sys.modules, "gmsh", None)
+    monkeypatch.delitem(sys.modules, "calfem.mesh", raising=False)
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    with pytest.raises(ImportError, match="calfem.structured"):
+        importlib.import_module("calfem.mesh")
 
 
 def test_display_in_a_script(capsys, monkeypatch):

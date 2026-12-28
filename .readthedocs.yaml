@@ -13,6 +13,15 @@ build:
     build:
       html:
         - python -m zensical build
+        # The exercises that run in the web browser
+        - python docs/exercises/build.py site/jupyter
         - mkdir -p "$READTHEDOCS_OUTPUT/html/"
         # Zensical writes to the site_dir configured in zensical.toml.
         - cp -r site/. "$READTHEDOCS_OUTPUT/html/"
+
+# The search should not find the files of JupyterLite
+search:
+  ignore:
+    - jupyter/*
+    - search.html
+    - 404.html

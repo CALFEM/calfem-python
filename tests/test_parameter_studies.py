@@ -95,7 +95,7 @@ def test_table_in_the_page(capsys):
 ])
 def test_sliders_in_the_notebooks(name, function, value, kinds):
     notebook = nbformat.read(root_dir / "examples" / name, as_version=4)
-    cells = [cell.source for cell in notebook.cells if cell.cell_type == "code"]
+    cells = [cell.source for cell in notebook.cells if cell.cell_type == "code"][1:]    # not the installation
     before, after, changed = outputs_of_slider(cells, function, value)
     assert before == after == ["display_data ['%s']" % kind for kind in kinds]
     assert changed
@@ -112,7 +112,7 @@ def test_stress_concentration():
     import matplotlib
     matplotlib.use("Agg")
     notebook = nbformat.read(root_dir / "examples/exm_plate_study.ipynb", as_version=4)
-    cells = [cell.source for cell in notebook.cells if cell.cell_type == "code"]
+    cells = [cell.source for cell in notebook.cells if cell.cell_type == "code"][1:]    # not the installation
     variables = {}
     for cell in cells:
         if cell.startswith(("import numpy", "L = ", "def make_mesh", "def plate")):

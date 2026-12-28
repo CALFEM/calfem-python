@@ -113,7 +113,9 @@ element loop.
   (`docs/docs/parameter_studies.md`, `tests/test_parameter_studies.py`)
 - [x] 3.4 [Step-through assembly](docs/design/assembly_steps.md): `mark` and `f` in `disp_matrix`,
   `mark` in `draw_matrix`, errors in `assem`, a page and a notebook
-- [ ] 3.5 [Course notebooks for JupyterLite and Colab](docs/design/course_notebooks.md) (proposal)
+- [x] 3.5 [Course notebooks for JupyterLite and Colab](docs/design/course_notebooks.md): eight
+  exercises that run in the browser, published with the documentation (`docs/docs/exercises.md`)
+  - [ ] Links to Colab, when 4.0 is on PyPI
 
 ## Track 4: Diagnostics
 
