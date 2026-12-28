@@ -317,3 +317,33 @@ def test_draw_element_flux_invalid_input():
     coords3d = np.column_stack((coords, coords[:, 0]))
     with pytest.raises(ValueError, match="different z"):
         cfv.draw_element_flux(np.zeros((edof.shape[0], 2)), coords3d, edof, 1, 3)
+
+
+@pytest.mark.parametrize("draw", ["eldraw2", "eldisp2", "secforce2", "none"])
+def test_axis_limits(draw):
+    """The limits are used after functions that make the scale equal."""
+    ex, ey = np.array([0.0, 6.0]), np.array([0.0, 4.0])
+    fig, ax = plt.subplots()
+    if draw == "eldraw2":
+        cfv.eldraw2(ex, ey)
+    elif draw == "eldisp2":
+        cfv.eldisp2(ex, ey, np.array([0, 0, 0, 0.1, 0.1, 0]), sfac=1)
+    elif draw == "secforce2":
+        cfv.secforce2(ex, ey, np.array([1.0, 2.0, 1.0]), sfac=0.1)
+    cfv.axis([-1.5, 7.5, -0.5, 5.5])
+    fig.canvas.draw()
+    assert np.allclose(ax.get_xlim() + ax.get_ylim(), [-1.5, 7.5, -0.5, 5.5])
+    if draw != "none":
+        assert ax.get_aspect() == 1
+    plt.close(fig)
+
+
+def test_axis_limits_as_keywords():
+    fig, ax = plt.subplots()
+    cfv.eldraw2(np.array([0.0, 6.0]), np.array([0.0, 4.0]))
+    cfv.axis(xmin=-1.5, xmax=7.5, ymin=-0.5, ymax=5.5)
+    fig.canvas.draw()
+    assert np.allclose(ax.get_xlim() + ax.get_ylim(), [-1.5, 7.5, -0.5, 5.5])
+    cfv.axis("off")
+    assert not ax.axison
+    plt.close(fig)

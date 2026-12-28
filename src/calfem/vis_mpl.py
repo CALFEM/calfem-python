@@ -106,7 +106,18 @@ def colorbar(title=None, orientation=None, **kwargs):
 
 
 def axis(*args, **kwargs):
-    """Define axis of figure (Matplotlib passthrough)"""
+    """
+    Define axis of figure (Matplotlib passthrough)
+
+    With limits, axis([xmin, xmax, ymin, ymax]), the figure shows exactly
+    these limits. The scale is still equal in both directions if it was before.
+    """
+    limits = args and not isinstance(args[0], (str, bool, type(None)))
+    if limits or {"xmin", "xmax", "ymin", "ymax"} & set(kwargs):
+        # plt.axis("equal"), used by eldraw2 and others, makes Matplotlib
+        # change the limits to fit the figure. Change the size of the axes
+        # instead.
+        plt.gca().set_adjustable("box")
     plt.axis(*args, **kwargs)
 
 
