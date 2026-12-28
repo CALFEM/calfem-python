@@ -23,6 +23,7 @@ Gmsh 4.12 or later. Optional packages can be installed in groups, see
 | --- | --- |
 | `calfem.core_compat` | `calfem.core` |
 | `calfem.vis_visvis` | `calfem.vis` (Matplotlib) or `calfem.vis_plotly` |
+| `calfem.vis_vtk` | `calfem.vis_vedo`, where `draw_mesh` also needs `dofs_per_node` and is followed by `show_and_wait()` |
 | `calfem.solver` | An explicit element loop, see below |
 | `calfem.matrix_compat` | NumPy arrays, see below |
 
@@ -241,6 +242,8 @@ layout.addWidget(cfv.figure_widget(fig))
 running `QApplication`, or creates one, like `init_qt_app`.
 
 ## The same arguments in vis_mpl and vis_plotly
+
+[Drawing Figures](visualisation.md) describes the three modules and when to use them.
 
 A script for `calfem.vis_mpl` can now be used with `calfem.vis_plotly` by changing the import:
 

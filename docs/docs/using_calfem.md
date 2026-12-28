@@ -42,6 +42,9 @@ local Python-specific documentation.
   - Export of meshes and results to ParaView and other tools
     (via meshio), saving and loading of meshes and geometries.
 
+[Drawing Figures](visualisation.md) describes how to choose between the
+visualisation modules.
+
 Modules removed in version 4.0 are listed in the
 [migration guide](migration_4.md).
 

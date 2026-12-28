@@ -94,15 +94,16 @@ element loop.
 
 ## Track 3: Notebooks
 
-- [ ] 3.1 [One visualisation interface](docs/design/visualisation.md). The import chooses
+- [x] 3.1 [One visualisation interface](docs/design/visualisation.md). The import chooses
       the module: `vis_mpl` for 2D, `vis_plotly` for notebooks, `vis_vedo` for 3D
   - [x] `vis_vedo`: errors corrected, tests (`tests/test_vis_vedo.py`)
   - [x] `vis_vedo`: common functions for solids, sections and isosurfaces (`examples/exv6.py`)
   - [x] Same arguments in `vis_mpl` and `vis_plotly`, with a test that compares them
         (`tests/test_vis_common.py`, `tests/test_vis_examples.py`)
   - [x] Numbers, markers and 3D nodal values in `vis_plotly`. Error for 3D in `vis_mpl`
-  - [ ] Remove `vis_vtk`
-  - [ ] Page about choosing a module
+  - [x] Remove `vis_vtk`
+  - [x] [Page about choosing a module](docs/docs/visualisation.md)
+        (`tests/test_vis_guide.py`)
 - [ ] 3.2 Rich display of meshes, results and matrices
 - [ ] 3.3 Parameter studies with ipywidgets
 - [ ] 3.4 Step-through assembly

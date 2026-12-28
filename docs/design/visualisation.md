@@ -1,7 +1,7 @@
 # One interface for visualisation (track 3.1)
 
-Decided in December 2026. Steps 1 to 7 under Work are implemented. Removing `vis_vtk` and the page
-in the documentation remain.
+Decided and implemented in December 2026. The page for users is
+[Drawing Figures](../docs/visualisation.md).
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -12,7 +12,7 @@ The three modules have different purposes, and none of them replaces another:
 - `vis_plotly` draws the same figures, interactive in notebooks. It can also show a 3D result.
 - `vis_vedo` is the module for 3D problems, where the inside of a solid must be seen.
 
-## What exists
+## What existed before the changes
 
 | Module | Lines | Runs in | Contents |
 | --- | --- | --- | --- |
@@ -164,7 +164,7 @@ All suggestions were accepted.
 
 ## Work
 
-In this order. Steps 1 to 7 are finished:
+In this order. All steps are finished:
 
 1. The test that compares `vis_mpl` and `vis_plotly`, with a list of the known differences. The list
    gets shorter with every step.

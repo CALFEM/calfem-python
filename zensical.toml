@@ -19,6 +19,7 @@ nav = [
   { "Migrating to 4.0" = "migration_4.md" },
   { "Developer Guide" = "developer.md" },
   { "Mesh Guide" = "mesh_guide.md" },
+  { "Drawing Figures" = "visualisation.md" },
   { "Geometry Editor" = "geometry_editor.md" }
 ]
 
