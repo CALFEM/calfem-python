@@ -1,6 +1,6 @@
 # Assembly step by step (track 3.4)
 
-Proposal, December 2026. Nothing is implemented. The code was tested as a prototype.
+Agreed December 2026. Step 1 of the work below is done.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -127,9 +127,10 @@ finished `K`, since `assem` changes `K` in place. `assemble(n)` does not have th
 
 ## Work
 
-1. `assem`: input and errors, with tests. The code for sparse and dense matrices becomes one loop that can be read.
-2. `mark` and `f` in `disp_matrix`, and `mark` in `draw_matrix`, with tests and the migration guide.
-3. The page and the notebook. Their code is run by the tests.
+1. Done: correct sparse `K` with `f` and `fe` in `assem`, with a test, on `maint/3.6` and `develop`.
+2. `assem`: input and errors, with tests. The code for sparse and dense matrices becomes one loop that can be read.
+3. `mark` and `f` in `disp_matrix`, and `mark` in `draw_matrix`, with tests and the migration guide.
+4. The page and the notebook. Their code is run by the tests.
 
 Not included: checks of the whole model, such as dofs without stiffness (4.2), and a trace of assembly and
 solving (4.3).
