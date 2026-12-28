@@ -5492,11 +5492,11 @@ def assem(edof: ArrayLike, K: Union[NDArray[np.floating], csr_matrix, csc_matrix
             
             if (not f is None) and (not fe is None):
                 fe_array = np.asarray(fe)
-                if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                    fe_shaped = fe_array.reshape(-1, 1)
+                # One column, or one dimension, as in f
+                if f.ndim == 2:
+                    f[idx] += fe_array.reshape(-1, 1)
                 else:
-                    fe_shaped = fe_array
-                f[idx] += fe_shaped.flatten()
+                    f[idx] += fe_array.flatten()
         else:
             for row in edof:
                 idx = row-1
@@ -5511,11 +5511,11 @@ def assem(edof: ArrayLike, K: Union[NDArray[np.floating], csr_matrix, csc_matrix
                 
                 if (not f is None) and (not fe is None):
                     fe_array = np.asarray(fe)
-                    if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                        fe_shaped = fe_array.reshape(-1, 1)
+                    # One column, or one dimension, as in f
+                    if f.ndim == 2:
+                        f[idx] += fe_array.reshape(-1, 1)
                     else:
-                        fe_shaped = fe_array
-                    f[idx] += fe_shaped.flatten()
+                        f[idx] += fe_array.flatten()
     else:
         # Original code for dense matrices
         if edof.ndim == 1:
