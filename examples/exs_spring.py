@@ -56,17 +56,27 @@ cfu.disp_matrix(Ke3, dofs=edof[2, :])
 
 # ----- Assemble Ke into K ---------------------------------------
 
-cfc.assem(edof[0, :], K, Ke1)   # assemble element stiffness matrix 1
-cfc.assem(edof[1, :], K, Ke2)   # assemble element stiffness matrix 2
-cfc.assem(edof[2, :], K, Ke3)   # assemble element stiffness matrix 3
+# The numbers that each element is added to are marked
 
+K = cfc.assem(edof[0, :], K, Ke1)   # assemble element stiffness matrix 1
+cfu.disp_h2("K with element 1 (N/m):")
+cfu.disp_matrix(K, mark=edof[0, :])
+
+K = cfc.assem(edof[1, :], K, Ke2)   # assemble element stiffness matrix 2
+cfu.disp_h2("K with elements 1 and 2 (N/m):")
+cfu.disp_matrix(K, mark=edof[1, :])
+
+K = cfc.assem(edof[2, :], K, Ke3)   # assemble element stiffness matrix 3
 cfu.disp_h2("Stiffness matrix K (N/m):")
-cfu.disp_matrix(K)
+cfu.disp_matrix(K, mark=edof[2, :])
 
 # ----- Boundary conditions and nodal loads ----------------------
 
 bc_dofs = np.array([1, 3])       # dofs with prescribed displacment (0)
 bc_vals = np.array([0.0, 0.0])   # prescribed displacments
+
+cfu.disp_h2("System of equations, K and f:")
+cfu.disp_matrix(K, f=f, bc=bc_dofs)
 
 # ----- Solve the system of equations ----------------------------
 

@@ -106,7 +106,8 @@ order is the same as in MATLAB CALFEM and in the other stress functions.
 
 **Check scripts that calculate with `fe` from `plante` or `plantf`.** Adding
 arrays with the shapes (6,) and (6, 1) gives a (6, 6) matrix without an error.
-Remove `.T` or `reshape` that was used to get a column. `assem` works as before.
+Remove `.T` or `reshape` that was used to get a column. `assem` accepts `fe` as a
+column, a row or with one dimension, as before.
 
 The other changes normally give an error in old scripts:
 
@@ -299,6 +300,24 @@ scripts that need it.
 In a notebook, a figure that is last in a cell is shown by the notebook. `show()` no longer shows it
 again, unless it has changed. In a notebook `show()` returns `None` instead of an empty list.
 
+## Assembly
+
+`assem` stops with a `ValueError` for mistakes that earlier gave a wrong result without an error:
+
+| Mistake | In 3.x |
+| --- | --- |
+| Dof 0 in `edof` | The element was added to the last dof |
+| `Ke` or `fe` does not have the size given by `edof` | Some numbers were added several times |
+| `K` or `f` has integers, such as `np.zeros((3, 3), dtype=int)` | The decimals were lost |
+| `fe` without `f` | The load was ignored |
+
+A dof that is larger than `K` and an `f` that does not have one column also give a `ValueError`.
+
+- `edof`, `Ke`, `f` and `K` can be lists.
+- If a dof occurs twice in an element, both values are added. With a NumPy array only the last one
+  was added.
+- `K` can be a sparse matrix also when there are element loads.
+
 ## Display of matrices, tables and meshes
 
 - `disp_array` shows only the first and last 25 rows of a table with more than 100 rows. Use
@@ -310,11 +329,14 @@ New functions, in notebooks and scripts:
 
 ```python
 cfu.disp_matrix(Ke, dofs=edof[2])                # where Ke is added in K
-cfu.disp_matrix(K, bc=bc)                        # prescribed dofs are gray in a notebook
+cfu.disp_matrix(K, mark=edof[2])                 # the numbers that element 3 is added to
+cfu.disp_matrix(K, f=f, bc=bc)                   # prescribed dofs are gray in a notebook
 cfu.disp_array(np.hstack((a, f, r)), ["a", "f", "r"], number="dof")
 cfu.disp_mesh(coords, edof, dofs, bdofs, element_markers)
 cfv.draw_matrix(K)                               # where a large matrix is not zero
 ```
+
+[Assembly Step by Step](assembly.md) shows how they are used in the element loop.
 
 A `Geometry` or a `GmshMesh` that is last in a cell is described in one line.
 

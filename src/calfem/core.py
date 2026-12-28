@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Optional, Tuple, Union
 
 from scipy.sparse.linalg import spsolve
-from scipy.sparse import csc_matrix, csr_matrix, linalg, lil_matrix
+from scipy.sparse import csc_matrix, csr_matrix, issparse, linalg, lil_matrix
 from scipy.linalg import eig, lu
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -5842,99 +5842,108 @@ def assem(edof: ArrayLike, K: Union[NDArray[np.floating], csr_matrix, csc_matrix
     """
     Assemble element matrices Ke (and fe) into the global stiffness matrix K (and global force vector f).
 
+    The number in row i and column j in Ke is added to K in the row and the column given by
+    dofs i and j in edof.
+
+    K and f are changed. The exceptions are lists and the sparse types csr_matrix and
+    csc_matrix, where only the returned K is changed. Writing K = assem(edof, K, Ke) works
+    for all types. Use lil_matrix for a sparse K.
+
     Parameters
     ----------
     edof : array_like
-        DOF topology array.
-    K : array_like
-        The global stiffness matrix.
+        Dof numbers of the element, where the first dof is 1. With several rows, Ke and fe
+        are added for the element in each row.
+    K : array_like or sparse matrix
+        The global stiffness matrix, with decimal numbers, for example np.zeros((8, 8)).
     Ke : array_like
-        Element stiffness matrix.
+        Element stiffness matrix, with one row and one column for each dof in the element.
     f : array_like, optional
-        The global force vector.
+        The global force vector, as a column or with one dimension.
     fe : array_like, optional
-        Element force vector.
+        Element force vector, with one number for each dof in the element.
 
     Returns
     -------
-    K : ndarray
+    K : ndarray or sparse matrix
         The updated global stiffness matrix.
     f : ndarray, optional
-        The updated global force vector, if f and fe are provided.
-    """
+        The updated global force vector, if f is provided.
 
-    import scipy.sparse as sp
-    import numpy as np
-    
-    # Handle sparse matrices case
-    if isinstance(K, sp.lil_matrix) or isinstance(K, sp.csr_matrix) or isinstance(K, sp.csc_matrix):
-        if edof.ndim == 1:
-            idx = edof-1
-            # Convert to COO format for efficient modification
-            if not isinstance(K, sp.lil_matrix):
-                K = K.tolil()
-                
-            # Manually update each element
-            for i in range(len(idx)):
-                for j in range(len(idx)):
-                    K[idx[i], idx[j]] += Ke[i, j]
-            
-            if (not f is None) and (not fe is None):
-                fe_array = np.asarray(fe)
-                # One column, or one dimension, as in f
-                if f.ndim == 2:
-                    f[idx] += fe_array.reshape(-1, 1)
-                else:
-                    f[idx] += fe_array.flatten()
-        else:
-            for row in edof:
-                idx = row-1
-                # Convert to LIL format for efficient modification
-                if not isinstance(K, sp.lil_matrix):
-                    K = K.tolil()
-                    
-                # Manually update each element    
-                for i in range(len(idx)):
-                    for j in range(len(idx)):
-                        K[idx[i], idx[j]] += Ke[i, j]
-                
-                if (not f is None) and (not fe is None):
-                    fe_array = np.asarray(fe)
-                    # One column, or one dimension, as in f
-                    if f.ndim == 2:
-                        f[idx] += fe_array.reshape(-1, 1)
-                    else:
-                        f[idx] += fe_array.flatten()
-    else:
-        # Original code for dense matrices
-        if edof.ndim == 1:
-            idx = edof-1
-            K[np.ix_(idx, idx)] = K[np.ix_(idx, idx)] + Ke
-            
-            if (not f is None) and (not fe is None):
-                fe_array = np.asarray(fe)
-                if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                    fe_shaped = fe_array.reshape(-1, 1)
-                else:
-                    fe_shaped = fe_array
-                f[np.ix_(idx)] = f[np.ix_(idx)] + fe_shaped
-        else:
-            for row in edof:
-                idx = row-1
-                K[np.ix_(idx, idx)] = K[np.ix_(idx, idx)] + Ke
-                if (not f is None) and (not fe is None):
-                    fe_array = np.asarray(fe)
-                    if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                        fe_shaped = fe_array.reshape(-1, 1)
-                    else:
-                        fe_shaped = fe_array
-                    f[np.ix_(idx)] = f[np.ix_(idx)] + fe_shaped
+    Raises
+    ------
+    ValueError
+        If edof has a dof that is not in K, Ke or fe does not have the size given by edof,
+        K or f has integers, or fe is given without f.
+
+    See Also
+    --------
+    calfem.utils.disp_matrix : Display K, with the numbers that the element is added to.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import calfem.core as cfc
+    >>> K = np.zeros((3, 3))
+    >>> K = cfc.assem([1, 2], K, cfc.spring1e(10.0))
+    >>> K = cfc.assem([2, 3], K, cfc.spring1e(20.0))
+    >>> print(K)
+    [[ 10. -10.   0.]
+     [-10.  30. -20.]
+     [  0. -20.  20.]]
+    """
+    edof = np.atleast_2d(edof)
+    Ke = np.atleast_2d(Ke)
+    n = edof.shape[1]           # number of dofs in the element
+
+    if not issparse(K):
+        K = np.asanyarray(K)
+    elif K.format not in ("lil", "dok"):
+        K = K.tolil()           # a type where single numbers can be changed
+
+    if K.ndim != 2 or K.shape[0] != K.shape[1]:
+        raise ValueError("K must be a square matrix, but has the shape %s" % (K.shape,))
+    if K.dtype.kind not in "fc":
+        raise ValueError("K has integers, so decimals would be lost. Create it with "
+                         "np.zeros((%d, %d))" % K.shape)
+    if edof.dtype.kind not in "iu":
+        raise ValueError("edof must have integers")
+    if edof.size > 0 and edof.min() < 1:
+        raise ValueError("edof has dof %d, but the first dof is 1" % edof.min())
+    if edof.size > 0 and edof.max() > K.shape[0]:
+        raise ValueError("edof has dof %d, but K has only %d rows" % (edof.max(), K.shape[0]))
+    if Ke.shape != (n, n):
+        raise ValueError("Ke must have the shape (%d, %d), since edof has %d dofs for the element, "
+                         "but has the shape %s" % (n, n, n, Ke.shape))
+
+    if fe is not None:
+        if f is None:
+            raise ValueError("f must be given together with fe")
+        f = np.asanyarray(f)
+        fe = np.asarray(fe).flatten()
+        if f.shape not in [(K.shape[0], 1), (K.shape[0],)]:
+            raise ValueError("f must be a column with %d rows, as K, but has the shape %s"
+                             % (K.shape[0], f.shape))
+        if f.dtype.kind not in "fc":
+            raise ValueError("f has integers, so decimals would be lost. Create it with "
+                             "np.zeros((%d, 1))" % K.shape[0])
+        if len(fe) != n:
+            raise ValueError("fe must have %d numbers, since edof has %d dofs for the element, but "
+                             "has %d" % (n, n, len(fe)))
+
+    # Dof 1 is in row 0 of K and f
+    for dofs in edof - 1:
+        for i in range(n):
+            for j in range(n):
+                K[dofs[i], dofs[j]] += Ke[i, j]
+            if fe is not None:
+                f[dofs[i]] += fe[i]
 
     if f is None:
         return K
     else:
         return K, f
-    
+
 def red(A: ArrayLike, b: ArrayLike) -> NDArray[np.floating]:
     """
     Reduce the size of a square matrix by omitting rows and columns.

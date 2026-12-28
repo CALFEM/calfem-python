@@ -1,6 +1,7 @@
 # Assembly step by step (track 3.4)
 
-Agreed December 2026. Step 1 of the work below is done.
+Agreed and implemented December 2026. This is the record of what was chosen and why. The page for users is
+`docs/docs/assembly.md`.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -17,7 +18,7 @@ add to the same number. The loop must still be the student's own.
 the result. The student has to find the element in `K` by comparing dof numbers. `f` is shown in a table of
 its own, so `K` and `f` are never seen together as a system of equations.
 
-## Prototype
+## Solution
 
 Two new arguments, `mark` and `f`, in `disp_matrix`:
 
@@ -77,7 +78,7 @@ The slider was tested in real kernels, with IPython 8.0 and ipywidgets 7.7, and 
 ipywidgets 8.1. In JupyterLab 4.7, in Chrome, it was moved with the keyboard. The table stays in place when
 all columns have the same smallest width. JupyterLite, Colab and VS Code have not been tested.
 
-`assem` was called with input that a student could give by mistake:
+Before the change, `assem` was called with input that a student could give by mistake:
 
 | Input | Result |
 | --- | --- |
@@ -125,12 +126,22 @@ finished `K`, since `assem` changes `K` in place. `assemble(n)` does not have th
 9. **Examples?** Suggestion: one notebook, `exs_bar2_assembly.ipynb`, with the truss in `exs_bar2.py`, a slider,
    and the mesh with `draw_matrix`. `exs_spring.py` gets `mark` in its three steps.
 
-## Work
+## Done
 
-1. Done: correct sparse `K` with `f` and `fe` in `assem`, with a test, on `maint/3.6` and `develop`.
-2. `assem`: input and errors, with tests. The code for sparse and dense matrices becomes one loop that can be read.
+1. Correct sparse `K` with `f` and `fe` in `assem`, with a test, on `maint/3.6` and `develop`.
+2. `assem`: input and errors, with tests. The code for sparse and dense matrices became one loop that can be read,
+   `K[dofs[i], dofs[j]] += Ke[i, j]`, see below.
 3. `mark` and `f` in `disp_matrix`, and `mark` in `draw_matrix`, with tests and the migration guide.
-4. The page and the notebook. Their code is run by the tests.
+4. The page and the notebook. Their code is run by the tests, and the sliders are moved in a real kernel.
+
+Found during the work:
+
+- **A dof that occurs twice in an element**, as in a quadrilateral with two corners in the same node, was added
+  only once with a dense `K`, but twice with a sparse `K`. Both are now added.
+- **`f` with integers** also raises `ValueError`, since decimals are lost there in the same way as in `K`.
+- **Time.** The two loops take 40 microseconds for an element with 8 dofs and 0.3 ms with 24 dofs, for a dense
+  `K`. It was 0.02 and 0.03 ms. `plani4e` takes 0.2 ms and `soli8e` 0.7 ms, so the element matrices still take
+  most of the time. A sparse `K` takes the same time as before.
 
 Not included: checks of the whole model, such as dofs without stiffness (4.2), and a trace of assembly and
 solving (4.3).

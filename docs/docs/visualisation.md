@@ -99,7 +99,9 @@ cfv.figure()
 cfv.draw_matrix(K)
 ```
 
-With `dofs`, the element matrix shows where its values are added in `K`.
+With `dofs`, the element matrix shows where its values are added in `K`. With `mark=edof[-1]`, both
+functions mark the values in `K` that the element is added to, see
+[Assembly Step by Step](assembly.md).
 
 ## A problem in 3D
 

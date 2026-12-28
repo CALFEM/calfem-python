@@ -99,9 +99,9 @@ def test_plotly_figures_are_shown_once(monkeypatch):
 
 
 @pytest.mark.parametrize("name", ["exs_beam1.ipynb", "exs_beam2.ipynb", "exs_beam2_study.ipynb",
-                                  "exm_plate_study.ipynb"])
+                                  "exm_plate_study.ipynb", "exs_bar2_assembly.ipynb"])
 def test_example_notebooks(name):
-    if name.endswith("_study.ipynb"):
+    if name.endswith(("_study.ipynb", "_assembly.ipynb")):
         pytest.importorskip("ipywidgets")
     nbformat = pytest.importorskip("nbformat")
     notebook = nbformat.read(root_dir / "examples" / name, as_version=4)

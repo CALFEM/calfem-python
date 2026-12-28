@@ -663,7 +663,8 @@ for eltopo, elx, ely in zip(edof, ex, ey):
 
 Please not the difference from standard MATLAB CALFEM that the `assem`
 routine does not require returning the K matrix on the left side as the
-assembly is done in place.
+assembly is done in place. The exceptions are lists and the sparse types
+`csr_matrix` and `csc_matrix`. `K = cfc.assem(eltopo, K, Ke)` works for all types.
 
 Next, we need to setup our boundary conditions. Two empty arrays are
 created, *bc* for storing the dof to prescribe and and a second *bcVal*

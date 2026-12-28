@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Run the code in docs/docs/parameter_studies.md, and move the sliders in the page and in
-the notebooks in a Jupyter kernel.
+Run the code in docs/docs/parameter_studies.md, and move the sliders in the page, in
+docs/docs/assembly.md and in the notebooks in a Jupyter kernel.
 """
 
 import re
@@ -70,6 +70,14 @@ def test_sliders_in_the_page(module, kind, monkeypatch):
     assert changed
 
 
+def test_slider_in_the_assembly_page():
+    page = (root_dir / "docs/docs/assembly.md").read_text(encoding="utf-8")
+    code = re.findall(r"``` Python\n(.*?)```", page, re.DOTALL)
+    before, after, changed = outputs_of_slider([code[0], code[5]], "show_element", 2)
+    assert before == after == ["display_data ['text/html']"]
+    assert changed
+
+
 def test_table_in_the_page(capsys):
     variables = {}
     exec(CODE[0], variables)
@@ -82,6 +90,8 @@ def test_table_in_the_page(capsys):
 @pytest.mark.parametrize("name, function, value, kinds", [
     ("exs_beam2_study.ipynb", "draw_frame", 15, ["image/png", "text/html"]),
     ("exm_plate_study.ipynb", "draw_plate", 50, ["image/png"]),
+    ("exs_bar2_assembly.ipynb", "show_element", 3, ["text/html"]),
+    ("exs_bar2_assembly.ipynb", "show_mesh", 15, ["image/png"]),
 ])
 def test_sliders_in_the_notebooks(name, function, value, kinds):
     notebook = nbformat.read(root_dir / "examples" / name, as_version=4)

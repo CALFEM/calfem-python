@@ -221,7 +221,11 @@ def _matrix_text(value, digits, tiny):
         text = "%.0f" % float(text)
     return text
 
-def disp_matrix(A, dofs=None, bc=None, digits=4):
+def _in_brackets(texts, marked):
+    """The texts with brackets where marked is True, and spaces around the others."""
+    return [("[%s]" if mark else " %s ") % text for text, mark in zip(texts, marked)]
+
+def disp_matrix(A, dofs=None, bc=None, digits=4, mark=None, f=None):
     """
     Display a small stiffness matrix with dof numbers on both sides.
 
@@ -240,12 +244,19 @@ def disp_matrix(A, dofs=None, bc=None, digits=4):
         rest is the system of equations that is solved.
     digits : int, optional
         Number of digits.
+    mark : array_like, optional
+        Dofs to mark. The numbers that have both their row and their column in mark are blue
+        in a notebook, and have brackets in a script. Use the row in edof for an element, to
+        see where the element is added in K.
+    f : array_like, optional
+        Load vector, with one number for each row in A. It is a column to the right, with a
+        common factor of its own.
 
     Raises
     ------
     ValueError
-        If A is not square or has more than 20 rows, or dofs does not have one number for
-        each row.
+        If A is not square or has more than 20 rows, dofs or f does not have one number for
+        each row, or mark has a dof that is not in A.
 
     See Also
     --------
@@ -263,6 +274,15 @@ def disp_matrix(A, dofs=None, bc=None, digits=4):
          4  -48   36   48  -36
          5  -64   48   64  -48
          6   48  -36  -48   36
+
+    An element is added to dofs 2 and 3, with a load:
+
+    >>> K = [[10, -10, 0], [-10, 30, -20], [0, -20, 20]]
+    >>> cfu.disp_matrix(K, mark=[2, 3], f=[0, 5, 5])
+           1      2      3   |   f
+    1     10    -10      0   |   0
+    2    -10    [30]  [-20]  |  [5]
+    3      0   [-20]   [20]  |  [5]
     """
     if not issparse(A):
         A = np.asarray(A)
@@ -282,6 +302,11 @@ def disp_matrix(A, dofs=None, bc=None, digits=4):
         raise ValueError("dofs must have one number for each row in A, but has %d numbers for "
                          "%d rows" % (len(dofs), n))
     prescribed = np.isin(dofs, [] if bc is None else np.ravel(bc))
+    mark = np.ravel([] if mark is None else mark)
+    if not np.isin(mark, dofs).all():
+        raise ValueError("mark has dof %s, which is not in the matrix"
+                         % mark[~np.isin(mark, dofs)][0])
+    marked = np.isin(dofs, mark)
 
     exponent = _common_factor(A)
     A = A/10.0**exponent
@@ -289,34 +314,68 @@ def disp_matrix(A, dofs=None, bc=None, digits=4):
     texts = [[_matrix_text(value, digits, tiny) for value in row] for row in A]
     names = [str(dof) for dof in dofs]
 
+    if f is not None:
+        f = np.ravel(np.asarray(f, dtype=float))
+        if len(f) != n:
+            raise ValueError("f must have one number for each row in A, but has %d numbers for "
+                             "%d rows" % (len(f), n))
+        f_exponent = _common_factor(f)
+        f = f/10.0**f_exponent
+        tiny = 1e-12*np.abs(f[np.isfinite(f)]).max(initial=0)
+        f_texts = [_matrix_text(value, digits, tiny) for value in f]
+
     # The matrix as text
+    columns, rows, f_rows = names, texts, [] if f is None else f_texts
+    if len(mark) > 0:
+        columns = _in_brackets(names, [False]*n)
+        rows = [_in_brackets(row, marked & marked[i]) for i, row in enumerate(texts)]
+        f_rows = _in_brackets(f_rows, marked)
     corner = "10^%d x" % exponent if exponent else ""
     left = max(len(name) for name in names + [corner])
-    width = 2 + max(len(text) for row in texts + [names] for text in row)
-    lines = [corner.rjust(left) + "".join(name.rjust(width) for name in names)]
-    for name, row in zip(names, texts):
+    width = 2 + max(len(text) for row in rows + [columns] for text in row)
+    lines = [corner.rjust(left) + "".join(name.rjust(width) for name in columns)]
+    for name, row in zip(names, rows):
         lines.append(name.rjust(left) + "".join(text.rjust(width) for text in row))
 
+    if f is not None:
+        f_head = ("10^%d x f" % f_exponent if f_exponent else "f") + " "*(len(mark) > 0)
+        width = max(len(text) for text in f_rows + [f_head])
+        lines = [line + "  |  " + text.rjust(width)
+                 for line, text in zip(lines, [f_head] + f_rows)]
+
     # The matrix as a table in a notebook
-    cell = "text-align:right;padding:2px 9px;border:none;"
+    cell = "text-align:right;padding:2px 9px;border:none;min-width:2.6em;"
+    gray = "background:rgba(128,128,128,.22);"
+    blue = "background:rgba(37,125,224,.28);"
+    zero = '<span style="opacity:.35">0</span>'
     head = '<th style="' + cell + 'color:#3b82d0;font-weight:bold">%s</th>'
     corner = "10<sup>%d</sup> &times;" % exponent if exponent else ""
     table = ['<table style="border-collapse:collapse;font-variant-numeric:tabular-nums">',
              '<tr><td style="%s">%s</td>' % (cell, corner),
-             "".join(head % name for name in names), "</tr>"]
+             "".join(head % name for name in names)]
+    if f is not None:
+        factor = "10<sup>%d</sup> &times; " % f_exponent if f_exponent else ""
+        table.append(head.replace("9px;", "9px 2px 26px;") % (factor + "f"))
+    table.append("</tr>")
     for i, row in enumerate(texts):
         table.append('<tr style="background:none">' + head % names[i])
         for j, text in enumerate(row):
             style = cell
             if prescribed[i] or prescribed[j]:
-                style += "background:rgba(128,128,128,.22);"
-            if text == "0":
-                style += "opacity:.35;"
-            table.append('<td style="%s">%s</td>' % (style, text))
+                style += gray
+            if marked[i] and marked[j]:
+                style += blue
+            table.append('<td style="%s">%s</td>' % (style, zero if text == "0" else text))
+        if f is not None:
+            # The border is a space between the matrix and f
+            style = cell + (gray if prescribed[i] else "") + (blue if marked[i] else "")
+            style += "border-left:14px solid transparent;background-clip:padding-box;"
+            text = f_texts[i]
+            table.append('<td style="%s">%s</td>' % (style, zero if text == "0" else text))
         table.append("</tr>")
     table.append("</table>")
 
-    _display("\n".join(lines), "".join(table))
+    _display("\n".join(line.rstrip() for line in lines), "".join(table))
 
 def _count(number, name):
     """The number and the name, for example 1 node or 2 nodes."""

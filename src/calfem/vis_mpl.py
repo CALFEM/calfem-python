@@ -23,8 +23,8 @@ import calfem.core as cfc
 from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chosen_numbers,
                                 _corner_nodes, _element_coords, _element_faces,
                                 _element_middle, _element_regions, _element_type,
-                                _flux_scale_factor, _geometry_curve, _is_3d, _matrix_places,
-                                _nodal_displacements, _node_dofs, _plane_coords,
+                                _flux_scale_factor, _geometry_curve, _is_3d, _marked_places,
+                                _matrix_places, _nodal_displacements, _node_dofs, _plane_coords,
                                 _quad8_edges, _topology, _values_for, topo_to_tri)
 
 
@@ -746,7 +746,7 @@ def draw_element_markers(ex, ey, element_markers, font_size=10):
     ax.set_aspect("equal")
 
 
-def draw_matrix(K):
+def draw_matrix(K, mark=None):
     """
     Draw where a matrix has values that are not zero.
 
@@ -758,11 +758,14 @@ def draw_matrix(K):
     ----------
     K : array_like or sparse matrix
         Square matrix.
+    mark : array_like, optional
+        Dofs to mark. The values that have both their row and their column in mark are blue,
+        and the others are gray. Use the row in edof for an element, to see where it is added.
 
     Raises
     ------
     ValueError
-        If K is not square.
+        If K is not square, or mark has a dof that is not in K.
 
     Examples
     --------
@@ -775,13 +778,15 @@ def draw_matrix(K):
     >>> cfv.draw_matrix(K)
     """
     n, rows, columns, _ = _matrix_places(K)
+    marked = _marked_places(mark, n, rows, columns)
+    colors = "#257de0" if mark is None else np.where(marked, "#257de0", "#b9c4d1")
     ax = plt.gca()
 
     # A square is a little smaller than the distance between two dofs
     box = ax.get_window_extent()
     size = 0.9*min(box.width, box.height)*72/ax.figure.dpi/n
     # Squares of about one pixel disappear if they are moved to whole pixels (snap)
-    ax.scatter(columns, rows, s=max(size, 1)**2, marker="s", color="#257de0", linewidths=0,
+    ax.scatter(columns, rows, s=max(size, 1)**2, marker="s", color=colors, linewidths=0,
                snap=False)
 
     ax.set_xlim(0.5, n + 0.5)

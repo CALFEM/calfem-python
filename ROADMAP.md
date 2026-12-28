@@ -111,8 +111,8 @@ element loop.
         (`tests/test_display.py`)
 - [x] 3.3 [Parameter studies with ipywidgets](docs/design/parameter_studies.md)
   (`docs/docs/parameter_studies.md`, `tests/test_parameter_studies.py`)
-- [ ] 3.4 [Step-through assembly](docs/design/assembly_steps.md)
-  (agreed; sparse `assem` with element loads corrected)
+- [x] 3.4 [Step-through assembly](docs/design/assembly_steps.md): `mark` and `f` in `disp_matrix`,
+  `mark` in `draw_matrix`, errors in `assem`, a page and a notebook
 - [ ] 3.5 Course notebooks for JupyterLite and Colab (needs 2.2)
 
 ## Track 4: Diagnostics

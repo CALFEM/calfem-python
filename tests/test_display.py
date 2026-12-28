@@ -62,7 +62,43 @@ def test_prescribed_dofs_are_gray(shown):
     assert gray == [[False, True, False], [True, True, True], [False, True, False]]
 
 
+def colors(html):
+    """The colors of the cells in a table, one row for each row in the matrix."""
+    def color(cell):
+        return "blue" if "rgba(37" in cell else "gray" if "rgba(128" in cell else ""
+    return [[color(cell) for cell in row.split("<td")[1:]] for row in html.split("<tr")[2:]]
+
+
+def test_marked_dofs(shown):
+    cfu.disp_matrix(K, dofs=[4, 7, 9], mark=[9, 4])
+    text, html = shown[0]
+    assert rows(text) == [["10^6", "x", "4", "7", "9"], ["4", "[2]", "-1", "[0]"],
+                          ["7", "-1", "3.5", "0"], ["9", "[0]", "0", "[5e-06]"]]
+    assert colors(html) == [["blue", "", "blue"], ["", "", ""], ["blue", "", "blue"]]
+
+
+@pytest.mark.parametrize("shape", [(3, 1), (3,), (1, 3)])
+def test_matrix_and_load(shown, shape):
+    f = np.array([0, 2e4, 1e-9]).reshape(shape)
+    cfu.disp_matrix(K, f=f, mark=[2, 3], bc=[1, 2])
+    text, html = shown[0]
+    lines = [line.split("|") for line in text.split("\n")]
+    assert [right.strip() for _, right in lines] == ["10^3 x f", "0", "[20]", "[0]"]
+    assert len({len(left) for left, _ in lines}) == 1
+    assert [row[-1] for row in colors(html)] == ["gray", "blue", "blue"]
+    assert "10<sup>3</sup> &times; f" in html
+
+
+def test_a_step_without_marks(shown):
+    cfu.disp_matrix(K, mark=[])
+    cfu.disp_matrix(K)
+    assert shown[0] == shown[1]
+
+
 @pytest.mark.parametrize("arguments, message", [
+    ({"A": K, "mark": [2, 4]}, "mark has dof 4"),
+    ({"A": K, "dofs": [4, 7, 9], "mark": [1]}, "mark has dof 1"),
+    ({"A": K, "f": [1, 2]}, "f must have one number for each row"),
     ({"A": np.zeros((2, 3))}, "A must be a square"), ({"A": [1, 2]}, "A must be a square"),
     ({"A": np.zeros((0, 0))}, "A has no rows"),
     ({"A": np.eye(21)}, "draw_matrix"), ({"A": lil_matrix((21, 21))}, "draw_matrix"),
@@ -175,6 +211,41 @@ def test_draw_matrix():
     assert ax.collections[0].get_offsets().tolist() == [[1, 1], [2, 3]]
     assert ax.get_xlim() == (0.5, 3.5) and ax.get_ylim() == (3.5, 0.5)
     plt.close("all")
+
+
+def test_draw_matrix_with_marked_dofs():
+    plt.close("all")
+    cfv.figure()
+    cfv.draw_matrix(np.ones((3, 3)), mark=[1, 3])
+    colors = plt.gca().collections[0].get_facecolors()
+    blue = [(x, y) for (x, y), color in zip(plt.gca().collections[0].get_offsets().tolist(), colors)
+            if matplotlib.colors.to_hex(color) == "#257de0"]
+    assert sorted(blue) == [(1, 1), (1, 3), (3, 1), (3, 3)] and len(colors) == 9
+    plt.close("all")
+
+
+@pytest.mark.parametrize("n", [3, 150])
+def test_draw_matrix_with_marked_dofs_in_plotly(n):
+    pytest.importorskip("plotly")
+    import calfem.vis_plotly as cfv_plotly
+
+    A = lil_matrix((n, n))
+    A[0, 0], A[0, 2], A[1, 2] = 1.0, 2.0, 3.0
+    cfv_plotly.figure()
+    trace = cfv_plotly.draw_matrix(A, mark=[1, 3]).data[0]
+    if n == 3:
+        np.testing.assert_array_equal(np.array(trace.z, float),
+                                      [[1, np.nan, 1], [np.nan, np.nan, 0], [np.nan]*3])
+        assert (trace.zmin, trace.zmax) == (0, 1)
+    else:
+        assert list(trace.marker.color) == ["#257de0", "#257de0", "#b9c4d1"]
+    cfv_plotly.close_all()
+
+
+@pytest.mark.parametrize("mark", [[0], [1, 4]])
+def test_marked_dofs_that_do_not_exist(mark):
+    with pytest.raises(ValueError, match="mark has dof %d" % mark[-1]):
+        cfv.draw_matrix(np.eye(3), mark=mark)
 
 
 def test_large_matrix_is_seen():

@@ -49,8 +49,8 @@ except ImportError as e:
 from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chosen_numbers,
                                 _corner_nodes, _element_coords, _element_faces,
                                 _element_middle, _element_regions, _element_type,
-                                _flux_scale_factor, _geometry_curve, _is_3d, _matrix_places,
-                                _nodal_displacements, _node_dofs, _outer_faces,
+                                _flux_scale_factor, _geometry_curve, _is_3d, _marked_places,
+                                _matrix_places, _nodal_displacements, _node_dofs, _outer_faces,
                                 _plane_coords, _quad8_edges, _topology, _values_for,
                                 topo_to_tri)
 
@@ -800,7 +800,7 @@ def draw_elements(
     return fig
 
 
-def draw_matrix(K):
+def draw_matrix(K, mark=None):
     """
     Draw where a matrix has values that are not zero.
 
@@ -812,11 +812,14 @@ def draw_matrix(K):
     ----------
     K : array_like or sparse matrix
         Square matrix.
+    mark : array_like, optional
+        Dofs to mark. The values that have both their row and their column in mark are blue,
+        and the others are gray. Use the row in edof for an element, to see where it is added.
 
     Raises
     ------
     ValueError
-        If K is not square.
+        If K is not square, or mark has a dof that is not in K.
 
     Examples
     --------
@@ -829,24 +832,26 @@ def draw_matrix(K):
     >>> fig = cfv.draw_matrix(K)
     """
     n, rows, columns, values = _matrix_places(K)
+    marked = _marked_places(mark, n, rows, columns) | (mark is None)
     fig = gcf()
 
-    color = "#257de0"
+    blue, gray = "#257de0", "#b9c4d1"
     hover = "row %{y}, column %{x}: %{customdata:.4g}<extra></extra>"
     if n <= 100:
         # Squares that follow the size of the figure
         z, value = np.full((n, n), np.nan), np.zeros((n, n))
-        z[rows - 1, columns - 1] = 1
+        z[rows - 1, columns - 1] = marked
         value[rows - 1, columns - 1] = values
         dofs = np.arange(1, n + 1)
         gap = 1 if n <= 50 else 0
         fig.add_trace(go.Heatmap(
-            x=dofs, y=dofs, z=z, customdata=value, colorscale=[[0, color], [1, color]],
-            showscale=False, xgap=gap, ygap=gap, hoverongaps=False, hovertemplate=hover))
+            x=dofs, y=dofs, z=z, customdata=value, colorscale=[[0, gray], [1, blue]],
+            zmin=0, zmax=1, showscale=False, xgap=gap, ygap=gap, hoverongaps=False, hovertemplate=hover))
     else:
         fig.add_trace(go.Scattergl(
             x=columns, y=rows, customdata=values, mode="markers", hovertemplate=hover,
-            marker=dict(symbol="square", size=max(300/n, 1.5), color=color)))
+            marker=dict(symbol="square", size=max(300/n, 1.5),
+                        color=np.where(marked, blue, gray))))
 
     ticks = dict(dtick=1) if n <= 20 else dict(tickformat="d")
     fig.update_xaxes(title="dof", range=[0.5, n + 0.5], constrain="domain", **ticks)

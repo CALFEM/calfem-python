@@ -183,6 +183,15 @@ def _matrix_places(K):
     return K.shape[0], K.row[used] + 1, K.col[used] + 1, K.data[used]
 
 
+def _marked_places(mark, n, rows, columns):
+    """True for the places in a matrix with n rows that have both row and column in mark."""
+    mark = np.ravel([] if mark is None else mark)
+    for dof in mark:
+        if dof not in range(1, n + 1):
+            raise ValueError("mark has dof %s, which is not in the matrix" % dof)
+    return np.isin(rows, mark) & np.isin(columns, mark)
+
+
 def _outer_faces(faces):
     """The rows in faces that belong to only one element, on the outside of a solid."""
     _, first, count = np.unique(np.sort(faces, axis=1), axis=0, return_index=True,
