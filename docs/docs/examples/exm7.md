@@ -278,8 +278,7 @@ cfv.draw_mesh(coords, edof, dofs_per_node, el_type, filled=False)
 ``` python
 cfv.figure(fig_size=(10, 10))
 cfv.draw_nodal_values_shaded(a, coords, edof, title="Temperature", dofs_per_node=mesh.dofs_per_node, el_type=mesh.el_type, draw_elements=True)
-cbar = cfv.colorbar(orientation="vertical")
-cbar.set_label("Temperature")
+cfv.colorbar("Temperature")
 
 cfv.text("The bend has high conductivity", (77,135))
 cfv.text("This part has low conductivity", (20,-90))

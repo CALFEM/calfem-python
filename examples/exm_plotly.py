@@ -198,13 +198,13 @@ cfv.draw_nodal_values_contourf(
     el_type=mesh.el_type,
     draw_elements=True,
     title="Temperature",
-    colorscale="RdBu_r",
+    cmap="RdBu_r",
 )
 cfv.colorbar("°C")
 
 cfv.figure()
 cfv.draw_nodal_values_contour(T, coords, edof, levels=16,
-                              title="Isotherms", colorscale="RdBu_r")
+                              title="Isotherms", cmap="RdBu_r")
 
 cfv.figure()
 cfv.draw_element_flux(

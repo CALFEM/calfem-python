@@ -17,8 +17,8 @@ import time
 from scipy.io import loadmat
 import calfem.core as cfc
 import calfem.vis_vedo_utils as vdu
-from calfem._vis_common import (_MARKER_COLORS, _chosen_markers, _chosen_numbers,
-                                _nodal_displacements, _node_dofs)
+from calfem._vis_common import (_boundary_points, _chosen_numbers, _element_regions,
+                                _nodal_displacements)
 
 # The functions for solids, with the same arguments as in vis_mpl, are at the end of the
 # module: draw_mesh, draw_displacements, draw_element_values, draw_nodal_values,
@@ -326,9 +326,6 @@ class VedoMainWindow():
 
         if v.plotter_instance is not None:
             v.plotter_instance.interactive()
-
-
-
 
 
 ### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
@@ -711,7 +708,6 @@ def _draw_mesh_dof(
         return meshes
 
 
-
 def draw_displaced_mesh(
     # Main input
     edof,
@@ -983,7 +979,6 @@ def draw_displaced_mesh(
         return elements
 
 
-
     # Elements w/ a volume/surface (flow, solid & plate)
     elif element_type == 3 or element_type == 4 or element_type == 6:
         ex,ey,ez = cfc.coordxtr(edof,coord,dof)
@@ -1067,7 +1062,6 @@ def draw_displaced_mesh(
             plot_window.meshes[plot_window.fig].append(mesh)
 
         return mesh
-
 
 
 def animation(
@@ -1229,9 +1223,6 @@ def animation(
             export_vtk(output,mesh)
 
 
-
-
-
 ### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
 # Plotting functions, for adding usefull things to a rendering window
 
@@ -1279,7 +1270,6 @@ def add_scalar_bar(
     plot_window.msg[plot_window.fig] += [msg]
 
 
-
 def add_text(
     text,
     color='black',
@@ -1301,7 +1291,6 @@ def add_text(
     plot_window.msg[plot_window.fig] += [msg]
 
 
-
 def add_text_3D(text,pos=(0,0,0),color='black',size=1,alpha=1):
     """
     Routine for adding text in 3D space.
@@ -1319,7 +1308,6 @@ def add_text_3D(text,pos=(0,0,0),color='black',size=1,alpha=1):
     plot_window.msg[plot_window.fig] += [msg]
 
 
-
 def add_mesh_axes(mesh):
     """
     Routine for automatically adding axes for a mesh to a figure.
@@ -1331,7 +1319,6 @@ def add_mesh_axes(mesh):
 
     axes = v.Axes(mesh)
     plot_window.dia_axes[plot_window.fig].append(axes)
-
 
 
 def add_axes(
@@ -1401,7 +1388,6 @@ def add_axes(
     plot_window.dia_axes[plot_window.fig].append(axes)
 
 
-
 def add_projection(color='black',plane='xy',offset=-1,rulers=False):
     """
     Routine for adding a 2D projection of a model on a plane.
@@ -1443,7 +1429,6 @@ def add_projection(color='black',plane='xy',offset=-1,rulers=False):
         raise ValueError("Please choose a plane to project to. Set plane to 'xy', 'xz' or 'yz'")
 
 
-
 def add_rulers(xtitle='', ytitle='', ztitle='', xlabel='', ylabel='', zlabel='', alpha=1):
     """
     Routine for automatically adding rulers (measurments) for a model.
@@ -1464,7 +1449,6 @@ def add_rulers(xtitle='', ytitle='', ztitle='', xlabel='', ylabel='', zlabel='',
     ruler = v.addons.RulerAxes(assem, xtitle=xtitle, ytitle=ytitle, ztitle=ztitle, xlabel=xlabel, ylabel=ylabel, zlabel=zlabel, xpadding=0.1, ypadding=0.1, zpadding=0.1, font='Normografo', s=None, italic=0, units='m', c=(0,0,0), alpha=alpha, lw=1, precision=3, label_rotation=0, xycross=False)
 
     plot_window.rulers[plot_window.fig] += [ruler]
-
 
 
 def eldia(ex,ey,ez,es,eci,dir='y',scale=1,thickness=5,alpha=1,label='y',invert=True):
@@ -1553,7 +1537,6 @@ def eldia(ex,ey,ez,es,eci,dir='y',scale=1,thickness=5,alpha=1,label='y',invert=T
         plot_window.dia_axes[plot_window.fig].append(axes)
 
 
-
 def elprinc(ex,ey,ez,val,vec,ed=None,scale=.1, colormap = 'jet', unit='Pa'):
     """
     Routine for principal stresses.
@@ -1602,7 +1585,6 @@ def elprinc(ex,ey,ez,val,vec,ed=None,scale=.1, colormap = 'jet', unit='Pa'):
     plot_window.vectors[plot_window.fig].extend(plot)
 
 
-
 def elflux(ex,ey,ez,vec,ed=None,scale=.1, colormap = 'jet', unit='W/m^2'):
     """
     Routine for flux (or other) vectors.
@@ -1644,9 +1626,6 @@ def elflux(ex,ey,ez,vec,ed=None,scale=.1, colormap = 'jet', unit='W/m^2'):
     plot_window.vectors[plot_window.fig].extend(plot)
 
 
-
-
-
 ### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
 # Functions for importing/exporting
 
@@ -1677,7 +1656,6 @@ def import_mat(file,list=None):
             yield x # returns the data one-by-one, ordering by user
 
 
-
 def export_vtk(file, meshes):
     """
     Routine for exporting to VTK (ParaView). The folder is created if it does not exist.
@@ -1695,9 +1673,6 @@ def export_vtk(file, meshes):
         os.makedirs(folder, exist_ok=True)
 
     v.write(mesh, file+".vtk")
-
-
-
 
 
 ### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
@@ -1735,7 +1710,6 @@ def figure(fig=None,bg='white',flat=False,hover=False):
         plot_window.mode_hover[fig-1] = True
 
 
-
 def show_and_wait():
     """
     Routine for starting visualization & showing figure(s).
@@ -1743,8 +1717,6 @@ def show_and_wait():
     app = init_app()
     plot_window = VedoPlotWindow.instance().plot_window
     plot_window.render()
-
-
 
 
 ### ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ###
@@ -2532,37 +2504,17 @@ def draw_boundary_markers(bdofs, coords, dofs, markers=None, font_size=10):
     >>> cfv.draw_boundary_markers(bdofs, coords, dofs, markers=["left", "right"])
     """
     coords = vdu.coordinates_3d(coords)
-    dofs = _node_dofs(dofs, coords)
-    markers = _chosen_markers(markers, bdofs)
 
-    # The nodes that have at least one dof on the boundary
-    on_boundary = [np.isin(dofs, bdofs[marker]).any(axis=1) for marker in markers]
-
-    # Number of boundaries that are not drawn yet at each node. The first one gets the
-    # largest dot, so that all colors are seen
-    remaining = np.sum(on_boundary, axis=0)
-
-    for i, (marker, nodes) in enumerate(zip(markers, on_boundary)):
-        if not nodes.any():
-            continue
-
-        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
-        for count in np.unique(remaining[nodes]):
-            points = v.Points(coords[nodes & (remaining == count)], r=9 + 6*(int(count) - 1),
-                              c=color)
+    for i, (marker, color, points, remaining, place) in enumerate(
+            _boundary_points(bdofs, coords, dofs, markers)):
+        for count in np.unique(remaining):
+            dots = v.Points(points[remaining == count], r=9 + 6*(int(count) - 1), c=color)
             # Draw the small dots in front of the large ones, and all in front of the mesh
-            points.mapper.SetResolveCoincidentTopologyToPolygonOffset()
-            points.mapper.SetRelativeCoincidentTopologyPointOffsetParameter(-200*(i + 1))
-            _add_to_figure(points)
-        remaining[nodes] -= 1
+            dots.mapper.SetResolveCoincidentTopologyToPolygonOffset()
+            dots.mapper.SetRelativeCoincidentTopologyPointOffsetParameter(-200*(i + 1))
+            _add_to_figure(dots)
 
-        # The label is between four nodes near the middle of the boundary
-        points = coords[nodes]
-        distance = np.linalg.norm(points - points.mean(axis=0), axis=1)
-        middle = points[np.argmin(distance)]
-        nearest = np.argsort(np.linalg.norm(points - middle, axis=1), kind="stable")[:4]
-        _add_to_figure(_labels(points[nearest].mean(axis=0, keepdims=True), [marker], "white",
-                               font_size, color))
+        _add_to_figure(_labels(place[None, :], [marker], "white", font_size, color))
 
 
 def draw_element_markers(ex, ey, ez, element_markers, font_size=10, alpha=1):
@@ -2605,26 +2557,16 @@ def draw_element_markers(ex, ey, ez, element_markers, font_size=10, alpha=1):
     >>> cfv.draw_element_markers(ex, ey, ez, element_markers)
     """
     elements = _solid_elements(ex, ey, ez)
-    element_markers = np.asarray(element_markers)
+    regions = _element_regions(elements, element_markers)
     nel, n_nodes, _ = elements.shape
-
-    if element_markers.shape != (nel,):
-        raise ValueError("element_markers must have one marker for each element, but has the "
-                         "shape %s for %d elements" % (element_markers.shape, nel))
 
     # Give the nodes numbers again, so that elements side by side have the same nodes
     coords, nodes = np.unique(elements.reshape(-1, 3), axis=0, return_inverse=True)
     edof = nodes.reshape(nel, n_nodes) + 1
     el_type = 4 if n_nodes == 4 else 5
 
-    for i, marker in enumerate(np.unique(element_markers)):
-        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
-        region = element_markers == marker
+    for marker, color, region, place in regions:
         mesh = _surface(_solid_grid(coords, edof[region], 1, el_type))
         mesh.lighting(ambient=0.5, diffuse=0.5, specular=0)
         _add_to_figure(mesh.c(color).alpha(alpha).linewidth(1).linecolor("black"))
-
-        # The label is at the element nearest the middle of the region
-        middle = elements[region].mean(axis=1)
-        distance = np.linalg.norm(middle - middle.mean(axis=0), axis=1)
-        _add_to_figure(_labels(middle[[np.argmin(distance)]], [marker], "white", font_size, color))
+        _add_to_figure(_labels(place[None, :], [marker], "white", font_size, color))

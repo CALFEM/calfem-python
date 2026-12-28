@@ -151,8 +151,7 @@ cfv.draw_nodal_values_shaded(
     el_type=mesh.el_type,
     draw_elements=True,
 )
-cbar = cfv.colorbar(orientation="vertical")
-cbar.set_label("Temperature")
+cfv.colorbar("Temperature")
 
 
 cfv.text("The bend has high conductivity", (75, 130))

@@ -82,6 +82,7 @@ def test_show_writes_html_files_in_scripts(monkeypatch, tmp_path):
     opened = []
     monkeypatch.setattr(cfv, "_open_file", lambda f: opened.append(f))
     monkeypatch.delenv("PLOTLY_RENDERER", raising=False)
+    monkeypatch.delenv("CFV_NO_BLOCK", raising=False)
     coords, edof, _ = quad_mesh()
     cfv.figure()
     cfv.draw_mesh(coords, edof, 1, 3)
@@ -101,12 +102,22 @@ def test_show_reports_when_browser_cannot_open(monkeypatch, tmp_path,
         raise OSError("no application associated")
     monkeypatch.setattr(cfv, "_open_file", fail)
     monkeypatch.delenv("PLOTLY_RENDERER", raising=False)
+    monkeypatch.delenv("CFV_NO_BLOCK", raising=False)
     cfv.figure()
     files = cfv.show(directory=tmp_path)
     assert files[0].exists()
     out = capsys.readouterr().out
     assert str(tmp_path) in out
     assert "could not be opened automatically" in out
+
+
+def test_show_does_not_open_the_browser_with_cfv_no_block(monkeypatch, tmp_path):
+    monkeypatch.setattr(cfv, "_open_file", lambda f: pytest.fail("opened"))
+    monkeypatch.delenv("PLOTLY_RENDERER", raising=False)
+    monkeypatch.setenv("CFV_NO_BLOCK", "YES")
+    cfv.figure()
+    files = cfv.show(directory=tmp_path)
+    assert files[0].exists()
 
 
 def test_open_file_ignores_broken_browser_variable(monkeypatch, tmp_path):
@@ -206,7 +217,8 @@ def test_draw_mesh_3d_hexahedra():
     fig = cfv.draw_mesh(coords, edof, 3, 5)
     mesh3d, edges = fig.data
     assert isinstance(mesh3d, go.Mesh3d)
-    assert len(mesh3d.i) == 2*6*2          # 2 elements, 6 faces, 2 triangles
+    # 2 elements with 6 faces, but not the 2 faces between them, 2 triangles each
+    assert len(mesh3d.i) == (2*6 - 2)*2
     assert isinstance(edges, go.Scatter3d)
     assert n_polylines(edges) == 20        # unique edges of two hexahedra
     assert fig.layout.scene.aspectmode == "data"
@@ -258,13 +270,13 @@ def test_draw_element_values_3d():
     fig = cfv.draw_element_values([1.0, 2.0], coords, edof, 3, 5, clim=(0, 4))
     mesh3d = fig.data[0]
     assert mesh3d.intensitymode == "cell"
-    # Each triangle gets the value of its element, 12 triangles per element
+    # Each triangle gets the value of its element. 5 faces of each element are outside
     intensity = np.asarray(mesh3d.intensity)
     tri_x = np.asarray(mesh3d.x)[np.column_stack((mesh3d.i, mesh3d.j,
                                                   mesh3d.k))].mean(axis=1)
     assert np.allclose(intensity[tri_x < 1.0], 1.0)
     assert np.allclose(intensity[tri_x > 1.0], 2.0)
-    assert np.sum(intensity == 1.0) == 12 and np.sum(intensity == 2.0) == 12
+    assert np.sum(intensity == 1.0) == 10 and np.sum(intensity == 2.0) == 10
     assert (mesh3d.cmin, mesh3d.cmax) == (0, 4)
 
 
@@ -335,8 +347,8 @@ def test_draw_element_flux_invalid_input():
     coords, edof, nodes = quad_mesh()
     with pytest.raises(ValueError):
         cfv.draw_element_flux(np.zeros((2, 2)), coords, edof, 1, 3)
-    coords3d = np.column_stack((coords, np.zeros(coords.shape[0])))
-    with pytest.raises(ValueError):
+    coords3d = np.column_stack((coords, coords[:, 0]))
+    with pytest.raises(ValueError, match="different z"):
         cfv.draw_element_flux(np.zeros((nodes.shape[0], 2)), coords3d,
                               edof, 1, 3)
 
@@ -389,11 +401,11 @@ def test_draw_nodal_values_outside_mesh_is_nan():
     assert not np.isnan(Z[~center & ((X < 0.9) | (X > 2.1))]).any()
 
 
-def test_draw_nodal_values_missing_mesh_arguments():
-    coords, edof, _ = quad_mesh()
-    with pytest.raises(ValueError):
-        cfv.draw_nodal_values_contourf(coords[:, 0], coords, edof,
-                                       draw_elements=True)
+def test_draw_nodal_values_finds_the_element_type():
+    coords, edof, nodes = quad_mesh()
+    fig = cfv.draw_nodal_values_contourf(coords[:, 0], coords, edof,
+                                         draw_elements=True)
+    assert n_polylines(fig.data[1]) == nodes.shape[0]
 
 
 # ------------------------------------------------------- figure numbers

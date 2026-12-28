@@ -314,6 +314,6 @@ def test_draw_element_flux_invalid_input():
         cfv.draw_element_flux(np.zeros((2, 2)), coords, edof, 1, 3)
     with pytest.raises(ValueError):
         cfv.draw_element_flux(np.zeros(edof.shape[0]), coords, edof, 1, 3)
-    coords3d = np.column_stack((coords, np.zeros(coords.shape[0])))
-    with pytest.raises(ValueError):
+    coords3d = np.column_stack((coords, coords[:, 0]))
+    with pytest.raises(ValueError, match="different z"):
         cfv.draw_element_flux(np.zeros((edof.shape[0], 2)), coords3d, edof, 1, 3)

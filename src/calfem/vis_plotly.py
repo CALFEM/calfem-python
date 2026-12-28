@@ -16,6 +16,11 @@ The classic CALFEM functions working on element arrays, eldraw2, eldisp2,
 dispbeam2, secforce2, scalgraph2, scalfact2, elflux2 and eliso2, are also
 available with the same arguments as in MATLAB CALFEM and vis_mpl.
 
+Meshes of solids are also drawn, with draw_mesh, draw_displacements,
+draw_element_values, draw_nodal_values and the functions for numbers and
+markers. Only the outside of the solid is drawn. calfem.vis_vedo has more
+functions for 3D, such as sections.
+
 Like matplotlib there is a current figure that the draw functions add to.
 Figures can also be numbered, figure(1), as in matplotlib. figure() starts
 a new figure and show() displays all figures created since the last call
@@ -31,12 +36,21 @@ import numpy as np
 
 try:
     import plotly.graph_objects as go
-    from plotly.colors import sample_colorscale
+    from plotly.colors import get_colorscale, sample_colorscale
+    from plotly.exceptions import PlotlyError
 except ImportError as e:
     raise ImportError(
         "calfem.vis_plotly requires plotly. "
         "Install it with: pip install calfem-python[plotly]"
     ) from e
+
+from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chosen_numbers,
+                                _corner_nodes, _element_coords, _element_faces,
+                                _element_middle, _element_regions, _element_type,
+                                _flux_scale_factor, _geometry_curve, _is_3d,
+                                _nodal_displacements, _node_dofs, _outer_faces,
+                                _plane_coords, _quad8_edges, _topology, _values_for,
+                                topo_to_tri)
 
 
 _current_figure = None
@@ -122,6 +136,7 @@ def clf():
     fig = gcf()
     fig.data = []
     fig.layout.annotations = []
+    fig.layout.scene.annotations = []
 
 
 def _contains(figures, fig):
@@ -230,7 +245,8 @@ def show(renderer=None, directory=None):
     In Jupyter, Colab and VS Code notebooks the figures are shown inline.
     In scripts they are written to HTML files, which are opened in the web
     browser. The location of the files is printed, so that they can also be
-    opened manually.
+    opened manually. With the environment variable CFV_NO_BLOCK the files are
+    written, but not opened.
 
     Parameters
     ----------
@@ -259,7 +275,8 @@ def show(renderer=None, directory=None):
 
     if renderer is None and "PLOTLY_RENDERER" not in os.environ \
             and not _in_notebook():
-        return _show_in_browser(figures, directory)
+        return _show_in_browser(figures, directory,
+                                open_browser="CFV_NO_BLOCK" not in os.environ)
 
     for fig in figures:
         fig.show(renderer=renderer)
@@ -320,13 +337,43 @@ def axis(option):
         fig.update_yaxes(visible=True)
         fig.update_scenes(xaxis_visible=True, yaxis_visible=True,
                           zaxis_visible=True)
+    else:
+        raise ValueError('option must be "equal", "on", "off" or '
+                         "[xmin, xmax, ymin, ymax], but is %r" % option)
 
 
-def colorbar(title=None, **kwargs):
+def show_grid(flag=True):
+    """Show or hide the grid."""
+    fig = gcf()
+    fig.update_xaxes(showgrid=flag)
+    fig.update_yaxes(showgrid=flag)
+
+
+def colorbar(title=None, orientation=None, **kwargs):
     """
-    Colorbars are added automatically by the draw functions. This sets the
-    title (and other colorbar properties) of the most recent colorbar.
+    Change the colorbar for the values that were drawn last.
+
+    The functions that draw values also draw the colorbar, so this is only
+    needed to change it.
+
+    Parameters
+    ----------
+    title : str, optional
+        Title of the colorbar.
+    orientation : str, optional
+        "vertical" (default) or "horizontal".
+    **kwargs
+        Other properties of a plotly colorbar. label is the same as title,
+        as in vis_mpl.
     """
+    title = kwargs.pop("label", title)
+    if orientation is not None:
+        orientations = {"vertical": "v", "horizontal": "h"}
+        if orientation not in orientations:
+            raise ValueError('orientation must be "vertical" or "horizontal", '
+                             "but is %r" % (orientation,))
+        kwargs["orientation"] = orientations[orientation]
+
     fig = gcf()
     for trace in reversed(fig.data):
         if _set_colorbar(trace, title, kwargs):
@@ -347,15 +394,37 @@ def _set_colorbar(trace, title, kwargs):
     return False
 
 
-def text(text, pos, angle=0, color="black", font_size=12, **kwargs):
-    """Add a text label at pos = [x, y] in the current figure."""
-    gcf().add_annotation(x=pos[0], y=pos[1], text=text, textangle=-angle,
-                         showarrow=False, font=dict(color=_color(color),
-                                                    size=font_size),
+def text(text, pos, angle=0, color="black", font_size=None, **kwargs):
+    """
+    Write a text in the current figure, with its lower left corner at pos.
+
+    Parameters
+    ----------
+    text : str
+        The text.
+    pos : array_like
+        Position [x, y].
+    angle : float, optional
+        Rotation in degrees, counterclockwise.
+    color : tuple or str, optional
+        Color of the text.
+    font_size : float, optional
+        Size of the text in points. Default 10.
+    **kwargs
+        Other properties of a plotly annotation. rotation is the same as
+        angle, as in vis_mpl.
+    """
+    angle = kwargs.pop("rotation", angle)
+    kwargs = {"xanchor": "left", "yanchor": "bottom", "showarrow": False,
+              **kwargs}
+    gcf().add_annotation(x=pos[0], y=pos[1], text=str(text), textangle=-angle,
+                         font=dict(color=_color(color),
+                                   size=_pixels(font_size or 10)),
                          **kwargs)
 
 
 add_text = text
+label = text
 
 
 # ------------------------------------------------------- helpers
@@ -377,6 +446,35 @@ def _color(c):
     return f"rgb({rgb[0]},{rgb[1]},{rgb[2]})"
 
 
+def _pixels(points):
+    """Size in pixels of a text with a size in points."""
+    return points*4/3
+
+
+def _colorscale(cmap, colorscale=None):
+    """
+    A plotly colorscale from the name of one, or from a colormap in
+    Matplotlib or its name.
+    """
+    cmap = colorscale if colorscale is not None else cmap
+    if cmap is None:
+        return DEFAULT_COLORSCALE
+
+    if isinstance(cmap, str):
+        try:
+            return get_colorscale(cmap)
+        except PlotlyError:
+            import matplotlib
+            if cmap not in matplotlib.colormaps:
+                raise ValueError("cmap %r is not the name of a colormap in "
+                                 "Matplotlib or plotly" % cmap) from None
+            cmap = matplotlib.colormaps[cmap]
+
+    if callable(cmap):
+        return [[x, _color(cmap(x)[:3])] for x in np.linspace(0, 1, 33).tolist()]
+    return cmap
+
+
 def _setup_2d(fig, title=None):
     fig.update_yaxes(scaleanchor="x", scaleratio=1)
     if title:
@@ -389,39 +487,6 @@ def _setup_3d(fig, title=None):
         fig.update_scenes(camera_eye=dict(x=1.6, y=1.6, z=1.2))
     if title:
         fig.update_layout(title=title)
-
-
-def _element_nodes(edof, dofs_per_node, el_type):
-    """Zero-based node indices per element, corner nodes only."""
-    edof = np.asarray(edof, dtype=int)
-    nodes = (edof[:, 0::dofs_per_node] - 1) // dofs_per_node
-    if el_type == 9:            # 6-node triangle
-        nodes = nodes[:, :3]
-    elif el_type == 16:         # 8-node quadrilateral
-        nodes = nodes[:, :4]
-    elif el_type not in (1, 2, 3, 4, 5):
-        raise ValueError(f"Element type {el_type} not supported.")
-    return nodes
-
-
-# Faces of 3D elements (Gmsh node order)
-_HEX_FACES = np.array([[0, 3, 2, 1], [0, 1, 5, 4], [4, 5, 6, 7],
-                       [2, 6, 5, 1], [2, 3, 7, 6], [0, 4, 7, 3]])
-_TET_FACES = np.array([[0, 1, 2], [0, 3, 2], [1, 3, 2], [0, 3, 1]])
-
-
-def _element_faces(nodes, el_type):
-    """Faces (rows of node indices) and owning element of each face."""
-    if el_type == 5:
-        faces = nodes[:, _HEX_FACES].reshape(-1, 4)
-        owner = np.repeat(np.arange(nodes.shape[0]), 6)
-    elif el_type == 4:
-        faces = nodes[:, _TET_FACES].reshape(-1, 3)
-        owner = np.repeat(np.arange(nodes.shape[0]), 4)
-    else:
-        faces = nodes
-        owner = np.arange(nodes.shape[0])
-    return faces, owner
 
 
 def _triangulate(faces):
@@ -507,22 +572,6 @@ def _add_colored_polygons(fig, polys, values, colorscale, clim, n_colors,
     ))
 
 
-def _nodal_displacements(a, n_nodes, dofs_per_node, ndim):
-    """Nodal displacements as an N-by-ndim array, from either the global
-    displacement vector (dofs_per_node values per node) or an N-by-ndim
-    array."""
-    a = np.asarray(a, dtype=float)
-    if dofs_per_node is not None and a.size == n_nodes*dofs_per_node:
-        return a.reshape(n_nodes, dofs_per_node)[:, :ndim]
-    return a.reshape(n_nodes, ndim)
-
-
-def _auto_magnfac(coords, u, rel=0.1):
-    size = np.max(coords.max(axis=0) - coords.min(axis=0))
-    umax = np.max(np.linalg.norm(u, axis=1))
-    return rel*size/umax if umax > 0 else 1.0
-
-
 # ------------------------------------------------------- mesh drawing
 
 def draw_mesh(
@@ -539,7 +588,7 @@ def draw_mesh(
     line_width=1.0,
 ):
     """
-    Draws the mesh in 2D or 3D.
+    Draws the mesh in 2D or 3D. Only the outside of a solid is drawn.
 
     Parameters
     ----------
@@ -553,7 +602,7 @@ def draw_mesh(
         Dofs per node.
     el_type : int
         Element type (Gmsh numbering): 2 triangles, 3 quadrangles,
-        4 tetrahedra, 5 hexahedra, 9 6-node triangles, 16 8-node quadrangles.
+        1 lines, 4 tetrahedra, 5 hexahedra, 9 6-node triangles, 16 8-node quadrangles.
     title : str, optional
         Title of the figure.
     color : tuple or str, optional
@@ -574,10 +623,10 @@ def draw_mesh(
     fig : plotly.graph_objects.Figure
     """
     coords = np.asarray(coords, dtype=float)
-    nodes = _element_nodes(edof, dofs_per_node, el_type)
+    nodes = _corner_nodes(edof, dofs_per_node, el_type, len(coords))
     fig = gcf()
 
-    if coords.shape[1] == 3 and el_type in (4, 5):
+    if _is_3d(coords):
         _draw_mesh_3d(fig, coords, nodes, el_type, color, face_color,
                       line_width)
         if show_nodes:
@@ -612,30 +661,45 @@ drawMesh = draw_mesh
 
 
 def _draw_mesh_3d(fig, coords, nodes, el_type, color, face_color,
-                  line_width, values=None, colorscale=None, clim=None,
+                  line_width, values=None, nodal=False, cmap=None, clim=None,
                   colorbar_title=None):
-    faces, face_owner = _element_faces(nodes, el_type)
-    tris, tri_face = _triangulate(faces)
-
-    mesh_args = dict(
-        x=coords[:, 0], y=coords[:, 1], z=coords[:, 2],
-        i=tris[:, 0], j=tris[:, 1], k=tris[:, 2],
-        flatshading=True, hoverinfo="skip",
-    )
-    if values is None:
-        mesh_args["color"] = _color(face_color)
+    """The outside of a solid, or a surface or lines in 3D. values has one
+    value for each element, or for each node if nodal is True."""
+    if el_type == 1:
+        edges = nodes
     else:
-        values = np.asarray(values, dtype=float).ravel()
-        cmin, cmax = _value_range(values, clim)
-        mesh_args.update(
-            intensity=values[face_owner[tri_face]], intensitymode="cell",
-            colorscale=colorscale, cmin=cmin, cmax=cmax, showscale=True,
-            colorbar=dict(title=colorbar_title),
-        )
-    fig.add_trace(go.Mesh3d(**mesh_args))
+        faces, element = _element_faces(nodes, el_type)
+        if el_type in (4, 5):
+            outer = _outer_faces(faces)
+            faces, element = faces[outer], element[outer]
+        edges = _unique_edges(faces)
+
+        # Only the nodes that are used, which makes the figure smaller
+        used, corners = np.unique(faces, return_inverse=True)
+        tris, tri_face = _triangulate(corners.reshape(faces.shape))
+        x, y, z = coords[used].T
+        mesh_args = dict(x=x, y=y, z=z, i=tris[:, 0], j=tris[:, 1],
+                         k=tris[:, 2], flatshading=True)
+
+        if values is None:
+            mesh_args.update(color=_color(face_color), showscale=False,
+                             hoverinfo="skip")
+        else:
+            cmin, cmax = _value_range(values, clim)
+            mesh_args.update(colorscale=cmap, cmin=cmin, cmax=cmax,
+                             showscale=True, colorbar=dict(title=colorbar_title))
+            if nodal:
+                mesh_args.update(
+                    intensity=values[used], customdata=used + 1,
+                    hovertemplate="node %{customdata}<br>value = "
+                                  "%{intensity:.4g}<extra></extra>",
+                )
+            else:
+                mesh_args.update(intensity=values[element[tri_face]],
+                                 intensitymode="cell", hoverinfo="skip")
+        fig.add_trace(go.Mesh3d(**mesh_args))
 
     if color is not None:
-        edges = _unique_edges(faces)
         x, y, z = _polylines(coords[edges], closed=False)
         fig.add_trace(go.Scatter3d(
             x=x, y=y, z=z, mode="lines", hoverinfo="skip",
@@ -687,9 +751,7 @@ def draw_elements(
     -------
     fig : plotly.graph_objects.Figure
     """
-    ex = np.atleast_2d(np.asarray(ex, dtype=float))
-    ey = np.atleast_2d(np.asarray(ey, dtype=float))
-    polys = np.stack((ex, ey), axis=2)
+    polys = _element_coords(ex, ey)
     fig = gcf()
 
     x, y = _polylines(polys, closed=closed)
@@ -702,7 +764,7 @@ def draw_elements(
     ))
     if show_nodes:
         fig.add_trace(go.Scatter(
-            x=ex.ravel(), y=ey.ravel(), mode="markers", hoverinfo="skip",
+            x=np.ravel(ex), y=np.ravel(ey), mode="markers", hoverinfo="skip",
             marker=dict(size=4, color=_color(node_color)),
         ))
     _setup_2d(fig, title)
@@ -733,6 +795,259 @@ def draw_node_circles(
     return fig
 
 
+# ------------------------------------------------------- numbers and markers
+
+def _coords_2d_or_3d(coords):
+    """Coordinates with two columns if the mesh is in a plane."""
+    coords = np.asarray(coords, dtype=float)
+    return coords if _is_3d(coords) else _plane_coords(coords)
+
+
+def _add_points(points, **kwargs):
+    """Markers and text at points in 2D or 3D."""
+    fig = gcf()
+    if points.shape[1] == 3:
+        x, y, z = points.T
+        fig.add_trace(go.Scatter3d(x=x, y=y, z=z, **kwargs))
+        _setup_3d(fig)
+    else:
+        x, y = points.T
+        # Text at the edge may continue outside the axes
+        fig.add_trace(go.Scatter(x=x, y=y, cliponaxis=False, **kwargs))
+        _setup_2d(fig)
+
+
+def _add_marker_label(marker, point, color, font_size, yshift=0):
+    """The marker in a box with a coloured frame. It is also seen through a
+    solid."""
+    label = dict(text=str(marker), showarrow=False, yshift=yshift,
+                 bgcolor="white", bordercolor=color, borderwidth=2, borderpad=3,
+                 font=dict(size=_pixels(font_size), color="black"))
+    if len(point) == 3:
+        x, y, z = point
+        scene = gcf().layout.scene
+        scene.annotations = list(scene.annotations) + [dict(x=x, y=y, z=z, **label)]
+    else:
+        gcf().add_annotation(x=point[0], y=point[1], **label)
+
+
+def draw_node_numbers(coords, nodes=None, color="black", font_size=9):
+    """
+    Draws a dot and the node number at each node, in 2D or 3D.
+
+    Draw the mesh first. Numbers inside a solid are hidden by the mesh.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] or [x, y, z] for each node.
+    nodes : array_like, optional
+        The node numbers to draw, starting with 1. All nodes if not given.
+    color : tuple or str, optional
+        Color of the numbers and dots.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If a node does not exist or there are more than 2000 numbers.
+    """
+    coords = _coords_2d_or_3d(coords)
+    nodes = _chosen_numbers(nodes, len(coords), "nodes")
+    _add_points(coords[nodes - 1], mode="markers+text", hoverinfo="skip",
+                text=[str(n) for n in nodes], textposition="top right",
+                textfont=dict(size=_pixels(font_size), color=_color(color)),
+                marker=dict(size=4, color=_color(color)))
+
+
+def draw_dof_numbers(coords, dofs, nodes=None, color="#1757ac", font_size=8):
+    """
+    Draws the dof numbers of each node below the node, in 2D or 3D.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] or [x, y, z] for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    nodes : array_like, optional
+        The nodes to draw dof numbers for, starting with 1. All nodes if not
+        given.
+    color : tuple or str, optional
+        Color of the numbers.
+    font_size : float, optional
+        Size of the numbers in points.
+
+    Raises
+    ------
+    ValueError
+        If dofs does not have one row for each node, a node does not exist or
+        there are more than 2000 nodes.
+    """
+    coords = _coords_2d_or_3d(coords)
+    dofs = _node_dofs(dofs, coords)
+    nodes = _chosen_numbers(nodes, len(coords), "nodes")
+    _add_points(coords[nodes - 1], mode="markers+text", hoverinfo="skip",
+                text=[", ".join(str(dof) for dof in dofs[n - 1]) for n in nodes],
+                textposition="bottom right",
+                textfont=dict(size=_pixels(font_size), color=_color(color)),
+                marker=dict(size=4, color="black"))
+
+
+def draw_element_numbers(ex, ey, elements=None, color="black", font_size=9,
+                         ez=None):
+    """
+    Draws the element number in the middle of each element, in a circle in 2D.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Coordinates of the element nodes, one row for each element.
+    elements : array_like, optional
+        The element numbers to draw, starting with 1. All elements if not
+        given.
+    color : tuple or str, optional
+        Color of the numbers and circles.
+    font_size : float, optional
+        Size of the numbers in points.
+    ez : array_like, optional
+        The z-coordinates, for elements in 3D. The numbers are also seen
+        through the solid.
+
+    Raises
+    ------
+    ValueError
+        If ex and ey have different shapes, an element does not exist or there
+        are more than 2000 numbers.
+    """
+    middle = _element_middle(_element_coords(ex, ey, ez))
+    elements = _chosen_numbers(elements, len(middle), "elements")
+    font = dict(size=_pixels(font_size), color=_color(color))
+
+    if ez is not None:
+        scene = gcf().layout.scene
+        scene.annotations = list(scene.annotations) + [
+            dict(x=x, y=y, z=z, text=str(n), showarrow=False, font=font,
+                 bgcolor="white", bordercolor=_color(color), borderwidth=1)
+            for n, (x, y, z) in zip(elements, middle[elements - 1])]
+        # Annotations are only drawn if there is something in the scene
+        _add_points(middle[elements - 1], mode="markers", hoverinfo="skip",
+                    marker=dict(size=1, color=_color(color)))
+        return
+
+    # Space for the longest number in the circle
+    digits = max((len(str(n)) for n in elements), default=1)
+    _add_points(middle[elements - 1], mode="markers+text", hoverinfo="skip",
+                text=[str(n) for n in elements], textposition="middle center",
+                textfont=font,
+                marker=dict(size=_pixels(font_size)*(1 + 0.45*digits),
+                            color="white",
+                            line=dict(color=_color(color), width=1)))
+
+
+def draw_boundary_markers(bdofs, coords, dofs, markers=None, font_size=10):
+    """
+    Draws the nodes on each boundary in one color, and a label with the
+    marker, in 2D or 3D.
+
+    A node that belongs to several boundaries gets a dot with several colors.
+    There are eight colors, which are used again if there are more markers.
+
+    Parameters
+    ----------
+    bdofs : dict
+        Dofs on the boundary for each marker.
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] or [x, y, z] for each node.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    markers : list, optional
+        The markers to draw. All markers if not given, except marker 0, which
+        has the lines or surfaces without a marker in a mesh from Gmsh.
+    font_size : float, optional
+        Size of the labels in points.
+
+    Raises
+    ------
+    ValueError
+        If dofs does not have one row for each node or a marker is not in
+        bdofs.
+    """
+    coords = _coords_2d_or_3d(coords)
+    boundaries = _boundary_points(bdofs, coords, dofs, markers)
+
+    for marker, color, points, remaining, place in boundaries:
+        _add_points(points, mode="markers", name=str(marker),
+                    hovertemplate="%{fullData.name}<extra></extra>",
+                    marker=dict(size=8 + 5*(remaining - 1), color=color,
+                                opacity=1, line=dict(width=0)))
+        _add_marker_label(marker, place, color, font_size)
+
+
+def draw_element_markers(ex, ey, element_markers, font_size=10, ez=None):
+    """
+    Draws the elements of each region in one color, and a label with the
+    marker.
+
+    There are eight colors, which are used again if there are more markers.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Coordinates of the element nodes, one row for each element.
+    element_markers : array_like
+        Marker of each element.
+    font_size : float, optional
+        Size of the labels in points.
+    ez : array_like, optional
+        The z-coordinates, for tetrahedra and hexahedra. The elements are
+        filled, so draw_mesh is not needed in the same figure.
+
+    Raises
+    ------
+    ValueError
+        If ex and ey have different shapes or element_markers does not have
+        one marker for each element.
+    """
+    elements = _element_coords(ex, ey, ez)
+    nel, n_nodes, ndim = elements.shape
+    el_type = _element_type(n_nodes, ndim == 3)
+    elements = elements[:, :_CORNERS[el_type]]
+    fig = gcf()
+
+    if ndim == 3:
+        # Give the nodes numbers again, so that elements side by side have the
+        # same nodes
+        coords, nodes = np.unique(elements.reshape(-1, 3), axis=0,
+                                  return_inverse=True)
+        nodes = nodes.reshape(nel, -1)
+
+    for marker, color, region, place in _element_regions(elements,
+                                                         element_markers):
+        if ndim == 3:
+            _draw_mesh_3d(fig, coords, nodes[region], el_type, "black", color,
+                          1.0)
+            _add_marker_label(marker, place, color, font_size)
+            continue
+
+        # The label is below the middle of an element, where the element
+        # number is
+        x, y = _polylines(elements[region], closed=el_type != 1)
+        lines = el_type == 1
+        fig.add_trace(go.Scatter(
+            x=x, y=y, mode="lines", hoverinfo="skip", opacity=0.25,
+            fill=None if lines else "toself", fillcolor=color,
+            line=dict(color=color, width=8 if lines else 0),
+        ))
+        _add_marker_label(marker, place, color, font_size, yshift=-22)
+
+    if ndim == 3:
+        _setup_3d(fig)
+    else:
+        _setup_2d(fig)
+
+
 # ------------------------------------------------------- results
 
 def draw_element_values(
@@ -748,14 +1063,15 @@ def draw_element_values(
     title=None,
     color=(0, 0, 0),
     node_color=(0, 0, 0),
-    colorscale=DEFAULT_COLORSCALE,
+    cmap=None,
     clim=None,
     colorbar_title=None,
     n_colors=64,
+    colorscale=None,
 ):
     """
-    Draws scalar element values in 2D or 3D. Hovering an element shows its
-    number and value.
+    Draws scalar element values in 2D or 3D. Hovering an element in 2D
+    shows its number and value. Only the outside of a solid is drawn.
 
     Parameters
     ----------
@@ -785,44 +1101,52 @@ def draw_element_values(
         Color of the element edges.
     node_color : tuple or str, optional
         Not used, kept for compatibility with vis_mpl.
-    colorscale : str or list, optional
-        plotly colorscale. Default "Viridis".
+    cmap : str, list or matplotlib.colors.Colormap, optional
+        Colors for the values: the name of a colormap in Matplotlib or plotly,
+        a plotly colorscale, or a Matplotlib colormap. Default "Viridis".
     clim : tuple, optional
-        Value range (min, max) of the colorscale. Default the data range.
+        The values (min, max) for the first and last color. Give the same
+        values to compare two figures. Default the smallest and largest
+        value.
     colorbar_title : str, optional
         Title of the colorbar.
     n_colors : int, optional
         Number of color bands used for 2D meshes. Default 64.
+    colorscale : str or list, optional
+        The former name of cmap.
 
     Returns
     -------
     fig : plotly.graph_objects.Figure
     """
     coords = np.asarray(coords, dtype=float)
-    nodes = _element_nodes(edof, dofs_per_node, el_type)
+    nodes = _corner_nodes(edof, dofs_per_node, el_type, len(coords))
+    values = _values_for(values, len(nodes), "values", "element")
+    cmap = _colorscale(cmap, colorscale)
     fig = gcf()
 
     if draw_undisplaced_mesh:
         draw_mesh(coords, edof, dofs_per_node, el_type,
-                  color=(0.6, 0.6, 0.6))
+                  color=(0.5, 0.5, 0.5))
 
-    ndim = coords.shape[1]
     if displacements is not None:
-        u = _nodal_displacements(displacements, coords.shape[0],
-                                 dofs_per_node, ndim)
+        u = _nodal_displacements(displacements, coords, dofs_per_node)
         coords = coords + magnfac*u
 
-    if ndim == 3 and el_type in (4, 5):
+    if _is_3d(coords):
+        if el_type == 1:
+            raise ValueError("el_type 1, lines, can not be drawn with values "
+                             "in 3D")
         _draw_mesh_3d(fig, coords, nodes, el_type,
                       color if draw_elements else None, None, 1.0,
-                      values=values, colorscale=colorscale, clim=clim,
+                      values=values, cmap=cmap, clim=clim,
                       colorbar_title=colorbar_title)
         _setup_3d(fig, title)
         return fig
 
     polys = coords[nodes][:, :, :2]
     _add_colored_polygons(
-        fig, polys, values, colorscale, clim, n_colors,
+        fig, polys, values, cmap, clim, n_colors,
         edge_color=color if draw_elements else None,
         colorbar_title=colorbar_title,
     )
@@ -887,28 +1211,20 @@ def draw_displacements(
 
     if draw_undisplaced_mesh:
         draw_mesh(coords, edof, dofs_per_node, el_type,
-                  color=(0.75, 0.75, 0.75))
+                  color=(0.8, 0.8, 0.8))
 
-    u = _nodal_displacements(a, coords.shape[0], dofs_per_node,
-                             coords.shape[1])
-    if magnfac is None or magnfac < 0:
-        magnfac = _auto_magnfac(coords, u, magscale)
+    if a is not None:
+        u = _nodal_displacements(a, coords, dofs_per_node)
+        if magnfac is None or magnfac < 0:
+            magnfac = _auto_magnfac(coords, u, magscale)
+        coords = coords + magnfac*u
 
-    draw_mesh(coords + magnfac*u, edof, dofs_per_node, el_type,
+    draw_mesh(coords, edof, dofs_per_node, el_type,
               color=color, title=title)
     return fig
 
 
 drawDisplacements = draw_displacements
-
-
-def _flux_scale_factor(ex, ey, flux, krel=0.8):
-    nel = ex.shape[0]
-    dx = np.max(ex, axis=1) - np.min(ex, axis=1)
-    dy = np.max(ey, axis=1) - np.min(ey, axis=1)
-    lm = np.sum(np.sqrt(dx**2 + dy**2))/nel
-    qm = np.sum(np.sqrt(flux[:, 0]**2 + flux[:, 1]**2))/nel
-    return 0.0 if qm == 0 else lm*krel/qm
 
 
 def _arrow_lines(x0, y0, u, v, head_size=0.25, head_angle=0.4):
@@ -936,11 +1252,14 @@ def draw_element_flux(
     scale=None,
     color=(0, 0, 0),
     color_by_magnitude=False,
-    cmap=DEFAULT_COLORSCALE,
+    cmap=None,
     draw_elements=False,
     element_color=(0.6, 0.6, 0.6),
     arrow_width=1.5,
     title=None,
+    ax=None,
+    clim=None,
+    colorbar_title=None,
     n_colors=32,
 ):
     """
@@ -967,8 +1286,9 @@ def draw_element_flux(
         Arrow color, if color_by_magnitude is False.
     color_by_magnitude : bool, optional
         Color the arrows by flux magnitude and add a colorbar.
-    cmap : str or list, optional
-        plotly colorscale used when color_by_magnitude is True.
+    cmap : str, list or matplotlib.colors.Colormap, optional
+        Colors for the values: the name of a colormap in Matplotlib or plotly,
+        a plotly colorscale, or a Matplotlib colormap. Default "Viridis".
     draw_elements : bool, optional
         Draw the mesh under the arrows. Default False.
     element_color : tuple or str, optional
@@ -977,6 +1297,12 @@ def draw_element_flux(
         Line width of the arrows in pixels. Default 1.5.
     title : str, optional
         Title of the figure.
+    ax : optional
+        Not used, kept for compatibility with vis_mpl.
+    clim : tuple, optional
+        The flux magnitudes (min, max) for the first and last color.
+    colorbar_title : str, optional
+        Title of the colorbar.
     n_colors : int, optional
         Number of color bands when color_by_magnitude is True.
 
@@ -986,13 +1312,11 @@ def draw_element_flux(
         Scale factor used for the arrows.
     """
     flux = np.asarray(flux, dtype=float)
-    coords = np.asarray(coords, dtype=float)
-    if coords.shape[1] != 2:
-        raise ValueError("draw_element_flux only supports 2D meshes.")
+    coords = _plane_coords(coords, "Use elflux in calfem.vis_vedo to draw in 3D.")
     if flux.ndim != 2 or flux.shape[1] < 2:
         raise ValueError("flux must be an E-by-2 array of [qx, qy].")
 
-    nodes = _element_nodes(edof, dofs_per_node, el_type)
+    nodes = _corner_nodes(edof, dofs_per_node, el_type, len(coords))
     if flux.shape[0] != nodes.shape[0]:
         raise ValueError(
             "Check size of flux! There must be one row for each element."
@@ -1014,7 +1338,8 @@ def draw_element_flux(
     magnitude = np.hypot(flux[:, 0], flux[:, 1])
 
     if color_by_magnitude:
-        cmin, cmax = _value_range(magnitude, None)
+        cmap = _colorscale(cmap)
+        cmin, cmax = _value_range(magnitude, clim)
         bins = _color_bins(magnitude, cmin, cmax, n_colors)
         colors = sample_colorscale(cmap,
                                    list((np.arange(n_colors) + 0.5)/n_colors))
@@ -1026,7 +1351,8 @@ def draw_element_flux(
                 line=dict(color=colors[k], width=arrow_width),
             ))
         marker = dict(size=10, opacity=0, color=magnitude, colorscale=cmap,
-                      cmin=cmin, cmax=cmax, showscale=True)
+                      cmin=cmin, cmax=cmax, showscale=True,
+                      colorbar=dict(title=colorbar_title))
     else:
         x, y = _arrow_lines(x0, y0, u, v)
         fig.add_trace(go.Scatter(
@@ -1050,29 +1376,13 @@ def draw_element_flux(
 
 # ------------------------------------------------------- nodal values
 
-def _topo_to_tri(edof):
-    """Triangles (zero-based) from a node based element topology."""
-    nodes = np.asarray(edof, dtype=int) - 1
-    n = nodes.shape[1]
-    if n == 3:
-        return nodes
-    if n == 4:
-        return np.vstack((nodes[:, [0, 1, 2]], nodes[:, [0, 2, 3]]))
-    if n == 8:
-        pattern = [[0, 4, 7], [4, 1, 5], [5, 2, 6], [6, 3, 7],
-                   [4, 6, 7], [4, 5, 6]]
-        return np.vstack([nodes[:, p] for p in pattern])
-    raise ValueError("Element topology not supported.")
 
-
-def _grid_values(values, coords, edof, resolution):
+def _grid_values(values, coords, triangles, resolution):
     """Interpolate nodal values on a regular grid, NaN outside the mesh."""
     from matplotlib.tri import Triangulation, LinearTriInterpolator
 
-    coords = np.asarray(coords, dtype=float)
-    x, y = coords[:, 0], coords[:, 1]
-    tri = Triangulation(x, y, _topo_to_tri(edof))
-    interp = LinearTriInterpolator(tri, np.asarray(values, float).ravel())
+    x, y = coords.T
+    interp = LinearTriInterpolator(Triangulation(x, y, triangles), values)
 
     width, height = np.ptp(x), np.ptp(y)
     if width >= height:
@@ -1091,8 +1401,8 @@ def _grid_values(values, coords, edof, resolution):
     return xi, yi, Z
 
 
-def _contour_settings(values, levels):
-    vmin, vmax = _value_range(np.asarray(values, float).ravel(), None)
+def _contour_settings(values, levels, clim):
+    vmin, vmax = _value_range(values, clim)
     if np.ndim(levels) == 0:
         n = int(levels)
         size = (vmax - vmin)/n if vmax > vmin else 1.0
@@ -1103,35 +1413,49 @@ def _contour_settings(values, levels):
 
 
 def _draw_nodal_values(values, coords, edof, coloring, levels, title,
-                       dofs_per_node, el_type, draw_elements, colorscale,
+                       dofs_per_node, el_type, draw_elements, cmap, clim,
                        resolution, colorbar_title):
     fig = gcf()
-    xi, yi, Z = _grid_values(values, coords, edof, resolution)
+    coords = np.asarray(coords, dtype=float)
+    values = _values_for(values, len(coords), "values", "node")
+    nodes = _topology(edof, dofs_per_node or 1, len(coords))
+    cmap = _colorscale(cmap)
+    if el_type is None:
+        el_type = _element_type(nodes.shape[1], _is_3d(coords))
+
+    if _is_3d(coords) and coloring == "heatmap" and el_type != 1:
+        corners = _corner_nodes(edof, dofs_per_node or 1, el_type, len(coords))
+        _draw_mesh_3d(fig, coords, corners, el_type,
+                      (0.2, 0.2, 0.2) if draw_elements else None, None, 1.0,
+                      values=values, nodal=True, cmap=cmap, clim=clim,
+                      colorbar_title=colorbar_title)
+        _setup_3d(fig, title)
+        return fig
+
+    coords = _plane_coords(coords, "Use draw_nodal_values to draw in 3D.")
+    xi, yi, Z = _grid_values(values, coords, topo_to_tri(nodes), resolution)
+    zmin, zmax = _value_range(values, clim)
 
     if coloring == "heatmap":
         fig.add_trace(go.Heatmap(
-            x=xi, y=yi, z=Z, colorscale=colorscale, zsmooth="best",
-            colorbar=dict(title=colorbar_title),
+            x=xi, y=yi, z=Z, colorscale=cmap, zsmooth="best",
+            zmin=zmin, zmax=zmax, colorbar=dict(title=colorbar_title),
             hovertemplate="(%{x:.4g}, %{y:.4g})<br>%{z:.4g}<extra></extra>",
         ))
     else:
         fig.add_trace(go.Contour(
-            x=xi, y=yi, z=Z, colorscale=colorscale, connectgaps=False,
-            autocontour=False,
+            x=xi, y=yi, z=Z, colorscale=cmap, connectgaps=False,
+            autocontour=False, zmin=zmin, zmax=zmax,
             contours=dict(coloring=coloring,
-                          **_contour_settings(values, levels)),
+                          **_contour_settings(values, levels, clim)),
             line=dict(width=1.5 if coloring == "lines" else 0.5),
             colorbar=dict(title=colorbar_title),
             hovertemplate="(%{x:.4g}, %{y:.4g})<br>%{z:.4g}<extra></extra>",
         ))
 
     if draw_elements:
-        if dofs_per_node is not None and el_type is not None:
-            draw_mesh(coords, edof, dofs_per_node, el_type,
-                      color=(0.2, 0.2, 0.2), line_width=0.5)
-        else:
-            raise ValueError("dofs_per_node and el_type must be specified "
-                             "to draw the mesh.")
+        draw_mesh(coords, edof, dofs_per_node or 1, el_type,
+                  color=(0.2, 0.2, 0.2), line_width=0.5)
     _setup_2d(fig, title)
     return fig
 
@@ -1145,9 +1469,11 @@ def draw_nodal_values_contourf(
     dofs_per_node=None,
     el_type=None,
     draw_elements=False,
-    colorscale=DEFAULT_COLORSCALE,
-    resolution=300,
+    cmap=None,
+    clim=None,
     colorbar_title=None,
+    resolution=300,
+    colorscale=None,
 ):
     """
     Draws a filled contour plot of nodal values on a 2D mesh.
@@ -1163,22 +1489,30 @@ def draw_nodal_values_contourf(
     coords : array_like
         An N-by-2 array of node coordinates.
     edof : array_like
-        Element topology with one dof per node, i.e. node numbers starting
-        at 1 (3, 4 or 8 nodes per element).
+        An E-by-L array. Element topology, with 3, 4, 6 or 8 nodes per
+        element.
     levels : int or array_like, optional
         Number of contour levels or the contour levels. Default 12.
     title : str, optional
         Title of the figure.
-    dofs_per_node, el_type : int, optional
-        Needed to draw the mesh if draw_elements is True.
+    dofs_per_node : int, optional
+        Dofs per node. Default 1.
+    el_type : int, optional
+        Element type, see draw_mesh. Default from the number of nodes in edof.
     draw_elements : bool, optional
         Draw the mesh on top of the contours. Default False.
-    colorscale : str or list, optional
-        plotly colorscale. Default "Viridis".
+    cmap : str, list or matplotlib.colors.Colormap, optional
+        Colors for the values: the name of a colormap in Matplotlib or plotly,
+        a plotly colorscale, or a Matplotlib colormap. Default "Viridis".
+    clim : tuple, optional
+        The values (min, max) for the first and last color. Default the
+        smallest and largest value.
     resolution : int, optional
         Number of grid points along the longest side. Default 300.
     colorbar_title : str, optional
         Title of the colorbar.
+    colorscale : str or list, optional
+        The former name of cmap.
 
     Returns
     -------
@@ -1186,7 +1520,8 @@ def draw_nodal_values_contourf(
     """
     return _draw_nodal_values(values, coords, edof, "fill", levels, title,
                               dofs_per_node, el_type, draw_elements,
-                              colorscale, resolution, colorbar_title)
+                              _colorscale(cmap, colorscale), clim,
+                              resolution, colorbar_title)
 
 
 def draw_nodal_values_contour(
@@ -1198,9 +1533,11 @@ def draw_nodal_values_contour(
     dofs_per_node=None,
     el_type=None,
     draw_elements=False,
-    colorscale=DEFAULT_COLORSCALE,
-    resolution=300,
+    cmap=None,
+    clim=None,
     colorbar_title=None,
+    resolution=300,
+    colorscale=None,
 ):
     """
     Draws contour lines of nodal values on a 2D mesh. See
@@ -1208,7 +1545,8 @@ def draw_nodal_values_contour(
     """
     return _draw_nodal_values(values, coords, edof, "lines", levels, title,
                               dofs_per_node, el_type, draw_elements,
-                              colorscale, resolution, colorbar_title)
+                              _colorscale(cmap, colorscale), clim,
+                              resolution, colorbar_title)
 
 
 def draw_nodal_values_shaded(
@@ -1219,9 +1557,11 @@ def draw_nodal_values_shaded(
     dofs_per_node=None,
     el_type=None,
     draw_elements=False,
-    colorscale=DEFAULT_COLORSCALE,
-    resolution=300,
+    cmap=None,
+    clim=None,
     colorbar_title=None,
+    resolution=300,
+    colorscale=None,
 ):
     """
     Draws smoothly shaded nodal values on a 2D mesh. See
@@ -1229,10 +1569,95 @@ def draw_nodal_values_shaded(
     """
     return _draw_nodal_values(values, coords, edof, "heatmap", None, title,
                               dofs_per_node, el_type, draw_elements,
-                              colorscale, resolution, colorbar_title)
+                              _colorscale(cmap, colorscale), clim,
+                              resolution, colorbar_title)
 
 
-draw_nodal_values = draw_nodal_values_contourf
+def draw_nodal_values(
+    node_vals,
+    coords,
+    edof,
+    dofs_per_node=1,
+    el_type=None,
+    clim=None,
+    axes=None,
+    axes_adjust=True,
+    draw_elements=True,
+    title=None,
+    cmap=None,
+    colorbar_title=None,
+    resolution=300,
+):
+    """
+    Draws nodal values with smooth colors on a mesh in 2D or 3D. Only the
+    outside of a solid is drawn.
+
+    Parameters
+    ----------
+    node_vals : array_like
+        One value per node.
+    coords : array_like
+        An N-by-2 or N-by-3 array of node coordinates.
+    edof : array_like
+        An E-by-L array. Element topology.
+    dofs_per_node : int, optional
+        Dofs per node. Default 1.
+    el_type : int, optional
+        Element type, see draw_mesh. Default from the number of nodes in edof.
+    clim : tuple, optional
+        The values (min, max) for the first and last color. Default the
+        smallest and largest value.
+    axes, axes_adjust : optional
+        Not used, kept for compatibility with vis_mpl.
+    draw_elements : bool, optional
+        Draw the mesh on top of the values. Default True.
+    title : str, optional
+        Title of the figure.
+    cmap : str, list or matplotlib.colors.Colormap, optional
+        Colors for the values: the name of a colormap in Matplotlib or plotly,
+        a plotly colorscale, or a Matplotlib colormap. Default "Viridis".
+    colorbar_title : str, optional
+        Title of the colorbar.
+    resolution : int, optional
+        Number of grid points along the longest side in 2D. Default 300.
+
+    Returns
+    -------
+    fig : plotly.graph_objects.Figure
+
+    See Also
+    --------
+    draw_nodal_values_contourf, draw_nodal_values_contour
+    """
+    return _draw_nodal_values(node_vals, coords, edof, "heatmap", None, title,
+                              dofs_per_node, el_type, draw_elements,
+                              cmap, clim, resolution, colorbar_title)
+
+
+def elval2(ex, ey, ev, showMesh=False):
+    """
+    Draws element values in 2D from element coordinate arrays.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Element node coordinates, one row per element.
+    ev : array_like
+        One value per element.
+    showMesh : bool, optional
+        Draw the element edges. Default False.
+
+    Returns
+    -------
+    fig : plotly.graph_objects.Figure
+    """
+    polys = _element_coords(ex, ey)
+    values = _values_for(ev, len(polys), "ev", "element")
+    fig = gcf()
+    _add_colored_polygons(fig, polys, values, DEFAULT_COLORSCALE, None, 64,
+                          edge_color="black" if showMesh else None)
+    _setup_2d(fig)
+    return fig
 
 
 # ------------------------------------------------------- geometry
@@ -1279,9 +1704,6 @@ def draw_geometry(
     -------
     fig : plotly.graph_objects.Figure
     """
-    from calfem.vis_mpl import (_catmullspline, _bspline, _circleArc,
-                                _ellipseArc)
-
     fig = gcf()
     is_3d = geometry.is3D
     curve_x, curve_y, curve_z = [], [], []
@@ -1289,18 +1711,9 @@ def draw_geometry(
 
     for ID, (curve_name, point_ids, marker, el_on_curve, _, _) in \
             geometry.curves.items():
-        points = np.asarray(geometry.getPointCoords(point_ids), dtype=float)
-        if curve_name == "Spline":
-            P = _catmullspline(points, N)
-        elif curve_name == "BSpline":
-            P = _bspline(points, N)
-        elif curve_name == "Circle":
-            P = _circleArc(*points, pointsOnCurve=N)
-        elif curve_name == "Ellipse":
-            P = _ellipseArc(*points, pointsOnCurve=N)
-        else:
+        P = _geometry_curve(curve_name, geometry.getPointCoords(point_ids), N)
+        if P is None:
             continue
-        P = np.asarray(P)
         curve_x += list(P[:, 0]) + [None]
         curve_y += list(P[:, 1]) + [None]
         if P.shape[1] > 2:
@@ -1499,29 +1912,6 @@ def scalfact2(ex, ey, ed, rat=0.2):
     dl_max = max(np.ptp(ex), np.ptp(ey))
     ed_max = float(np.max(np.abs(ed)))
     return rat*dl_max/ed_max
-
-
-def _quad8_edges(x, y, n_points=7):
-    """Points along the (curved) edges of 8-node elements, one row per
-    element, from the element shape functions. n_points per edge should be
-    odd, so that the midside nodes are included."""
-    def shape(t, s):
-        return np.array([
-            -0.25*(1 - t)*(1 - s)*(1 + t + s),
-            -0.25*(1 + t)*(1 - s)*(1 - t + s),
-            -0.25*(1 + t)*(1 + s)*(1 - t - s),
-            -0.25*(1 - t)*(1 + s)*(1 + t - s),
-            0.5*(1 - t*t)*(1 - s),
-            0.5*(1 + t)*(1 - s*s),
-            0.5*(1 - t*t)*(1 + s),
-            0.5*(1 - t)*(1 - s*s),
-        ])
-
-    g = np.linspace(-1, 1, n_points)
-    path = ([(t, -1) for t in g[:-1]] + [(1, s) for s in g[:-1]]
-            + [(t, 1) for t in g[::-1][:-1]] + [(-1, s) for s in g[::-1]])
-    N = np.array([shape(t, s) for t, s in path])      # (npts, 8)
-    return x @ N.T, y @ N.T
 
 
 def _beam2crd(ex, ey, ed, mag):
@@ -1873,8 +2263,8 @@ def eliso2(ex, ey, ed, isov=10, plotpar=None, resolution=300):
     topo = inverse.reshape(ex.shape) + 1
 
     fig = _draw_nodal_values(values, coords, topo, "lines", isov, None,
-                             None, None, False, DEFAULT_COLORSCALE,
-                             resolution, None)
+                             None, None, False, None, None, resolution,
+                             None)
     if plotpar is not None:
         color = _plotpar_color(plotpar[1], "plotpar[1]")
         fig.data[-1].update(colorscale=[[0, color], [1, color]],

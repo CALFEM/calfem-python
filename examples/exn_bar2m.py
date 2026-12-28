@@ -4,6 +4,7 @@
 #    Analysis of a plane truss considering material nonlinearity.
 # --------------------------------------------------------------------------
 
+import matplotlib.pyplot as plt
 import numpy as np
 import calfem.core as cfc
 import calfem.utils as cfu
@@ -101,8 +102,8 @@ for i in range(incr):
 
 # Plot force-displacement relation
 
-cfv.figure(1, fig_size=(7, 4))
-cfv.plt.plot(pl[:, 0], pl[:, 1])
-cfv.plt.xlabel("Displacement")
-cfv.plt.ylabel("Force")
+plt.figure(1, figsize=(7, 4))
+plt.plot(pl[:, 0], pl[:, 1])
+plt.xlabel("Displacement")
+plt.ylabel("Force")
 cfv.show_and_wait()

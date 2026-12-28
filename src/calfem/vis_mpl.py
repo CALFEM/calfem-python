@@ -20,11 +20,13 @@ import matplotlib.tri as tri
 
 from calfem.core import beam2crd
 import calfem.core as cfc
-from calfem._vis_common import (_MARKER_COLORS, _chosen_markers, _chosen_numbers,
-                                _nodal_displacements, _node_dofs)
+from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chosen_numbers,
+                                _corner_nodes, _element_coords, _element_faces,
+                                _element_middle, _element_regions, _element_type,
+                                _flux_scale_factor, _geometry_curve, _is_3d,
+                                _nodal_displacements, _node_dofs, _plane_coords,
+                                _quad8_edges, _topology, _values_for, topo_to_tri)
 
-from numpy import sin, cos, pi
-from math import atan2
 
 import logging as cflog
 
@@ -50,10 +52,13 @@ def figure_class():
 figureClass = figure_class
 
 cfv_def_mappable = None
+_colorbar_title = None
 
-def set_mappable(mappable):
-    global cfv_def_mappable
+def set_mappable(mappable, colorbar_title=None):
+    """Choose what the next colorbar() is for, and its title."""
+    global cfv_def_mappable, _colorbar_title
     cfv_def_mappable = mappable
+    _colorbar_title = colorbar_title
 
 cfv_block_at_show = True
 
@@ -67,15 +72,37 @@ def ion():
     plt.ion()
 
 
-def colorbar(**kwargs):
-    """Add a colorbar to current figure"""
-    global cfv_def_mappable
-    if cfv_def_mappable != None:
-        cbar = plt.colorbar(mappable=cfv_def_mappable, ax=plt.gca(), **kwargs)
-        cfv_def_mappable = None
-        return cbar
-    else:
-        return plt.colorbar(**kwargs)
+def colorbar(title=None, orientation=None, **kwargs):
+    """
+    Add a colorbar for the values that were drawn last.
+
+    Parameters
+    ----------
+    title : str, optional
+        Title of the colorbar. Default the colorbar_title that was given to the function
+        that drew the values.
+    orientation : str, optional
+        "vertical" (default) or "horizontal".
+    **kwargs
+        Other arguments for matplotlib.pyplot.colorbar.
+
+    Returns
+    -------
+    matplotlib.colorbar.Colorbar
+    """
+    global cfv_def_mappable, _colorbar_title
+
+    if orientation is not None:
+        kwargs["orientation"] = orientation
+    if cfv_def_mappable is not None:
+        kwargs.update(mappable=cfv_def_mappable, ax=plt.gca())
+        title = _colorbar_title if title is None else title
+    if title is not None:
+        kwargs["label"] = title
+
+    cfv_def_mappable = None
+    _colorbar_title = None
+    return plt.colorbar(**kwargs)
 
 
 def axis(*args, **kwargs):
@@ -89,20 +116,31 @@ def title(*args, **kwargs):
 
 
 def figure(figure=None, show=True, fig_size=(6, 5.33)):
-    """Create a figure, or make an existing figure current."""
-    f = None
+    """
+    Create a figure, or make an existing figure current.
 
-    if figure == None:
-        f = plt.figure(figsize=fig_size)
+    Parameters
+    ----------
+    figure : int or matplotlib.figure.Figure, optional
+        Number of the figure, or a figure. An existing figure is made current.
+    show : bool, optional
+        Not used.
+    fig_size : tuple, optional
+        Width and height of a new figure in inches.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+    """
+    number = getattr(figure, "number", figure)
+
+    if number is not None and plt.fignum_exists(number):
+        f = plt.figure(number)
     else:
-        try:
-            f = plt.figure(figure.number)
-        except AttributeError:
-            f = plt.figure(figsize=fig_size)
+        f = plt.figure(number, figsize=fig_size)
 
-    if f is not None:
+    if f not in g_figures:
         g_figures.append(f)
-
     return f
 
 
@@ -194,8 +232,33 @@ def set_figure_dpi(dpi):
     mpl.rcParams["figure.dpi"] = dpi
 
 
-def text(text, pos, angle=0, **kwargs):
-    return plt.text(pos[0], pos[1], text, **kwargs)
+def text(text, pos, angle=0, color="black", font_size=None, **kwargs):
+    """
+    Write a text in the current figure, with its lower left corner at pos.
+
+    Parameters
+    ----------
+    text : str
+        The text.
+    pos : array_like
+        Position [x, y].
+    angle : float, optional
+        Rotation in degrees, counterclockwise.
+    color : tuple or str, optional
+        Color of the text.
+    font_size : float, optional
+        Size of the text in points. Default 10.
+    **kwargs
+        Other arguments for matplotlib.pyplot.text.
+
+    Returns
+    -------
+    matplotlib.text.Text
+    """
+    kwargs.setdefault("rotation", angle)
+    if font_size is not None:
+        kwargs["fontsize"] = font_size
+    return plt.text(pos[0], pos[1], text, color=color, **kwargs)
 
 
 add_text = text
@@ -257,50 +320,39 @@ def ce2vf(coords, edof, dofs_per_node, el_type):
     For 8-node quadrilateral elements (el_type=16), only the first 4 corner nodes
     are used to define the face.
     """
-
-    if np.shape(coords)[1] == 2:
-        is_3d = False
-        # pad with zeros to make 3D
-        verts = np.hstack((coords, np.zeros([np.shape(coords)[0], 1])))
-    elif np.shape(coords)[1] == 3:
-        is_3d = True
-        verts = coords
-    else:
+    coords = np.asarray(coords, dtype=float)
+    if coords.ndim != 2 or coords.shape[1] not in (2, 3):
         raise ValueError("coords must be N-by-2 or N-by-3 array")
 
-    if el_type in [2, 4]:  # elements with triangular faces
-        vertices_per_face = 3
-    elif el_type in [3, 5, 16]:  # elements with rectangular faces
-        vertices_per_face = 4
-    else:  # [NOTE] This covers all element types available in CALFEM plus tetrahedrons. If more element types are added it is necessary to include them here and below.
-        raise ValueError("element type not implemented")
+    is_3d = coords.shape[1] == 3
+    # Pad with zeros to make 3D
+    verts = coords if is_3d else np.column_stack((coords, np.zeros(len(coords))))
 
-    faces = (edof[:, 0::dofs_per_node] - 1) / dofs_per_node
-    # 'faces' here are actually lists of nodes in elements, not in faces necessarily if the elements are in 3D. This case is handled below.
+    nodes = _corner_nodes(edof, dofs_per_node, el_type, len(coords))
+    faces, _ = _element_faces(nodes, el_type)
+    return verts, faces, faces.shape[1], is_3d
 
-    if el_type in [4, 5]:  # if hexahedrons or tetrahedrons:
-        if el_type == 5:
-            G = np.array(
-                [
-                    [0, 3, 2, 1],
-                    [0, 1, 5, 4],
-                    [4, 5, 6, 7],
-                    [2, 6, 5, 1],
-                    [2, 3, 7, 6],
-                    [0, 4, 7, 3],
-                ]
-            )  # G is an array that is used to decomposes hexahedrons into its component faces.
-        # The numbers are from the node orders (see p94 in the Gmsh manual) and each row makes one face.
-        elif el_type == 4:
-            G = np.array(
-                [[0, 1, 2], [0, 3, 2], [1, 3, 2], [0, 3, 1]]
-            )  # This G decomposes tetrahedrons into faces
-        faces = np.vstack([faces[i, G] for i in range(faces.shape[0])])
-    elif el_type == 16:  # if 8-node-quads:
-        # The first 4 nodes are the corners of the high order quad.
-        faces = faces[:, 0:4]
 
-    return verts, np.asarray(faces, dtype=int), vertices_per_face, is_3d
+def _plane_polygons(coords, edof, dofs_per_node, el_type):
+    """Coordinates of the corners in each element, element x corner x direction."""
+    coords = _plane_coords(coords)
+    return coords[_corner_nodes(edof, dofs_per_node, el_type, len(coords))]
+
+
+def _add_polygons(polygons, **kwargs):
+    """Draw polygons in the current axes."""
+    ax = plt.gca()
+    pc = matplotlib.collections.PolyCollection(polygons, **kwargs)
+    ax.add_collection(pc)
+    ax.autoscale()
+    ax.set_aspect("equal")
+    return pc
+
+
+def _set_title(title):
+    """Set the title of the current axes, if there is one."""
+    if title:
+        plt.gca().set(title=title)
 
 
 def draw_mesh(
@@ -316,13 +368,14 @@ def draw_mesh(
     show_nodes=False,
 ):
     """
-    Draw the lines of a mesh in the current axes. A mesh in 3D is drawn seen from above.
+    Draw the lines of a mesh in 2D in the current axes.
 
     Parameters
     ----------
-    coords : ndarray
-        Coordinates of the nodes, one row [x, y] or [x, y, z] for each node.
-    edof : ndarray
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] for each node. [x, y, z] can be used if z is
+        the same for all nodes.
+    edof : array_like
         Dofs of the elements, one row for each element.
     dofs_per_node : int
         Number of dofs in each node.
@@ -341,6 +394,11 @@ def draw_mesh(
     show_nodes : bool, optional
         True to draw a dot at each node.
 
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D. Use calfem.vis_vedo or calfem.vis_plotly.
+
     See Also
     --------
     draw_node_numbers : Draw the node numbers.
@@ -349,40 +407,14 @@ def draw_mesh(
     draw_boundary_markers : Draw the marker of each boundary.
     draw_element_markers : Draw the marker of each region.
     """
-
-    verts, faces, vertices_per_face, is_3d = ce2vf(coords, edof, dofs_per_node, el_type)
-
-    y = verts[:, 0]
-    z = verts[:, 1]
-
-    values = np.zeros(faces.shape[0], float)
-
-    def quatplot(y, z, quatrangles, values=[], ax=None, **kwargs):
-        if not ax:
-            ax = plt.gca()
-        yz = np.c_[y, z]
-        v = yz[quatrangles]
-        if filled:
-            pc = matplotlib.collections.PolyCollection(
-                v, facecolor=face_color, **kwargs
-            )
-        else:
-            pc = matplotlib.collections.PolyCollection(v, facecolor="none", **kwargs)
-
-        ax.add_collection(pc)
-        ax.autoscale()
-        return pc
-
-    ax = plt.gca()
-    ax.set_aspect("equal")
-
-    pc = quatplot(y, z, faces, values, ax=ax, edgecolor=color)
+    polygons = _plane_polygons(coords, edof, dofs_per_node, el_type)
+    _add_polygons(polygons, facecolor=face_color if filled else "none", edgecolor=color)
 
     if show_nodes:
-        ax.plot(y, z, marker="o", ls="", color=node_color)
+        x, y = _plane_coords(coords).T
+        plt.gca().plot(x, y, marker="o", ls="", color=node_color)
 
-    if title != None:
-        ax.set(title=title)
+    _set_title(title)
 
 
 drawMesh = draw_mesh
@@ -401,14 +433,13 @@ def draw_elements(
     show_nodes=False,
 ):
     """
-    Draws wire mesh of model in 2D or 3D. Returns the Mesh object that represents
-    the mesh.
-    
+    Draw elements in 2D from the coordinates of their nodes.
+
     Parameters
     ----------
-    ex : ndarray
+    ex : array_like
         Element x-coordinates array.
-    ey : ndarray
+    ey : array_like
         Element y-coordinates array.
     title : str, optional
         Changes title of the figure. Default "".
@@ -427,69 +458,15 @@ def draw_elements(
     show_nodes : bool, optional
         Whether to show nodes as markers. Default False.
     """
+    polygons = _element_coords(ex, ey)
+    _add_polygons(polygons, facecolor=face_color if filled else "none", edgecolor=color,
+                  linestyle=line_style, closed=closed)
 
-    if ex.ndim != 1:
-        nnodes = ex.shape[1]
-        nel = ex.shape[0]
-    else:
-        nnodes = ex.shape[0]
-        nel = 1
+    if show_nodes:
+        x, y = polygons.reshape(-1, 2).T
+        plt.gca().plot(x, y, marker="o", ls="", color=node_color)
 
-    polys = []
-
-    for elx, ely in zip(ex, ey):
-        pg = np.zeros((nnodes, 2))
-        pg[:, 0] = elx
-        pg[:, 1] = ely
-
-        polys.append(pg)
-
-    ax = plt.gca()
-
-    if filled:
-        pc = matplotlib.collections.PolyCollection(
-            polys,
-            facecolor=face_color,
-            edgecolor=color,
-            linestyle=line_style,
-            closed=closed,
-        )
-    else:
-        pc = matplotlib.collections.PolyCollection(
-            polys,
-            facecolor="none",
-            edgecolor=color,
-            linestyle=line_style,
-            closed=closed,
-        )
-
-    ax.add_collection(pc)
-    ax.autoscale()
-
-    ax.set_aspect("equal")
-
-    if title != None:
-        ax.set(title=title)
-
-
-def _plane_coords(coords):
-    """Check that coords has one row [x, y] for each node."""
-    coords = np.asarray(coords, dtype=float)
-    if coords.ndim != 2 or coords.shape[1] != 2:
-        raise ValueError(
-            "coords must have one row [x, y] for each node, but has the shape %s. "
-            "3D meshes can not be drawn with numbers." % (coords.shape,))
-    return coords
-
-
-def _plane_elements(ex, ey):
-    """Check that ex and ey have the same shape, with one row for each element."""
-    ex = np.atleast_2d(np.asarray(ex, dtype=float))
-    ey = np.atleast_2d(np.asarray(ey, dtype=float))
-    if ex.shape != ey.shape:
-        raise ValueError("ex and ey must have the same shape, but have %s and %s"
-                         % (ex.shape, ey.shape))
-    return ex, ey
+    _set_title(title)
 
 
 def _draw_text(string, x, y, offset=(0, 0), **kwargs):
@@ -640,18 +617,12 @@ def draw_element_numbers(ex, ey, elements=None, color="black", font_size=9):
     >>> cfv.eldraw2(ex, ey)
     >>> cfv.draw_element_numbers(ex, ey)
     """
-    ex, ey = _plane_elements(ex, ey)
-    elements = _chosen_numbers(elements, len(ex), "elements")
-
-    if ex.shape[1] == 2:
-        x = 0.6*ex[:, 0] + 0.4*ex[:, 1]
-        y = 0.6*ey[:, 0] + 0.4*ey[:, 1]
-    else:
-        x = ex.mean(axis=1)
-        y = ey.mean(axis=1)
+    middle = _element_middle(_element_coords(ex, ey))
+    elements = _chosen_numbers(elements, len(middle), "elements")
 
     for n in elements:
-        _draw_text(str(n), x[n - 1], y[n - 1], ha="center", va="center",
+        x, y = middle[n - 1]
+        _draw_text(str(n), x, y, ha="center", va="center",
                    color=color, fontsize=font_size, zorder=6,
                    bbox=dict(boxstyle="circle,pad=0.2", facecolor="white",
                              edgecolor=color, linewidth=0.7))
@@ -696,36 +667,13 @@ def draw_boundary_markers(bdofs, coords, dofs, markers=None, font_size=10):
     >>> cfv.draw_mesh(coords, edof, dofs_per_node=1, el_type=3)
     >>> cfv.draw_boundary_markers(bdofs, coords, dofs, markers=["left", "right"])
     """
-    coords = _plane_coords(coords)
-    dofs = _node_dofs(dofs, coords)
-
-    markers = _chosen_markers(markers, bdofs)
-
-    # The nodes that have at least one dof on the boundary
-    on_boundary = [np.isin(dofs, bdofs[marker]).any(axis=1) for marker in markers]
-
-    # Number of boundaries that are not drawn yet at each node. The first one gets the
-    # largest dot, so that all colors are seen
-    remaining = np.sum(on_boundary, axis=0)
-
+    boundaries = _boundary_points(bdofs, _plane_coords(coords), dofs, markers)
     ax = plt.gca()
 
-    for i, (marker, nodes) in enumerate(zip(markers, on_boundary)):
-        if not nodes.any():
-            continue
-
-        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
-        points = coords[nodes]
-        diameter = 7 + 5*(remaining[nodes] - 1)
+    for i, (marker, color, points, remaining, (x, y)) in enumerate(boundaries):
+        diameter = 7 + 5*(remaining - 1)
         ax.scatter(points[:, 0], points[:, 1], s=diameter**2, color=color, linewidths=0,
-                   zorder=4 + i/len(markers))
-        remaining[nodes] -= 1
-
-        # The label is between two nodes near the middle of the boundary
-        distance = np.linalg.norm(points - points.mean(axis=0), axis=1)
-        middle = points[np.argmin(distance)]
-        nearest = np.argsort(np.linalg.norm(points - middle, axis=1))[:2]
-        x, y = points[nearest].mean(axis=0)
+                   zorder=4 + i/len(boundaries))
         _draw_marker_label(marker, x, y, color, font_size)
 
     ax.set_aspect("equal")
@@ -767,31 +715,20 @@ def draw_element_markers(ex, ey, element_markers, font_size=10):
     >>> ex, ey = cfc.coordxtr(edof, coords, dofs)
     >>> cfv.draw_element_markers(ex, ey, element_markers)
     """
-    ex, ey = _plane_elements(ex, ey)
-    element_markers = np.asarray(element_markers)
-
-    if element_markers.shape != (len(ex),):
-        raise ValueError("element_markers must have one marker for each element, but has the "
-                         "shape %s for %d elements" % (element_markers.shape, len(ex)))
-
-    # The corners come first in elements with nodes on the sides
-    corners = {6: 3, 8: 4, 9: 4}.get(ex.shape[1], ex.shape[1])
+    polygons = _element_coords(ex, ey)
+    n_nodes = polygons.shape[1]
+    corners = _CORNERS[_element_type(n_nodes, False)]
+    polygons = polygons[:, :corners]
     line_width = 6 if corners == 2 else 0
 
     ax = plt.gca()
 
-    for i, marker in enumerate(np.unique(element_markers)):
-        color = _MARKER_COLORS[i % len(_MARKER_COLORS)]
-        x = ex[element_markers == marker, :corners]
-        y = ey[element_markers == marker, :corners]
+    for marker, color, region, (x, y) in _element_regions(polygons, element_markers):
         ax.add_collection(matplotlib.collections.PolyCollection(
-            np.dstack((x, y)), facecolor=color, edgecolor=color, linewidth=line_width,
+            polygons[region], facecolor=color, edgecolor=color, linewidth=line_width,
             alpha=0.25, zorder=0))
 
         # The label is below the middle of an element, where the element number is
-        middle = np.column_stack((x.mean(axis=1), y.mean(axis=1)))
-        distance = np.linalg.norm(middle - middle.mean(axis=0), axis=1)
-        x, y = middle[np.argmin(distance)]
         _draw_marker_label(marker, x, y, color, font_size, offset=(0, -17))
 
     ax.autoscale_view()
@@ -812,9 +749,9 @@ def draw_node_circles(
 
     Parameters
     ----------
-    ex : ndarray
+    ex : array_like
         Element x-coordinates, one row for each element.
-    ey : ndarray
+    ey : array_like
         Element y-coordinates, one row for each element.
     title : str, optional
         Title of the figure.
@@ -831,20 +768,7 @@ def draw_node_circles(
     --------
     draw_node_numbers : Draw a dot and the node number at each node.
     """
-
-    nel = ex.shape[0]
-    nnodes = ex.shape[1]
-
-    nodes = []
-
-    x = []
-    y = []
-
-    for elx, ely in zip(ex, ey):
-        for xx, yy in zip(elx, ely):
-            x.append(xx)
-            y.append(yy)
-
+    x, y = _element_coords(ex, ey).reshape(-1, 2).T
     ax = plt.gca()
 
     if filled:
@@ -853,11 +777,8 @@ def draw_node_circles(
         ax.scatter(x, y, edgecolor=color, color="none", marker=marker_type)
 
     ax.autoscale()
-
     ax.set_aspect("equal")
-
-    if title != None:
-        ax.set(title=title)
+    _set_title(title)
 
 
 def draw_element_values(
@@ -873,16 +794,19 @@ def draw_element_values(
     title=None,
     color=(0, 0, 0),
     node_color=(0, 0, 0),
+    cmap=None,
+    clim=None,
+    colorbar_title=None,
 ):
     """
-    Draws scalar element values in 2D or 3D.
+    Draw one value for each element of a mesh in 2D, as the color of the element.
 
     Parameters
     ----------
     values : array_like
-        An N-by-1 array or a list of scalars. The Scalar values of the elements. ev[i] should be the value of element i.
+        One value for each element.
     coords : array_like
-        An N-by-2 or N-by-3 array. Row i contains the x,y,z coordinates of node i.
+        Coordinates of the nodes, one row [x, y] for each node.
     edof : array_like
         An E-by-L array. Element topology. (E is the number of elements and L is the number of dofs per element)
     dofs_per_node : int
@@ -890,7 +814,7 @@ def draw_element_values(
     el_type : int
         Element Type. See Gmsh manual for details. Usually 2 for triangles or 3 for quadrangles.
     displacements : array_like, optional
-        An N-by-2 or N-by-3 array. Row i contains the x,y,z displacements of node i.
+        The displacement vector, or an array with one row [ux, uy] for each node.
     draw_elements : bool, optional
         True if mesh wire should be drawn. Default True.
     draw_undisplaced_mesh : bool, optional
@@ -898,68 +822,41 @@ def draw_element_values(
     magnfac : float, optional
         Magnification factor. Displacements are multiplied by this value. Use this to make small displacements more visible.
     title : str, optional
-        Changes title of the figure. Default "Element Values".
+        Title of the figure.
     color : tuple or str, optional
         Color of the wire.
     node_color : tuple or str, optional
-        Color of the nodes.
-    """
+        Not used.
+    cmap : str or matplotlib.colors.Colormap, optional
+        Colors for the values. Default "viridis".
+    clim : tuple, optional
+        The values [min, max] for the first and last color. Give the same values to compare
+        two figures. Default the smallest and largest value.
+    colorbar_title : str, optional
+        Title of the colorbar, which colorbar() draws.
 
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, or values does not have one value for each element.
+    """
     if draw_undisplaced_mesh:
         draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.5, 0.5, 0.5))
 
     coords = np.asarray(coords, dtype=float)
 
     if displacements is not None:
-        u = _nodal_displacements(displacements, coords, dofs_per_node)
-        coords = coords + magnfac * u
+        coords = coords + magnfac*_nodal_displacements(displacements, coords, dofs_per_node)
 
-    verts, faces, vertices_per_face, is_3d = ce2vf(coords, edof, dofs_per_node, el_type)
+    polygons = _plane_polygons(coords, edof, dofs_per_node, el_type)
+    values = _values_for(values, len(polygons), "values", "element")
 
-    y = verts[:, 0]
-    z = verts[:, 1]
-
-    def quatplot(y, z, quatrangles, values=[], ax=None, **kwargs):
-        if not ax:
-            ax = plt.gca()
-        yz = np.c_[y, z]
-        v = yz[quatrangles]
-        pc = matplotlib.collections.PolyCollection(v, **kwargs)
-
-        pc.set_array(np.asarray(values))
-        ax.add_collection(pc)
-        ax.autoscale()
-        return pc
-
-    fig = plt.gcf()
-    ax = plt.gca()
-    ax.set_aspect("equal")
-
-    if draw_elements:
-        pc = quatplot(y, z, faces, values, ax=ax, edgecolor=color)
-    else:
-        pc = quatplot(y, z, faces, values, ax=ax, edgecolor=None)
-
-    set_mappable(pc)
-
-    if title != None:
-        ax.set(title=title)
-
-
-def _flux_scale_factor(ex, ey, flux, krel=0.8):
-    """
-    Automatic arrow scale factor: the mean arrow length becomes krel times
-    the mean element size (diagonal of the element bounding box).
-    """
-    nel = ex.shape[0]
-    dx = np.max(ex, axis=1) - np.min(ex, axis=1)
-    dy = np.max(ey, axis=1) - np.min(ey, axis=1)
-    lm = np.sum(np.sqrt(dx**2 + dy**2)) / nel
-    qm = np.sum(np.sqrt(flux[:, 0]**2 + flux[:, 1]**2)) / nel
-
-    if qm == 0:
-        return 0.0
-    return lm * krel / qm
+    pc = _add_polygons(polygons, array=values, cmap=cmap,
+                       edgecolor=color if draw_elements else None)
+    if clim is not None:
+        pc.set_clim(*clim)
+    set_mappable(pc, colorbar_title)
+    _set_title(title)
 
 
 def draw_element_flux(
@@ -977,6 +874,8 @@ def draw_element_flux(
     arrow_width=0.003,
     title=None,
     ax=None,
+    clim=None,
+    colorbar_title=None,
 ):
     """
     Draws element flux (flow) vectors as arrows at the element centroids
@@ -1019,6 +918,10 @@ def draw_element_flux(
         Changes title of the figure.
     ax : matplotlib.axes.Axes, optional
         Axes to plot on. If omitted, the current axes are used.
+    clim : tuple, optional
+        The flux magnitudes [min, max] for the first and last color.
+    colorbar_title : str, optional
+        Title of the colorbar, which colorbar() draws.
 
     Returns
     -------
@@ -1028,22 +931,17 @@ def draw_element_flux(
     """
 
     flux = np.asarray(flux, dtype=float)
-    coords = np.asarray(coords, dtype=float)
-    edof = np.asarray(edof)
+    polys = _plane_polygons(coords, edof, dofs_per_node, el_type)
 
-    if coords.shape[1] != 2:
-        raise ValueError("draw_element_flux only supports 2D meshes.")
     if flux.ndim != 2 or flux.shape[1] < 2:
         raise ValueError("flux must be an E-by-2 array of [qx, qy].")
-    if flux.shape[0] != edof.shape[0]:
+    if flux.shape[0] != len(polys):
         raise ValueError(
             "Check size of flux! There must be one row for each element."
         )
 
-    verts, faces, vertices_per_face, is_3d = ce2vf(coords, edof, dofs_per_node, el_type)
-
-    ex = verts[faces, 0]
-    ey = verts[faces, 1]
+    ex = polys[:, :, 0]
+    ey = polys[:, :, 1]
 
     if scale is None:
         scale = _flux_scale_factor(ex, ey, flux)
@@ -1053,7 +951,6 @@ def draw_element_flux(
     ax.set_aspect("equal")
 
     if draw_elements:
-        polys = np.stack((ex, ey), axis=2)
         pc = matplotlib.collections.PolyCollection(
             polys, facecolor="none", edgecolor=element_color
         )
@@ -1076,7 +973,9 @@ def draw_element_flux(
     if color_by_magnitude:
         magnitude = np.sqrt(flux[:, 0]**2 + flux[:, 1]**2)
         q = ax.quiver(x0, y0, u, v, magnitude, cmap=cmap, **quiver_args)
-        set_mappable(q)
+        if clim is not None:
+            q.set_clim(*clim)
+        set_mappable(q, colorbar_title)
     else:
         q = ax.quiver(x0, y0, u, v, color=color, **quiver_args)
 
@@ -1087,7 +986,7 @@ def draw_element_flux(
     )))
     ax.autoscale_view()
 
-    if title != None:
+    if title:
         ax.set(title=title)
 
     return scale
@@ -1103,7 +1002,7 @@ def draw_displacements(
     magnfac=-1.0,
     magscale=0.1,
     title=None,
-    color=(0, 0, 0),
+    color=(0.3, 0.3, 0.3),
     node_color=(0, 0, 0),
 ):
     """
@@ -1131,8 +1030,11 @@ def draw_displacements(
         Largest displacement relative to the model size when magnfac is automatic. Default 0.1.
     title : str
         Changes title of the figure.
+    color : tuple or str, optional
+        Color of the displaced mesh.
+    node_color : tuple or str, optional
+        Not used.
     """
-
     if draw_undisplaced_mesh:
         draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.8, 0.8, 0.8))
 
@@ -1140,41 +1042,11 @@ def draw_displacements(
 
     if a is not None:
         u = _nodal_displacements(a, coords, dofs_per_node)
-
         if magnfac is None or magnfac < 0:
-            max_size = np.max(np.max(coords, axis=0) - np.min(coords, axis=0))
-            max_disp = np.max(np.linalg.norm(u, axis=1))
-            magnfac = magscale * max_size / max_disp if max_disp > 0 else 1.0
+            magnfac = _auto_magnfac(coords, u, magscale)
+        coords = coords + magnfac*u
 
-        coords = coords + magnfac * u
-
-    verts, faces, vertices_per_face, is_3d = ce2vf(coords, edof, dofs_per_node, el_type)
-
-    y = verts[:, 0]
-    z = verts[:, 1]
-
-    values = []
-
-    def quatplot(y, z, quatrangles, values=[], ax=None, **kwargs):
-        if not ax:
-            ax = plt.gca()
-        yz = np.c_[y, z]
-        v = yz[quatrangles]
-        pc = matplotlib.collections.PolyCollection(v, **kwargs)
-
-        ax.add_collection(pc)
-        ax.autoscale()
-        return pc
-
-    ax = plt.gca()
-    ax.set_aspect("equal")
-
-    pc = quatplot(
-        y, z, faces, values, ax=ax, edgecolor=(0.3, 0.3, 0.3), facecolor="none"
-    )
-
-    if title != None:
-        ax.set(title=title)
+    draw_mesh(coords, edof, dofs_per_node, el_type, color=color, title=title)
 
 
 def create_ordered_polys(geom, N=10):
@@ -1222,14 +1094,7 @@ def create_ordered_polys(geom, N=10):
             curve_name, curve_points, _, _, _, _ = geom.curves[curve_id]
             points = geom.get_point_coords(curve_points)
 
-            if curve_name == "Spline":
-                P = _catmullspline(points, N)
-            if curve_name == "BSpline":
-                P = _bspline(points, N)
-            if curve_name == "Circle":
-                P = _circleArc(*points, pointsOnCurve=N)
-            if curve_name == "Ellipse":
-                P = _ellipseArc(*points, pointsOnCurve=N)
+            P = _geometry_curve(curve_name, points, N)
 
             polys.append(P)
 
@@ -1327,78 +1192,32 @@ def point_in_geometry(o_polys, point):
     return False
 
 
-def topo_to_tri(edof):
-    """
-    Convert element topology to triangular elements for visualization.
-    This function converts different element topologies (triangular, quadrilateral, 
-    and 8-node elements) into triangular elements suitable for mesh visualization 
-    and plotting.
+def _nodal_triangles(values, coords, edof, dofs_per_node):
+    """x, y, triangles and values for the functions in Matplotlib."""
+    coords = _plane_coords(coords)
+    triangles = topo_to_tri(_topology(edof, dofs_per_node or 1, len(coords)))
+    return coords[:, 0], coords[:, 1], triangles, _values_for(values, len(coords), "values",
+                                                              "node")
 
-    Parameters
-    ----------
-    edof : numpy.ndarray
-        Element topology array where each row represents an element and columns 
-        represent the node indices. Supported shapes:
-        - (n, 3): Triangular elements (returned as-is)
-        - (n, 4): Quadrilateral elements (split into 2 triangles each)
-        - (n, 8): 8-node elements (split into 6 triangles each)
 
-    Returns
-    -------
-    numpy.ndarray
-        Triangular element topology array with shape (m, 3) where m depends 
-        on the input topology:
-        - Triangular input: m = n (no change)
-        - Quadrilateral input: m = 2*n
-        - 8-node input: m = 6*n
+def _contour_levels(levels, clim):
+    """The levels, evenly spaced between the limits if both are given."""
+    if clim is not None and np.ndim(levels) == 0:
+        return np.linspace(clim[0], clim[1], levels + 1)
+    return levels
 
-    Raises
-    ------
-    Error
-        If the element topology is not supported (i.e., edof.shape[1] is not 3, 4, or 8).
 
-    Notes
-    -----
-    - For quadrilateral elements, the splitting pattern creates two triangles 
-      using nodes [0,1,2] and [2,3,0]
-    - For 8-node elements, the splitting creates 6 triangles to represent 
-      the element faces for 3D visualization
-    """
+def _limits(clim):
+    """Arguments in Matplotlib for the limits of the colors."""
+    return {} if clim is None else dict(vmin=clim[0], vmax=clim[1])
 
-    if edof.shape[1] == 3:
-        return edof
-    elif edof.shape[1] == 4:
-        new_edof = np.zeros((edof.shape[0] * 2, 3), int)
-        new_edof[0::2, 0] = edof[:, 0]
-        new_edof[0::2, 1] = edof[:, 1]
-        new_edof[0::2, 2] = edof[:, 2]
-        new_edof[1::2, 0] = edof[:, 2]
-        new_edof[1::2, 1] = edof[:, 3]
-        new_edof[1::2, 2] = edof[:, 0]
-        return new_edof
-    elif edof.shape[1] == 8:
-        new_edof = np.zeros((edof.shape[0] * 6, 3), int)
-        new_edof[0::6, 0] = edof[:, 0]
-        new_edof[0::6, 1] = edof[:, 4]
-        new_edof[0::6, 2] = edof[:, 7]
-        new_edof[1::6, 0] = edof[:, 4]
-        new_edof[1::6, 1] = edof[:, 1]
-        new_edof[1::6, 2] = edof[:, 5]
-        new_edof[2::6, 0] = edof[:, 5]
-        new_edof[2::6, 1] = edof[:, 2]
-        new_edof[2::6, 2] = edof[:, 6]
-        new_edof[3::6, 0] = edof[:, 6]
-        new_edof[3::6, 1] = edof[:, 3]
-        new_edof[3::6, 2] = edof[:, 7]
-        new_edof[4::6, 0] = edof[:, 4]
-        new_edof[4::6, 1] = edof[:, 6]
-        new_edof[4::6, 2] = edof[:, 7]
-        new_edof[5::6, 0] = edof[:, 4]
-        new_edof[5::6, 1] = edof[:, 5]
-        new_edof[5::6, 2] = edof[:, 6]
-        return new_edof
-    else:
-        error("Element topology not supported.")
+
+def _draw_mesh_on_values(coords, edof, dofs_per_node, el_type):
+    """Draw the mesh. The element type is found from the number of nodes if it is not given."""
+    dofs_per_node = dofs_per_node or 1
+    if el_type is None:
+        el_type = _element_type(np.shape(edof)[1]//dofs_per_node, False)
+    draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.2, 0.2, 0.2))
 
 
 def draw_nodal_values_contourf(
@@ -1410,65 +1229,71 @@ def draw_nodal_values_contourf(
     dofs_per_node=None,
     el_type=None,
     draw_elements=False,
+    cmap=None,
+    clim=None,
+    colorbar_title=None,
 ):
     """
-    Draw filled contour plot of nodal values on a finite element mesh.
-    This function creates a filled contour plot (tricontourf) to visualize scalar values
-    at the nodes of a finite element mesh. The contours are interpolated over triangular
-    elements derived from the mesh topology.
+    Draw values in the nodes of a mesh in 2D as filled contours.
+
     Parameters
     ----------
     values : array_like
-        Nodal values to be plotted as contours. Should have one value per node.
+        One value for each node.
     coords : array_like
-        Node coordinates array with shape (n_nodes, 2) where each row contains
-        [x, y] coordinates of a node.
+        Coordinates of the nodes, one row [x, y] for each node.
     edof : array_like
-        Element topology array defining the connectivity between elements and
-        degrees of freedom/nodes.
-    levels : int, optional
-        Number of contour levels to draw. Default is 12.
+        Dofs of the elements, one row for each element.
+    levels : int or array_like, optional
+        Number of levels, or the values of the levels. Default 12.
     title : str, optional
-        Title for the plot. If None, no title is set. Default is None.
+        Title of the figure.
     dofs_per_node : int, optional
-        Number of degrees of freedom per node. Required if draw_elements is True.
-        Default is None.
-    el_type : str, optional
-        Element type identifier. Required if draw_elements is True. Default is None.
+        Number of dofs in each node. Default 1.
+    el_type : int, optional
+        Element type, see draw_mesh. Default from the number of nodes in edof.
     draw_elements : bool, optional
-        Whether to overlay the mesh elements on the contour plot. If True,
-        dofs_per_node and el_type must be specified. Default is False.
-    Notes
-    -----
-    - The function uses matplotlib's tricontourf for creating filled contours
-    - Element topology is converted to triangular connectivity using topo_to_tri
-    - The plot aspect ratio is set to 'equal' for proper geometric representation
-    - If draw_elements is True but required parameters are missing, an info message is displayed
+        True to draw the mesh on top of the values.
+    cmap : str or matplotlib.colors.Colormap, optional
+        Colors for the values. Default "viridis".
+    clim : tuple, optional
+        The values [min, max] for the first and last color. Give the same values to compare
+        two figures. Default the smallest and largest value.
+    colorbar_title : str, optional
+        Title of the colorbar, which colorbar() draws.
+
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, or values does not have one value for each node.
+
+    See Also
+    --------
+    draw_nodal_values_contour, draw_nodal_values_shaded
+
     Examples
     --------
-    >>> coords = np.array([[0, 0], [1, 0], [0.5, 1]])
-    >>> edof = np.array([[1, 2, 3]])
-    >>> values = np.array([1.0, 2.0, 1.5])
-    >>> draw_nodal_values_contourf(values, coords, edof, levels=10, title="Temperature")
+    >>> import calfem.vis_mpl as cfv
+    >>> coords = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    >>> edof = [[1, 2, 3], [1, 3, 4]]
+    >>> cfv.draw_nodal_values_contourf([0.0, 1.0, 1.5, 0.5], coords, edof, title="Temperature")
+    >>> bar = cfv.colorbar()
     """
+    x, y, triangles, v = _nodal_triangles(values, coords, edof, dofs_per_node)
 
-    edof_tri = topo_to_tri(edof)
+    # Values outside the limits get the first or last color
+    extend = "neither"
+    if clim is not None:
+        below, above = v.min() < clim[0], v.max() > clim[1]
+        extend = "both" if below and above else "min" if below else "max" if above else extend
 
-    ax = plt.gca()
-    ax.set_aspect("equal")
-
-    x, y = coords.T
-    v = np.asarray(values)
-    plt.tricontourf(x, y, edof_tri - 1, v.ravel(), levels)
-
+    plt.gca().set_aspect("equal")
+    contours = plt.tricontourf(x, y, triangles, v, _contour_levels(levels, clim), cmap=cmap,
+                               extend=extend, **_limits(clim))
+    set_mappable(contours, colorbar_title)
     if draw_elements:
-        if dofs_per_node != None and el_type != None:
-            draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.2, 0.2, 0.2))
-        else:
-            info("dofs_per_node and el_type must be specified to draw the mesh.")
-
-    if title != None:
-        ax.set(title=title)
+        _draw_mesh_on_values(coords, edof, dofs_per_node, el_type)
+    _set_title(title)
 
 
 def draw_nodal_values_contour(
@@ -1480,55 +1305,64 @@ def draw_nodal_values_contour(
     dofs_per_node=None,
     el_type=None,
     draw_elements=False,
-):      
+    cmap=None,
+    clim=None,
+    colorbar_title=None,
+):
     """
-    Draw contour plot of nodal values on a triangulated mesh.
+    Draw values in the nodes of a mesh in 2D as contour lines.
 
     Parameters
     ----------
     values : array_like
-        Nodal values to be plotted as contours.
+        One value for each node.
     coords : array_like
-        Coordinates of nodes in the mesh, shape (n_nodes, 2).
+        Coordinates of the nodes, one row [x, y] for each node.
     edof : array_like
-        Element degrees of freedom connectivity matrix.
-    levels : int, optional
-        Number of contour levels to draw, default is 12.
+        Dofs of the elements, one row for each element.
+    levels : int or array_like, optional
+        Number of levels, or the values of the levels. Default 12.
     title : str, optional
-        Title for the plot, default is None.
+        Title of the figure.
     dofs_per_node : int, optional
-        Number of degrees of freedom per node, required if draw_elements is True.
-    el_type : str, optional
-        Element type, required if draw_elements is True.
+        Number of dofs in each node. Default 1.
+    el_type : int, optional
+        Element type, see draw_mesh. Default from the number of nodes in edof.
     draw_elements : bool, optional
-        Whether to draw the mesh elements on top of contours, default is False.
+        True to draw the mesh on top of the values.
+    cmap : str or matplotlib.colors.Colormap, optional
+        Colors for the values. Default "viridis".
+    clim : tuple, optional
+        The values [min, max] for the first and last color. Give the same values to compare
+        two figures. Default the smallest and largest value.
+    colorbar_title : str, optional
+        Title of the colorbar, which colorbar() draws.
 
-    Notes
-    -----
-    The function creates a triangulated contour plot using matplotlib's tricontour.
-    If draw_elements is True, both dofs_per_node and el_type must be specified
-    to draw the mesh overlay.
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, or values does not have one value for each node.
 
-    The plot uses equal aspect ratio and displays contours of the provided
-    nodal values interpolated over the triangulated mesh.
+    See Also
+    --------
+    draw_nodal_values_contourf, draw_nodal_values_shaded
+
+    Examples
+    --------
+    >>> import calfem.vis_mpl as cfv
+    >>> coords = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    >>> edof = [[1, 2, 3], [1, 3, 4]]
+    >>> cfv.draw_nodal_values_contour([0.0, 1.0, 1.5, 0.5], coords, edof, title="Temperature")
+    >>> bar = cfv.colorbar()
     """
-    edof_tri = topo_to_tri(edof)
-
-    ax = plt.gca()
-    ax.set_aspect("equal")
-
-    x, y = coords.T
-    v = np.asarray(values)
-    plt.tricontour(x, y, edof_tri - 1, v.ravel(), levels)
-
+    x, y, triangles, v = _nodal_triangles(values, coords, edof, dofs_per_node)
+    plt.gca().set_aspect("equal")
+    contours = plt.tricontour(x, y, triangles, v, _contour_levels(levels, clim), cmap=cmap,
+                              **_limits(clim))
+    set_mappable(contours, colorbar_title)
     if draw_elements:
-        if dofs_per_node != None and el_type != None:
-            draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.2, 0.2, 0.2))
-        else:
-            info("dofs_per_node and el_type must be specified to draw the mesh.")
-
-    if title != None:
-        ax.set(title=title)
+        _draw_mesh_on_values(coords, edof, dofs_per_node, el_type)
+    _set_title(title)
 
 
 def draw_nodal_values_shaded(
@@ -1539,67 +1373,61 @@ def draw_nodal_values_shaded(
     dofs_per_node=None,
     el_type=None,
     draw_elements=False,
-):        
+    cmap=None,
+    clim=None,
+    colorbar_title=None,
+):
     """
-    Draw shaded contour plot of nodal values using triangular interpolation.
-    This function creates a shaded contour plot where nodal values are interpolated
-    across triangular elements using Gouraud shading. The visualization shows smooth
-    color gradients representing the variation of values across the mesh.
+    Draw values in the nodes of a mesh in 2D with smooth colors.
+
     Parameters
     ----------
-    values : array-like
-        Nodal values to be plotted. Should have one value per node.
-    coords : array-like
-        Node coordinates as a 2D array with shape (n_nodes, 2) where each row
-        contains [x, y] coordinates.
-    edof : array-like
-        Element degrees of freedom connectivity matrix. Each row defines the
-        nodes that belong to an element.
+    values : array_like
+        One value for each node.
+    coords : array_like
+        Coordinates of the nodes, one row [x, y] for each node.
+    edof : array_like
+        Dofs of the elements, one row for each element.
     title : str, optional
-        Title for the plot. If None, no title is displayed.
+        Title of the figure.
     dofs_per_node : int, optional
-        Number of degrees of freedom per node. Required if draw_elements is True.
-    el_type : str, optional
-        Element type identifier. Required if draw_elements is True.
-    draw_elements : bool, default False
-        If True, overlays the mesh elements on the contour plot. Requires
-        dofs_per_node and el_type to be specified.
-    Notes
-    -----
-    - The function uses matplotlib's tripcolor with Gouraud shading for smooth
-      interpolation between nodal values
-    - Element topology is converted to triangular format using topo_to_tri()
-    - If draw_elements is True but dofs_per_node or el_type are not provided,
-      an informational message is displayed and the mesh is not drawn
-    - The plot aspect ratio is automatically set to equal for proper visualization
+        Number of dofs in each node. Default 1.
+    el_type : int, optional
+        Element type, see draw_mesh. Default from the number of nodes in edof.
+    draw_elements : bool, optional
+        True to draw the mesh on top of the values.
+    cmap : str or matplotlib.colors.Colormap, optional
+        Colors for the values. Default "viridis".
+    clim : tuple, optional
+        The values [min, max] for the first and last color. Give the same values to compare
+        two figures. Default the smallest and largest value.
+    colorbar_title : str, optional
+        Title of the colorbar, which colorbar() draws.
+
+    Raises
+    ------
+    ValueError
+        If the mesh is in 3D, or values does not have one value for each node.
+
+    See Also
+    --------
+    draw_nodal_values_contourf, draw_nodal_values_contour
+
     Examples
     --------
-    >>> coords = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])
-    >>> edof = np.array([[1, 2, 3], [1, 3, 4]])
-    >>> values = np.array([0.0, 1.0, 1.5, 0.5])
-    >>> draw_nodal_values_shaded(values, coords, edof, title="Temperature Distribution")
+    >>> import calfem.vis_mpl as cfv
+    >>> coords = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    >>> edof = [[1, 2, 3], [1, 3, 4]]
+    >>> cfv.draw_nodal_values_shaded([0.0, 1.0, 1.5, 0.5], coords, edof, title="Temperature")
+    >>> bar = cfv.colorbar()
     """
-
-    edof_tri = topo_to_tri(edof)
-
-    ax = plt.gca()
-    ax.set_aspect("equal")
-
-    x, y = coords.T
-    v = np.asarray(values)
-    plt.tripcolor(x, y, edof_tri - 1, v.ravel(), shading="gouraud")
-
+    x, y, triangles, v = _nodal_triangles(values, coords, edof, dofs_per_node)
+    plt.gca().set_aspect("equal")
+    shaded = plt.tripcolor(x, y, triangles, v, shading="gouraud", cmap=cmap, **_limits(clim))
+    set_mappable(shaded, colorbar_title)
     if draw_elements:
-        if dofs_per_node != None and el_type != None:
-            draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.2, 0.2, 0.2))
-        else:
-            info("dofs_per_node and el_type must be specified to draw the mesh.")
-
-    if title != None:
-        ax.set(title=title)
-
-
-draw_nodal_values = draw_nodal_values_contourf
+        _draw_mesh_on_values(coords, edof, dofs_per_node, el_type)
+    _set_title(title)
 
 
 def draw_geometry(
@@ -1649,60 +1477,37 @@ def draw_geometry(
     ax.set_aspect("equal")
     ax.set_frame_on(draw_axis)
 
-    if draw_points:
-        P = np.array(geometry.getPointCoords())  # M-by-3 list of M points.
-        # plotArgs = {'mc':'r', 'mw':5, 'lw':0, 'ms':'o', 'axesAdjust':False, 'axes':axes}
-        plotArgs = {"marker": "o", "ls": ""}
-        if geometry.is3D:
-            plt.plot(P[:, 0], P[:, 1], P[:, 2], **plotArgs)
-        else:
-            plt.plot(P[:, 0], P[:, 1], **plotArgs)
+    points = np.array(geometry.getPointCoords(), dtype=float)
+    if geometry.is3D and _is_3d(points):
+        raise ValueError("geometry must be in 2D, but the points have different z. "
+                         "Use calfem.vis_plotly to draw in 3D.")
 
-        if label_points:  # Write text label at the points:
-            # [[x, y, z], elSize, marker]
+    if draw_points:
+        ax.plot(points[:, 0], points[:, 1], marker="o", ls="")
+
+        if label_points:
+            # The text is ID[marker], for example 4[8]
             for ID, (xyz, el_size, marker) in geometry.points.items():
                 text = "  " + str(ID) + ("[%s]" % marker if marker != 0 else "")
-                plt.text(xyz[0], xyz[1], text, fontsize=font_size, color=(0.5, 0, 0.5))
+                ax.text(xyz[0], xyz[1], text, fontsize=font_size, color=(0.5, 0, 0.5))
 
-    for ID, (
-        curveName,
-        pointIDs,
-        marker,
-        elementsOnCurve,
-        _,
-        _,
-    ) in geometry.curves.items():
-        points = geometry.getPointCoords(pointIDs)
-        if curveName == "Spline":
-            P = _catmullspline(points, N)
-        if curveName == "BSpline":
-            P = _bspline(points, N)
-        if curveName == "Circle":
-            P = _circleArc(*points, pointsOnCurve=N)
-        if curveName == "Ellipse":
-            P = _ellipseArc(*points, pointsOnCurve=N)
-        # plotArgs = {'lc':'k', 'ms':None, 'axesAdjust':False, 'axes':axes} #Args for plot style. Black lines with no symbols at points.
-
-        # Args for plot style. Black lines with no symbols at points.
-        plotArgs = {"color": "black"}
-
-        if geometry.is3D:
-            plt.plot(P[:, 0], P[:, 1], P[:, 2], **plotArgs)
-        else:
-            plt.plot(P[:, 0], P[:, 1], **plotArgs)
+    for ID, (name, point_ids, marker, el_on_curve, _, _) in geometry.curves.items():
+        P = _geometry_curve(name, geometry.getPointCoords(point_ids), N)
+        if P is None:
+            continue
+        ax.plot(P[:, 0], P[:, 1], color="black")
 
         if label_curves:
-            # Sort of midpoint along the curve. Where the text goes.
-            midP = P[int(P.shape[0] * 7.0 / 12), :].tolist()
-            # Create the text for the curve. Includes ID, elementsOnCurve, and marker:
+            # The text is ID(elements on curve)[marker], for example 4(5)[8]. It is near the
+            # middle of the curve
+            x, y = P[int(len(P)*7.0/12), :2]
             text = " " + str(ID)
-            text += "(%s)" % (elementsOnCurve) if elementsOnCurve is not None else ""
-            # Something like "4(5)[8]"
-            text += "[%s]" % (marker) if marker != 0 else ""
-            plt.text(midP[0], midP[1], text, fontsize=font_size)
+            text += "(%s)" % el_on_curve if el_on_curve is not None else ""
+            text += "[%s]" % marker if marker != 0 else ""
+            ax.text(x, y, text, fontsize=font_size)
 
-    if title != None:
-        plt.title(title)
+    if title:
+        ax.set_title(title)
 
     min_x, max_x, min_y, max_y = geometry.bounding_box_2d()
 
@@ -1719,182 +1524,6 @@ def draw_geometry(
     ax.set_ylim(bottom - margin, top + margin)
     ax.set_xlim(left - margin, right + margin)
 
-    # if axesAdjust:
-    #    _adjustaxes(axes, geoData.is3D)
-    # axes.daspectAuto = False
-    # axes.daspect = (1,1,1)
-
-
-# drawGeometry = draw_geometry
-
-
-def _catmullspline(controlPoints, pointsOnEachSegment=10):
-    """
-    Returns points on a Catmull-Rom spline that interpolated the control points.
-    Inital/end tangents are created by mirroring the second/second-to-last)
-    control points in the first/last points.
-
-    Params:
-    controlPoints - Numpy array containing the control points of the spline.
-                    Each row should contain the x,y,(z) values.
-                    [[x1, y2],
-                     [x2, y2],
-                        ...
-                     [xn, yn]]
-
-    pointsOnEachSegment - The number of points on each segment of the curve.
-                        If there are n control points and k samplesPerSegment,
-                        then there will be (n+1)*k numeric points on the curve.
-    """
-    controlPoints = np.asarray(controlPoints)  # Convert to array if input is a list.
-    if (controlPoints[0, :] == controlPoints[-1, :]).all():
-        # If the curve is closed we extend each opposite endpoint to the other side
-        CPs = np.vstack((controlPoints[-2, :], controlPoints, controlPoints[1, :]))
-    else:  # Else make mirrored endpoints:
-        CPs = np.vstack(
-            (
-                2 * controlPoints[0, :] - controlPoints[1, :],
-                controlPoints,
-                2 * controlPoints[-1, :] - controlPoints[-2, :],
-            )
-        )
-    M = 0.5 * np.array([[0, 2, 0, 0], [-1, 0, 1, 0], [2, -5, 4, -1], [-1, 3, -3, 1]])
-    t = np.linspace(0, 1, pointsOnEachSegment)
-    T = np.array([[1, s, pow(s, 2), pow(s, 3)] for s in t])
-    return np.asarray(
-        np.vstack([T @ M @ CPs[j - 1 : j + 3, :] for j in range(1, len(CPs) - 2)])
-    )
-
-
-def _bspline(controlPoints, pointsOnCurve=20):
-    """
-    Uniform cubic B-spline.
-
-    Params:
-    controlPoints - Control points. Numpy array. One coordinate per row.
-    pointsOnCurve - number of sub points per segment
-
-    Mirrored start- and end-points are added if the curve is not closed.
-    If the curve is closed some points are duplicated to make the closed
-    spline continuous.
-    (See http://www.cs.mtu.edu/~shene/COURSES/cs3621/NOTES/spline/B-spline/bspline-curve-closed.html)
-
-    Based on descriptions on:
-    http://www.siggraph.org/education/materials/HyperGraph/modeling/splines/b_spline.htm
-    http://en.wikipedia.org/wiki/B-spline#Uniform_cubic_B-splines
-    """
-    controlPoints = np.asarray(controlPoints)  # Convert to array if input is a list.
-    if (controlPoints[0, :] == controlPoints[-1, :]).all():
-        # If the curve is closed we extend each opposite endpoint to the other side
-        CPs = np.vstack((controlPoints[-2, :], controlPoints, controlPoints[1, :]))
-    else:  # Else make mirrored endpoints:
-        CPs = np.vstack(
-            (
-                2 * controlPoints[0, :] - controlPoints[1, :],
-                controlPoints,
-                2 * controlPoints[-1, :] - controlPoints[-2, :],
-            )
-        )
-    M = (1.0 / 6) * np.array(
-        [[-1, 3, -3, 1], [3, -6, 3, 0], [-3, 0, 3, 0], [1, 4, 1, 0]]
-    )
-    t = np.linspace(0, 1, pointsOnCurve)
-    T = np.array([[pow(s, 3), pow(s, 2), s, 1] for s in t])
-
-    return np.asarray(
-        np.vstack([T @ M @ CPs[i - 1 : i + 3, :] for i in range(1, len(CPs) - 2)])
-    )
-
-
-def _circleArc(start, center, end, pointsOnCurve=20):
-    return _ellipseArc(start, center, start, end, pointsOnCurve)
-
-
-# Update function causing the error
-
-def _ellipseArc(start, center, majAxP, end, pointsOnCurve=20):
-    """Input are 3D 1-by-3 numpy arrays or vectors"""
-    # First part is to find a similarity transform in 3D that transform the ellipse to
-    # the XY-plane with the center at the origin and the major axis of the ellipse along the X-axis.
-
-    # convert to arrays in case inputs are lists:
-    (
-        start,
-        center,
-        majAxP,
-        end,
-    ) = (
-        np.asarray(start),
-        np.asarray(center),
-        np.asarray(majAxP),
-        np.asarray(end),
-    )
-
-    zPrim = np.cross(start - center, end - center)
-    zPrim = zPrim / np.linalg.norm(zPrim)
-    xPrim = (majAxP - center) / np.linalg.norm(majAxP - center)
-    yPrim = np.cross(zPrim, xPrim)
-
-    # Rotation matrix from ordinary coords to system where ellipse is in the XY-plane. (Actually hstack)
-    R = np.vstack((xPrim, yPrim, zPrim)).T
-    # Building Transformation matrix. -center is translation vector from ellipse center to origin.
-    T = np.hstack((R, np.asarray(center).reshape(-1, 1)))
-    # Transformation matrix for homogenous coordinates.
-    T = np.vstack((T, [0, 0, 0, 1]))
-
-    # Convert to arrays explicitly to avoid matrix issues
-    startHC = np.vstack((np.asarray(start).reshape(-1, 1), [1]))
-    # start and end points as column vectors in homogenous coordinates
-    endHC = np.vstack((np.asarray(end).reshape(-1, 1), [1]))
-
-    s = np.linalg.inv(T) @ startHC
-    # start and end points in the new coordinate system
-    e = np.linalg.inv(T) @ endHC
-
-    xs, ys = s[0, 0], s[1, 0]
-    # Just extract x & y from the new start and endpoints
-    xe, ye = e[0, 0], e[1, 0]
-
-    a = np.sqrt((pow(ye * xs, 2) - pow(xe * ys, 2)) / (pow(ye, 2) - pow(ys, 2)))
-    b = np.sqrt(
-        (pow(ye * xs, 2) - pow(xe * ys, 2))
-        / (
-            (pow(ye, 2) - pow(ys, 2))
-            * ((pow(xe, 2) - pow(xs, 2)) / (pow(ys, 2) - pow(ye, 2)))
-        )
-    )
-
-    # atan2 is a function that goes from -pi to pi. It gives the signed angle from the X-axis to point (y,x)
-    ts = atan2(ys / b, xs / a)
-    # We can't use the (transformed) start- and endpoints directly, but we divide x and y by the
-    te = atan2(ye / b, xe / a)
-    # ellipse minor&major axes to get the parameter t that corresponds to the point on the ellipse.
-    # See ellipse formula: x = a * cos (t), y = b * sin (t).
-    # So ts and te are the parameter values of the start- and endpoints (in the transformed coordinate system).
-
-    if ts > te:
-        # swap if the start point comes before the endpoint in the parametric parameter that goes around the ellipse.
-        ts, te = te, ts
-    if te - ts < np.pi:
-        # parameter of ellipse curve. NOT angle to point on curve (like it could be for a circle).
-        times = np.linspace(ts, te, pointsOnCurve)
-    # the shortest parameter distance between start- and end-point stradles the discontinuity that jumps from pi to -pi.
-    else:
-        # number of points on the first length.
-        ps1 = round(pointsOnCurve * (pi - te) / (2 * pi - te + ts))
-        # number of points on the first length.
-        ps2 = round(pointsOnCurve * (ts + pi) / (2 * pi - te + ts))
-        times = np.concatenate((np.linspace(te, pi, ps1), np.linspace(-pi, ts, ps2)))
-
-    ellArc = np.array(
-        [[a * cos(t), b * sin(t)] for t in times]
-    ).T  # points on arc (in 2D)
-    # Make 3D homogenous coords by adding rows of 0s and 1s.
-    zeros_row = np.zeros((1, ellArc.shape[1]))
-    ones_row = np.ones((1, ellArc.shape[1]))
-    ellArc = np.vstack((ellArc, zeros_row, ones_row))
-    ellArc = T @ ellArc  # Transform back to the original coordinate system
-    return np.asarray(ellArc.T[:, 0:3])  # return points as an N-by-3 array.
 
 def eldraw2(ex, ey, plotpar=[1, 2, 1], elnum=None):
     """
@@ -2380,36 +2009,6 @@ def eldisp2(ex, ey, ed, plotpar=[2, 1, 1], sfac=None):
         draw_node_circles(x, y, color=node_color, filled=False, marker_type=node_style)
 
     return sfac
-
-
-def _quad8_edges(x, y, n_points=7):
-    """
-    Points along the (curved) edges of 8-node elements, one row per
-    element, from the element shape functions. n_points per edge should be
-    odd, so that the midside nodes are included.
-    """
-
-    def shape(t, s):
-        return np.array([
-            -0.25 * (1 - t) * (1 - s) * (1 + t + s),
-            -0.25 * (1 + t) * (1 - s) * (1 - t + s),
-            -0.25 * (1 + t) * (1 + s) * (1 - t - s),
-            -0.25 * (1 - t) * (1 + s) * (1 + t - s),
-            0.5 * (1 - t * t) * (1 - s),
-            0.5 * (1 + t) * (1 - s * s),
-            0.5 * (1 - t * t) * (1 + s),
-            0.5 * (1 - t) * (1 - s * s),
-        ])
-
-    g = np.linspace(-1, 1, n_points)
-    path = (
-        [(t, -1) for t in g[:-1]]
-        + [(1, s) for s in g[:-1]]
-        + [(t, 1) for t in g[::-1][:-1]]
-        + [(-1, s) for s in g[::-1]]
-    )
-    N = np.array([shape(t, s) for t, s in path])
-    return x @ N.T, y @ N.T
 
 
 # % ********** Bar or Beam elements *************
@@ -2968,13 +2567,15 @@ def draw_nodal_values(
     node_vals,
     coords,
     edof,
-    dofs_per_node,
-    el_type,
+    dofs_per_node=1,
+    el_type=None,
     clim=None,
     axes=None,
     axes_adjust=True,
     draw_elements=True,
     title=None,
+    cmap=None,
+    colorbar_title=None,
 ):
     """
     Draws scalar nodal values on a 2D mesh with smooth shading, as in the
@@ -2988,10 +2589,10 @@ def draw_nodal_values(
         An N-by-2 array of node coordinates.
     edof : array_like
         An E-by-L array. Element topology (dofs).
-    dofs_per_node : int
-        Dofs per node.
-    el_type : int
-        Element type, see draw_mesh.
+    dofs_per_node : int, optional
+        Dofs per node. Default 1.
+    el_type : int, optional
+        Element type, see draw_mesh. Default from the number of nodes in edof.
     clim : tuple, optional
         Value range (min, max) of the colormap.
     axes : matplotlib.axes.Axes, optional
@@ -3002,6 +2603,10 @@ def draw_nodal_values(
         Draw the mesh on top of the values. Default True.
     title : str, optional
         Title of the figure.
+    cmap : str or matplotlib.colors.Colormap, optional
+        Colors for the values. Default "viridis".
+    colorbar_title : str, optional
+        Title of the colorbar, which colorbar() draws.
 
     Returns
     -------
@@ -3012,30 +2617,19 @@ def draw_nodal_values(
     --------
     draw_nodal_values_shaded, draw_nodal_values_contourf
     """
-    coords = np.asarray(coords, dtype=float)
-    edof = np.asarray(edof, dtype=int)
-    if coords.shape[1] != 2:
-        raise ValueError("draw_nodal_values only supports 2D meshes.")
+    x, y, triangles, v = _nodal_triangles(node_vals, coords, edof, dofs_per_node)
 
-    topo = (edof[:, 0::dofs_per_node] - 1) // dofs_per_node
-    triangles = topo_to_tri(topo + 1) - 1
-
-    ax = plt.gca() if axes is None else axes
+    if axes is not None:
+        plt.sca(axes)
+    ax = plt.gca()
     ax.set_aspect("equal")
 
-    tpc = ax.tripcolor(coords[:, 0], coords[:, 1], triangles,
-                       np.asarray(node_vals, dtype=float).ravel(),
-                       shading="gouraud")
-    if clim is not None:
-        tpc.set_clim(*clim)
-    set_mappable(tpc)
+    tpc = ax.tripcolor(x, y, triangles, v, shading="gouraud", cmap=cmap, **_limits(clim))
+    set_mappable(tpc, colorbar_title)
 
     if draw_elements:
-        draw_mesh(coords, edof, dofs_per_node, el_type, color=(0.2, 0.2, 0.2))
-
-    if title is not None:
-        ax.set(title=title)
-
+        _draw_mesh_on_values(coords, edof, dofs_per_node, el_type)
+    _set_title(title)
     return tpc
 
 

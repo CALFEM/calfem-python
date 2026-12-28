@@ -90,8 +90,7 @@ if __name__ == "__main__":
     cfv.eldisp2(ex, ey, Edb, [1, 2, 2])
     cfv.title("The first eigenmode")
     cfv.text(f"{freq[0]:.2f}", [0.5, 1.75])
-    ax = cfv.gca()
-    ax.grid()
+    cfv.show_grid()
 
     # ----- Plot eight eigenmodes ------------------------------------
 
@@ -110,8 +109,7 @@ if __name__ == "__main__":
         cfv.eldisp2(ext, eyt, Edb, [1, 2, 2], sfac=0.5)
         cfv.text(f"{freq[i]:.2f}", [3 * (i - 4) + 0.5, -2.5])
     cfv.title("The first eight eigenmodes [Hz]")
-    ax = cfv.gca()
-    ax.set_axis_off()
+    cfv.axis("off")
     cfv.show_and_wait()
 
 # ----- End -------------------------------------------------------

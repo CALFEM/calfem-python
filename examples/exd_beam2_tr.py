@@ -6,6 +6,8 @@
 #    Note: file exd_beam2_m.py must be in the same directory
 # ----------------------------------------------------------------
 
+import matplotlib.pyplot as plt
+
 from exd_beam2_m import *
 
 # ----- Impact, center point, vertical beam ----------------------
@@ -53,18 +55,18 @@ aRhist = Egv[dofs - 1, :nev] @ dofhist["a"]
 
 # ----- Plot time history for two DOFs ---------------------------
 
-cfv.figure(1, fig_size=(7, 4))
-cfv.plt.plot(t, aRhist[0, :], "-")
-cfv.plt.plot(t, aRhist[1, :], "--")
-cfv.plt.xlim([0, 1])
-cfv.plt.ylim([-0.01, 0.02])
-cfv.plt.xlabel("time (sec)")
-cfv.plt.ylabel("displacement (m)")
-cfv.plt.title("Displacement(time) at the 4th and 11th degree of freedom")
-cfv.text("solid line = impact point, x-direction", [0.3, 0.017])
-cfv.text("dashed line = center, horizontal beam, y-direction", [0.3, 0.012])
-cfv.text("TWO EIGENVECTORS ARE USED", [0.3, -0.007])
-cfv.plt.grid()
+plt.figure(1, figsize=(7, 4))
+plt.plot(t, aRhist[0, :], "-")
+plt.plot(t, aRhist[1, :], "--")
+plt.xlim([0, 1])
+plt.ylim([-0.01, 0.02])
+plt.xlabel("time (sec)")
+plt.ylabel("displacement (m)")
+plt.title("Displacement(time) at the 4th and 11th degree of freedom")
+plt.text(0.3, 0.017, "solid line = impact point, x-direction")
+plt.text(0.3, 0.012, "dashed line = center, horizontal beam, y-direction")
+plt.text(0.3, -0.007, "TWO EIGENVECTORS ARE USED")
+plt.grid()
 
 # ----- Plot displacement for some time increments ----------------
 
@@ -87,8 +89,7 @@ for i in range(5, 10):
     cfv.text(f"{times[i]:.1f}", [3.5 * (i - 5) + 0.5, -2.5])
 
 cfv.title("Snapshots (sec), magnification = 25")
-ax = cfv.gca()
-ax.set_axis_off()
+cfv.axis("off")
 cfv.show_and_wait()
 
 # ----- End -------------------------------------------------------
