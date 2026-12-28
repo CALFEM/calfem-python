@@ -33,9 +33,9 @@ This also installs the required dependencies NumPy, SciPy, Matplotlib, tabulate 
 
 ## Visualisation
 
-`calfem.vis` (an alias for `calfem.vis_mpl`) draws geometries, meshes and results using Matplotlib. `calfem.vis_plotly` provides the same functions as interactive plotly figures.
+`calfem.vis` (an alias for `calfem.vis_mpl`) draws geometries, meshes and results using Matplotlib. `calfem.vis_plotly` provides the same functions as interactive plotly figures. `calfem.vis_vedo` draws problems in 3D. See [Drawing Figures](docs/docs/visualisation.md).
 
-Version 4.0 removes `calfem.core_compat`, `calfem.vis_visvis` and `calfem.solver`. See the [migration guide](docs/docs/migration_4.md).
+Version 4.0 removes `calfem.core_compat`, `calfem.vis_visvis`, `calfem.vis_vtk` and `calfem.solver`. See the [migration guide](docs/docs/migration_4.md).
 
 ## Optional dependencies
 
@@ -57,7 +57,7 @@ They can also be installed one by one:
 | `plotly` | plotly | Interactive plots with `calfem.vis_plotly` |
 | `io` | meshio, h5py | Mesh import/export with `calfem.io` |
 | `vedo` | vedo | 3D visualisation with `calfem.vis_vedo` |
-| `vtk` | vtk | Visualisation with `calfem.vis_vtk` |
+| `vtk` | vtk | Used by `calfem.vis_vedo` |
 | `pyvtk` | pyvtk | VTK export with `calfem.utils.export_vtk_stress` |
 | `qtpy` | qtpy | The geometry editor `calfem.editor`, using an already installed Qt binding |
 | `pyside6` | qtpy, PySide6 | The geometry editor `calfem.editor` with PySide6 |

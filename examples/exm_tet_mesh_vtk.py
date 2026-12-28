@@ -3,14 +3,12 @@
 """Example 05
 
 This example shows how to make an unstructured 3D mesh (tetrahedron elements, which calfem cant actually use).
-It also demonstrates how to do subplots and create two axes that are viewed from the same camera.
+It is drawn with vis_vedo. See exv6.py for a complete problem with tetrahedra.
 """
 
 import calfem.geometry as cfg
 import calfem.mesh as cfm
-import calfem.vis_vtk as cfv
-
-import vtk
+import calfem.vis_vedo as cfv
 
 # ---- Define geometry ------------------------------------------------------
 
@@ -58,4 +56,5 @@ coords, edof, dofs, bdofs, elementmarkers = cfm.mesh(g, el_type, 0.3, dofs_per_n
 
 # ---- Visualise mesh -------------------------------------------------------
 
-cfv.draw_mesh(coords, edof, el_type)
+cfv.draw_mesh(coords, edof, dofs_per_node, el_type)
+cfv.show_and_wait()

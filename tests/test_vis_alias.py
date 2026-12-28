@@ -138,7 +138,7 @@ def test_compat_aliases():
     cfv.showGrid(True)
 
 
-@pytest.mark.parametrize("name", ["core_compat", "solver", "vis_visvis"])
+@pytest.mark.parametrize("name", ["core_compat", "solver", "vis_visvis", "vis_vtk"])
 def test_modules_removed_in_4_are_not_referenced(name):
     for path in (src_dir / "calfem").glob("*.py"):
         tree = ast.parse(path.read_bytes())
