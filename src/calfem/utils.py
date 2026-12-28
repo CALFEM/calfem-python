@@ -4,6 +4,7 @@
 This is a utility module for the CALFEM Python library. It contains various utility functions that is used throughout the library. It includes functions for reading and writing files, applying boundary conditions, displaying messages, and exporting data in different formats.
 """
 
+import importlib.util
 import os
 import sys
 import pickle
@@ -27,12 +28,7 @@ haveMlab = True
 have_mlab = haveMlab
 have_matplotlib = haveMatplotLib
 
-have_ipython = True
-
-try:
-    from IPython.core.display import display, HTML
-except ImportError:
-    have_ipython = False
+have_ipython = importlib.util.find_spec("IPython") is not None
 
 
 
@@ -46,76 +42,72 @@ def set_debug_level(level):
     cflog.getLogger().setLevel(level)
 
 def type_of_script():
-    try:
-        ipy_str = str(type(get_ipython()))
-        if 'zmqshell' in ipy_str:
-            return 'jupyter'
-        if 'terminal' in ipy_str:
-            return 'ipython'
-    except NameError:
-        # get_ipython is only defined when running in IPython
-        pass
-    return 'terminal'
+    """
+    Find out where the script runs.
+
+    Returns
+    -------
+    str
+        "jupyter" in a notebook, also in Colab and JupyterLite, "ipython" in IPython in a
+        terminal and "terminal" in Python.
+    """
+    # IPython is already imported if the script runs in it
+    ipython = sys.modules.get("IPython")
+    shell = ipython.get_ipython() if ipython is not None else None
+
+    if shell is None:
+        return 'terminal'
+    if any(cls.__name__ == "TerminalInteractiveShell" for cls in type(shell).__mro__):
+        return 'ipython'
+    return 'jupyter'
+
+def _display(text, html):
+    """Print the text, or show the html in a notebook."""
+    if type_of_script() == 'jupyter':
+        from IPython.display import display
+        # Programs that can not show html, such as Spyder, choose the text
+        display({"text/plain": text.strip("\n"), "text/html": html}, raw=True)
+    else:
+        print(text)
 
 def disp(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"{msg}"))
-    else:
-        print(msg)
+    _display(f"{msg}", f"{msg}")
 
 def str_disp(msg):
     return f"{msg}\n"
 
 def disp_par(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"<p>{msg}</p>"))
-    else:
-        print(f"\nmsg\n")
+    _display(f"\n{msg}\n", f"<p>{msg}</p>")
 
 def str_disp_par(msg):
     return f"\n{msg}\n"
 
 def disp_bold(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"<b>{msg}</b>"))
-    else:
-        print(f"**{msg}**")
+    _display(f"**{msg}**", f"<b>{msg}</b>")
 
 def str_disp_bold(msg):
     return f"**{msg}**"
     
 def disp_bold_par(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"<p><b>{msg}</b></p>"))
-    else:
-        print(f"\n**{msg}**\n")
+    _display(f"\n**{msg}**\n", f"<p><b>{msg}</b></p>")
 
 def str_disp_bold_par(msg):
     return f"\n**{msg}**\n"
 
 def disp_h1(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"<h1>{msg}</h1>"))
-    else:
-        print(f"\n# {msg}\n")
+    _display(f"\n# {msg}\n", f"<h1>{msg}</h1>")
 
 def str_disp_h1(msg):    
     return f"\n# {msg}\n"
 
 def disp_h2(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"<h2>{msg}</h2>"))
-    else:
-        print(f"\n## {msg}\n")
+    _display(f"\n## {msg}\n", f"<h2>{msg}</h2>")
 
 def str_disp_h2(msg):
     return f"\n## {msg}\n"
 
 def disp_h3(msg):
-    if type_of_script() == 'jupyter':
-        display(HTML(f"<h3>{msg}</h3>"))
-    else:
-        print(f"\n### {msg}\n")
+    _display(f"\n### {msg}\n", f"<h3>{msg}</h3>")
 
 def str_disp_h3(msg):
     return f"\n### {msg}\n"
@@ -124,10 +116,8 @@ def disp_array(a, headers=[], fmt=".4e", tablefmt="psql", showindex=False):
     """
     Print a numpy array in a nice way.
     """
-    if type_of_script() == 'jupyter':
-        display(tab.tabulate(np.asarray(a), tablefmt="html", floatfmt=".4e", showindex=showindex, headers=headers))
-    else:
-        print(tab.tabulate(np.asarray(a), tablefmt=tablefmt, floatfmt=fmt, showindex=showindex, headers=headers))
+    _display(str_disp_array(a, headers, fmt, tablefmt, showindex),
+             str_disp_array(a, headers, fmt, "html", showindex))
 
 def str_disp_array(a, headers=[], fmt=".4e", tablefmt="psql", showindex=False):
     """
