@@ -6,14 +6,14 @@ time it takes about 20 seconds, since Python and CALFEM are downloaded.
 
 | Exercise | What you do |
 | --- | --- |
-| [Three springs](jupyter/lab/index.html?path=exs_spring.ipynb) | The steps in the finite element method, with the smallest possible model |
-| [Assembly step by step](jupyter/lab/index.html?path=exs_bar2_assembly.ipynb) | See where each element is added in `K`, for a truss and a larger mesh |
-| [Heat flow through a wall](jupyter/lab/index.html?path=exs_flw_temp1.ipynb) | Temperatures in a wall with insulation |
-| [A simply supported beam](jupyter/lab/index.html?path=exs_beam1.ipynb) | Displacements and section forces |
-| [A plane frame](jupyter/lab/index.html?path=exs_beam2.ipynb) | Section force diagrams and the deformed frame |
-| [Parameter study of the frame](jupyter/lab/index.html?path=exs_beam2_study.ipynb) | Change the load and the stiffness with sliders |
-| [Write your own element](jupyter/lab/index.html?path=exs_own_element.ipynb) | Write a heat flow element with four nodes, and check it |
-| [Heat flow through a pipe](jupyter/lab/index.html?path=exs_flw_ring.ipynb) | A plane problem, compared with the exact solution |
+| [Three springs](https://calfem.github.io/calfem-python/lab/index.html?path=exs_spring.ipynb) | The steps in the finite element method, with the smallest possible model |
+| [Assembly step by step](https://calfem.github.io/calfem-python/lab/index.html?path=exs_bar2_assembly.ipynb) | See where each element is added in `K`, for a truss and a larger mesh |
+| [Heat flow through a wall](https://calfem.github.io/calfem-python/lab/index.html?path=exs_flw_temp1.ipynb) | Temperatures in a wall with insulation |
+| [A simply supported beam](https://calfem.github.io/calfem-python/lab/index.html?path=exs_beam1.ipynb) | Displacements and section forces |
+| [A plane frame](https://calfem.github.io/calfem-python/lab/index.html?path=exs_beam2.ipynb) | Section force diagrams and the deformed frame |
+| [Parameter study of the frame](https://calfem.github.io/calfem-python/lab/index.html?path=exs_beam2_study.ipynb) | Change the load and the stiffness with sliders |
+| [Write your own element](https://calfem.github.io/calfem-python/lab/index.html?path=exs_own_element.ipynb) | Write a heat flow element with four nodes, and check it |
+| [Heat flow through a pipe](https://calfem.github.io/calfem-python/lab/index.html?path=exs_flw_ring.ipynb) | A plane problem, compared with the exact solution |
 
 ## Save your work
 

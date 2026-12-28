@@ -29,13 +29,18 @@ Python 3.10 and 3.14. They are defined in `.github/workflows/tests.yml`.
 
     pip install -r docs/requirements.txt
     zensical build
+
+Read the Docs builds the documentation for each push.
+
+The [exercises that run in the browser](exercises.md) are a site of their own, on GitHub Pages.
+To build it, and run all notebooks in Chrome:
+
+    pip install -r docs/exercises/requirements.txt
     python docs/exercises/build.py site/jupyter
-
-The last command adds the [exercises that run in the browser](exercises.md). To run all of them
-in Chrome:
-
-    pip install playwright
     python docs/exercises/run_in_browser.py site/jupyter
+
+GitHub does the same for each push to `develop`, and publishes the site if all notebooks work.
+See `.github/workflows/exercises.yml`.
 
 ## Creating a fork in GitHub
 

@@ -26,7 +26,8 @@ lecture notes over short or fast code.
 - `examples/`: `exs_` structural, `exm_` mesh, `exd_` dynamics, `exn_` nonlinear,
   `exv` visualisation
 - `docs/docs/`: documentation, built with zensical (`zensical.toml`) by Read the Docs
-- `docs/exercises/`: builds the JupyterLite site with `examples/exs_*.ipynb`, and runs it in Chrome
+- `docs/exercises/`: builds the JupyterLite site with `examples/exs_*.ipynb`, runs it in
+  Chrome. `.github/workflows/exercises.yml` publishes it on GitHub Pages
 
 ## Conventions
 

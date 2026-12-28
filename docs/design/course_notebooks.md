@@ -1,17 +1,16 @@
 # Course notebooks for JupyterLite and Colab (track 3.5)
 
-Agreed and implemented, December 2026. The site is published by Read the Docs, not by GitHub Pages as first
-suggested. The links to Colab wait until 4.0 is on PyPI.
+Agreed and implemented, December 2026. The links to Colab wait until 4.0 is on PyPI.
 
 ## Result
 
-- [Exercises in the Browser](../docs/exercises.md) has links to eight notebooks, `examples/exs_*.ipynb`. Read the Docs builds
-  the site together with the documentation, in the folder `jupyter`. Each version of the documentation has its own
-  version of CALFEM and the notebooks.
+- [Exercises in the Browser](../docs/exercises.md) has links to eight notebooks, `examples/exs_*.ipynb`. They are on
+  GitHub Pages, `calfem.github.io/calfem-python/`, while the documentation is on Read the Docs.
 - `docs/exercises/build.py` builds the site, 24 MB. `docs/exercises/run_in_browser.py` runs all notebooks in Chrome and stops
-  if one of them gives an error. Both are run on GitHub for each push. Read the Docs does not wait for that result.
-- The versions of JupyterLite are fixed in `docs/requirements.txt`, since they decide which Python, NumPy and SciPy the
-  exercises use. Run the notebooks in Chrome when they are changed.
+  if one of them gives an error. `.github/workflows/exercises.yml` does both for each push to `develop`, and publishes the
+  site only if all notebooks work.
+- The versions of JupyterLite are fixed in `docs/exercises/requirements.txt`, since they decide which Python, NumPy and
+  SciPy the exercises use.
 - New exercises: copy the first cell from another notebook, name the file `exs_*.ipynb` and add it to the page. A test
   compares the page with the folder.
 
@@ -110,9 +109,11 @@ The new ones are made from scripts with the same names. Each ends with a few que
 4. **IPython in the group `notebook`?** `ipython>=7.34`, for Colab, tested on GitHub in the job with the oldest
    versions.
 5. **Which notebooks?** The eight above, so four new ones.
-6. **Where is the site?** On Read the Docs, together with the documentation of the same version:
-   `calfem-for-python.readthedocs.io/en/develop/exercises/`. The suggestion was GitHub Pages, but the documentation is
-   already built for `develop` on Read the Docs, so no other service is needed.
+6. **Where is the site?** On GitHub Pages, at `calfem.github.io/calfem-python/`. It was first published on Read the
+   Docs, together with the documentation, but could not be used by several students at the same time: opening an exercise
+   takes about 130 requests, and Read the Docs answers 429, "too many requests", when three browsers with the same
+   address open one at once. GitHub also has limits, which are not published. If they are a problem, the
+   files can be placed on any web server.
 7. **Which version of CALFEM does the site have?** The one in the repository, built together with the site.
    Then the notebooks and the library always match, and it can be tried before 4.0 is on PyPI.
 8. **Links to Colab?** On the documentation page for all notebooks, but published when 4.0 is on PyPI. Until then

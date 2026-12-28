@@ -151,7 +151,7 @@ def test_finished_element_in_the_notebook():
 def test_page_with_exercises():
     """The site has the notebooks exs_*.ipynb, which can not use Gmsh."""
     page = (root_dir / "docs/docs/exercises.md").read_text(encoding="utf-8")
-    links = re.findall(r"\(jupyter/lab/index\.html\?path=(.*?)\)", page)
+    links = re.findall(r"\(https://calfem\.github\.io/calfem-python/lab/index\.html\?path=(.*?)\)", page)
     notebooks = {path.name: path.read_text(encoding="utf-8")
                  for path in (root_dir / "examples").glob("exs_*.ipynb")}
     assert sorted(links) == sorted(notebooks)
