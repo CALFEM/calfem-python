@@ -54,23 +54,6 @@ jobs:
         if: success() || failure()
         run: python -m pytest tests/test_examples.py
 
-  exercises:
-    name: Exercises in the browser
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      # Read the Docs builds the site in the same way
-      - name: Build the site
-        run: |
-          python -m pip install -r docs/requirements.txt playwright
-          python docs/exercises/build.py site/jupyter
-      - name: Run the notebooks in Chrome
-        run: python docs/exercises/run_in_browser.py site/jupyter
-
   package:
     name: Build and install without extras
     runs-on: ubuntu-latest

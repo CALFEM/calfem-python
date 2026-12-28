@@ -5,7 +5,7 @@ Build a JupyterLite site with the exercises (docs/docs/exercises.md).
 
 The site has the notebooks examples/exs_*.ipynb and CALFEM from this repository. The notebooks
 that need Gmsh, exm_*.ipynb, can not run in a web browser. The packages that are needed are in
-docs/requirements.txt.
+docs/exercises/requirements.txt.
 """
 
 import json

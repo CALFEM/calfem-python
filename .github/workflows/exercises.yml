@@ -1,0 +1,52 @@
+# Build the exercises that run in the web browser, run them in Chrome, and publish them on
+# GitHub Pages: https://calfem.github.io/calfem-python/
+name: Exercises
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and run in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build the site
+        run: |
+          python -m pip install -r docs/exercises/requirements.txt
+          python docs/exercises/build.py site/jupyter
+      - name: Run the notebooks in Chrome
+        run: python docs/exercises/run_in_browser.py site/jupyter
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/jupyter
+
+  # Only when all notebooks work
+  publish:
+    name: Publish
+    needs: build
+    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
