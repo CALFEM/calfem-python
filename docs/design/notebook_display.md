@@ -1,6 +1,7 @@
 # Display of matrices, meshes and results in notebooks (track 3.2)
 
-Proposal, December 2026. Nothing is implemented. The functions below were tested as a prototype.
+Decided in December 2026. The errors in the display functions are corrected (step 1 under Work). The
+new functions remain, and were tested as a prototype.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -12,7 +13,7 @@ The questions are: which dofs does this row belong to, what does this element ad
 part is left when the supports are given? The display should answer them, in the same way in a notebook
 and in a script.
 
-## What happens today
+## What happened before the changes
 
 Tested in real Jupyter kernels with IPython 8.0 and 9.19:
 
@@ -22,6 +23,7 @@ Tested in real Jupyter kernels with IPython 8.0 and 9.19:
 | `examples/exs_beam1.ipynb` and `exs_beam2.ipynb` with IPython 9 | Stop with that error |
 | Colab and JupyterLite | Not recognised as notebooks, according to their source code. The student gets plain text |
 | `disp_array(a, fmt=".1f")` in a notebook | `fmt` is ignored. It is always `.4e` |
+| The install cell in `exs_beam1.ipynb` and `exs_beam2.ipynb` | An error when CALFEM is **not** installed, which is when it is needed |
 | `disp_par("text")` in a script | Writes `msg` instead of the text |
 | `disp_array(K)` for a sparse `K` | An error from `tabulate` |
 | `K` last in a cell, sparse | Type, size and number of values, but no values |
@@ -89,6 +91,8 @@ cfv.draw_matrix(K)                                    # vis_mpl and vis_plotly
 
 ## Decisions
 
+All suggestions were accepted.
+
 1. **The error with IPython 9?** Suggestion: correct it now on `maint/3.6`, together with
    Colab and JupyterLite, `fmt` and `disp_par`, carry it forward to `develop`, and release 3.6.19. It
    stops course notebooks today.
@@ -113,13 +117,17 @@ cfv.draw_matrix(K)                                    # vis_mpl and vis_plotly
 
 ## Work
 
+Step 1 is finished:
+
 1. Correct the errors on `maint/3.6` and `develop`, with a test in a real kernel. The test needs
-   `ipykernel` and `nbclient`, which are added to the group `test`.
+   `ipykernel` and `nbclient`, which are added to the group `test`. It also runs the notebooks
+   `exs_beam1` and `exs_beam2`. The display functions send both text and HTML, so that programs that can
+   not show HTML choose the text.
 2. `disp_matrix`, and `number` and `max_rows` in `disp_array`.
 3. `disp_mesh`, and the text for `Geometry` and `GmshMesh`.
 4. `draw_matrix` in `vis_mpl` and `vis_plotly`. The figures in Plotly that are shown twice.
-5. Use the functions in `exs_spring.py`, `exs_bar2.py` and the notebooks for `exs_beam1` and `exs_beam2`. A
-   test that runs the notebooks. `migration_4.md`.
+5. Use the functions in `exs_spring.py`, `exs_bar2.py` and the notebooks for `exs_beam1` and `exs_beam2`. Update
+   `migration_4.md`.
 
 Not included: sliders (3.3), step-through assembly (3.4), and new course notebooks (3.5). JupyterLite and
 Colab have only been checked in their source code. They are tried in 3.5.

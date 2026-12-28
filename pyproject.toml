@@ -78,4 +78,4 @@ vedo = [ "vedo>=2025.5.3" ]
 vtk = [ "vtk>=9.2" ]
 
 # For development
-test = [ "pytest>=7.0" ]
+test = [ "pytest>=7.0", "ipykernel>=6.15", "nbclient>=0.7" ]
