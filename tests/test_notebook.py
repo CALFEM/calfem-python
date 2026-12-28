@@ -98,8 +98,11 @@ def test_plotly_figures_are_shown_once(monkeypatch):
     assert figures == [[True], [], [True], [True], [True], []]
 
 
-@pytest.mark.parametrize("name", ["exs_beam1.ipynb", "exs_beam2.ipynb"])
+@pytest.mark.parametrize("name", ["exs_beam1.ipynb", "exs_beam2.ipynb", "exs_beam2_study.ipynb",
+                                  "exm_plate_study.ipynb"])
 def test_example_notebooks(name):
+    if name.endswith("_study.ipynb"):
+        pytest.importorskip("ipywidgets")
     nbformat = pytest.importorskip("nbformat")
     notebook = nbformat.read(root_dir / "examples" / name, as_version=4)
     notebook.cells.insert(0, nbformat.v4.new_code_cell(USE_SRC))

@@ -109,8 +109,8 @@ element loop.
         (`tests/test_notebook.py`)
   - [x] `disp_matrix`, `disp_mesh`, `draw_matrix`, and numbers in `disp_array`
         (`tests/test_display.py`)
-- [ ] 3.3 [Parameter studies with ipywidgets](docs/design/parameter_studies.md)
-  (agreed; `cfv.axis` corrected)
+- [x] 3.3 [Parameter studies with ipywidgets](docs/design/parameter_studies.md)
+  (`docs/docs/parameter_studies.md`, `tests/test_parameter_studies.py`)
 - [ ] 3.4 Step-through assembly
 - [ ] 3.5 Course notebooks for JupyterLite and Colab (needs 2.2)
 

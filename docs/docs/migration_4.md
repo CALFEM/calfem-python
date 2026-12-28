@@ -26,6 +26,7 @@ Gmsh 4.12 or later. Optional packages can be installed in groups, see
 | `calfem.vis_vtk` | `calfem.vis_vedo`, where `draw_mesh` also needs `dofs_per_node` and is followed by `show_and_wait()` |
 | `calfem.solver` | An explicit element loop, see below |
 | `calfem.matrix_compat` | NumPy arrays, see below |
+| `calfem.intvis` | Sliders in a notebook, see [Parameter Studies](parameter_studies.md) |
 
 The `visvis` extra (`pip install calfem-python[visvis]`) is also removed.
 

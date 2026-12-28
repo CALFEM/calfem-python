@@ -20,6 +20,7 @@ nav = [
   { "Developer Guide" = "developer.md" },
   { "Mesh Guide" = "mesh_guide.md" },
   { "Drawing Figures" = "visualisation.md" },
+  { "Parameter Studies" = "parameter_studies.md" },
   { "Geometry Editor" = "geometry_editor.md" }
 ]
 

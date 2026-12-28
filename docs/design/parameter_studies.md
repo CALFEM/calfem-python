@@ -1,6 +1,7 @@
 # Parameter studies in notebooks (track 3.3)
 
-Agreed December 2026. Step 1 of the work below is done.
+Agreed and implemented December 2026. All suggestions below were followed. The published page is
+`docs/docs/parameter_studies.md`.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -127,9 +128,11 @@ JupyterLite, Colab and VS Code have not been tested.
 
 ## Work
 
-1. Done: correct `cfv.axis`, with a test, on `maint/3.6` and `develop`.
+All steps are done.
+
+1. Correct `cfv.axis`, with a test, on `maint/3.6` and `develop`.
 2. Remove `intvis` and `exint1.py`, and add ipywidgets to the groups.
 3. The page and the two notebooks. The code in the page and the notebooks are run by the tests, and a
-   test moves a slider in a real kernel.
+   test moves a slider in a real kernel (`tests/test_parameter_studies.py`).
 
 Not included: step-through assembly (3.4), and trying the notebooks in JupyterLite and Colab (3.5).

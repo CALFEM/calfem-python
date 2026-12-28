@@ -62,7 +62,7 @@ path = "src/calfem/__init__.py"
 [project.optional-dependencies]
 # Groups for users
 qt = [ "calfem-python[pyside6]" ]
-notebook = [ "calfem-python[plotly]", "ipython>=8.0" ]
+notebook = [ "calfem-python[plotly]", "ipython>=8.0", "ipywidgets>=7.7" ]
 3d = [ "calfem-python[vedo,vtk]" ]
 export = [ "calfem-python[io,pyvtk]" ]
 all = [ "calfem-python[qt,notebook,3d,export]" ]
@@ -78,4 +78,4 @@ vedo = [ "vedo>=2025.5.3" ]
 vtk = [ "vtk>=9.2" ]
 
 # For development
-test = [ "pytest>=7.0", "ipykernel>=6.15", "nbclient>=0.7" ]
+test = [ "pytest>=7.0", "ipykernel>=6.15", "nbclient>=0.7", "ipywidgets>=7.7" ]
