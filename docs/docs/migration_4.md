@@ -295,6 +295,28 @@ each node. For several dofs in each node, give `dofs_per_node` to the contour fu
 `vis_plotly` does not have `subplot`, `gca` and `plt`, which belong to Matplotlib. Import Matplotlib in
 scripts that need it.
 
+In a notebook, a figure that is last in a cell is shown by the notebook. `show()` no longer shows it
+again, unless it has changed. In a notebook `show()` returns `None` instead of an empty list.
+
+## Display of matrices, tables and meshes
+
+- `disp_array` shows only the first and last 25 rows of a table with more than 100 rows. Use
+  `max_rows=None` to show all.
+- `disp_array` raises a `ValueError` for a sparse matrix and for an array without rows and columns.
+  Before, the error came from the package `tabulate`.
+
+New functions, in notebooks and scripts:
+
+```python
+cfu.disp_matrix(Ke, dofs=edof[2])                # where Ke is added in K
+cfu.disp_matrix(K, bc=bc)                        # prescribed dofs are gray in a notebook
+cfu.disp_array(np.hstack((a, f, r)), ["a", "f", "r"], number="dof")
+cfu.disp_mesh(coords, edof, dofs, bdofs, element_markers)
+cfv.draw_matrix(K)                               # where a large matrix is not zero
+```
+
+A `Geometry` or a `GmshMesh` that is last in a cell is described in one line.
+
 ## Solids in vis_vedo
 
 `calfem.vis_vedo` needs vedo 2025.5.3 or later. Existing scripts still work, but some figures

@@ -1,7 +1,7 @@
 # Display of matrices, meshes and results in notebooks (track 3.2)
 
-Decided in December 2026. The errors in the display functions are corrected (step 1 under Work). The
-new functions remain, and were tested as a prototype.
+Decided and implemented in December 2026. The changes for users are in
+[the migration guide](../docs/migration_4.md).
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -80,11 +80,11 @@ The prototype gave both text and a table with IPython 8.0 and 9.19. The notebook
 table, so CALFEM does not need to know which kind of notebook it is. A correction for the Plotly
 figures that are shown twice was also tested.
 
-## Proposed functions
+## Functions
 
 ```python
 cfu.disp_matrix(A, dofs=None, bc=None, digits=4)
-cfu.disp_array(a, ["a", "f", "r"], number="dof")      # new argument: number
+cfu.disp_array(a, headers, number="dof", max_rows=100)   # new arguments: number, max_rows
 cfu.disp_mesh(coords, edof, dofs, bdofs, element_markers)
 cfv.draw_matrix(K)                                    # vis_mpl and vis_plotly
 ```
@@ -117,7 +117,7 @@ All suggestions were accepted.
 
 ## Work
 
-Step 1 is finished:
+All steps are finished:
 
 1. Correct the errors on `maint/3.6` and `develop`, with a test in a real kernel. The test needs
    `ipykernel` and `nbclient`, which are added to the group `test`. It also runs the notebooks
@@ -128,6 +128,19 @@ Step 1 is finished:
 4. `draw_matrix` in `vis_mpl` and `vis_plotly`. The figures in Plotly that are shown twice.
 5. Use the functions in `exs_spring.py`, `exs_bar2.py` and the notebooks for `exs_beam1` and `exs_beam2`. Update
    `migration_4.md`.
+
+What was learned:
+
+- `draw_matrix` in Matplotlib drew nothing for a large matrix in some sizes of the figure. Squares of about
+  one pixel were moved to whole pixels and disappeared (`snap=False`).
+- Up to 100 dofs, `draw_matrix` in Plotly draws a `Heatmap`, where the squares follow the size of the figure.
+  Above that it draws points, because a `Heatmap` stores all zeros.
+- A Plotly figure that the notebook has shown is shown again by `show()` if it has changed since. It could
+  not just be forgotten: a title that is added in the next cell would not be seen.
+- `exm_stress_2d.py`, `exm_stress_2d_2.py` and `exm_stress_2d_materials.py` use `max_rows=None`, because the
+  tests compare all values.
+
+Tests: `tests/test_display.py`, `tests/test_notebook.py` and the examples in the docstrings.
 
 Not included: sliders (3.3), step-through assembly (3.4), and new course notebooks (3.5). JupyterLite and
 Colab have only been checked in their source code. They are tried in 3.5.

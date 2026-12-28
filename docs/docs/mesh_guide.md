@@ -142,6 +142,9 @@ use the mesh generator.
 
 ## Check the mesh in a figure
 
+First, `cfu.disp_mesh(coords, edof, dofs, bdofs, element_markers)` in `calfem.utils` writes a table with
+the number of nodes and elements, the size of the mesh, and what each marker has.
+
 Draw the numbers and markers on top of the mesh before you solve the problem. Then you can
 see that the element topology is right and that the boundary conditions are on the right
 side. Here is the wall that was written by hand:

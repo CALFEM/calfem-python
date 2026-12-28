@@ -35,6 +35,18 @@ class Geometry:
         self._volumeIDspecified = False
         self._nextvolumeID = 0
 
+    def __repr__(self):
+        """For example: Geometry with 4 points, 4 curves and 1 surface"""
+        parts = ["%d %s%s" % (len(items), name, "" if len(items) == 1 else "s")
+                 for name, items in [("point", self.points), ("curve", self.curves),
+                                     ("surface", self.surfaces), ("volume", self.volumes)]
+                 if items]
+        if not parts:
+            return "Geometry without points"
+        if len(parts) == 1:
+            return "Geometry with " + parts[0]
+        return "Geometry with " + ", ".join(parts[:-1]) + " and " + parts[-1]
+
     def removePoint(self, ID):
         '''Removes the point with this ID'''
         self.points.pop(ID)

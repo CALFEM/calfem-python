@@ -4,14 +4,17 @@
 This is a utility module for the CALFEM Python library. It contains various utility functions that is used throughout the library. It includes functions for reading and writing files, applying boundary conditions, displaying messages, and exporting data in different formats.
 """
 
+import html
 import importlib.util
 import os
 import sys
 import pickle
 import scipy.io
+from scipy.sparse import issparse
 
 import numpy as np
 import calfem.core as cfc
+from calfem._vis_common import _is_3d, _node_dofs
 import logging as cflog
 import tabulate as tab
 
@@ -112,18 +115,300 @@ def disp_h3(msg):
 def str_disp_h3(msg):
     return f"\n### {msg}\n"
 
-def disp_array(a, headers=[], fmt=".4e", tablefmt="psql", showindex=False):
+def disp_array(a, headers=[], fmt=".4e", tablefmt="psql", showindex=False, number=None,
+               max_rows=100):
     """
-    Print a numpy array in a nice way.
-    """
-    _display(str_disp_array(a, headers, fmt, tablefmt, showindex),
-             str_disp_array(a, headers, fmt, "html", showindex))
+    Display an array as a table, in a notebook or as text in a script.
 
-def str_disp_array(a, headers=[], fmt=".4e", tablefmt="psql", showindex=False):
+    Parameters
+    ----------
+    a : array_like
+        Array with rows and columns.
+    headers : list, optional
+        Heading of each column.
+    fmt : str, optional
+        Format of the numbers, for example ".4e" or ".2f".
+    tablefmt : str, optional
+        Format of the table in a script, from the package tabulate. "plain" has no lines.
+    showindex : bool, optional
+        Show row numbers that start with 0.
+    number : str, optional
+        Show row numbers that start with 1, in a first column with this heading. Use "dof"
+        for a, f and r, and "element" or "point" for section forces.
+    max_rows : int, optional
+        A longer table only shows the first and last rows, at most 25 of each. None shows
+        all rows.
+
+    Raises
+    ------
+    ValueError
+        If a is a sparse matrix or does not have rows and columns.
+
+    See Also
+    --------
+    disp_matrix : Display a stiffness matrix with dof numbers.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import calfem.utils as cfu
+    >>> a = np.array([[0.0], [0.5], [2.0]])
+    >>> f = np.array([[0.0], [0.0], [8.0]])
+    >>> cfu.disp_array(np.hstack((a, f)), ["a", "f"], fmt=".2f", tablefmt="plain", number="dof")
+      dof     a     f
+        1  0.00  0.00
+        2  0.50  0.00
+        3  2.00  8.00
     """
-    Return a numpy array in a nice way as a string.
+    _display(str_disp_array(a, headers, fmt, tablefmt, showindex, number, max_rows),
+             str_disp_array(a, headers, fmt, "html", showindex, number, max_rows))
+
+def str_disp_array(a, headers=[], fmt=".4e", tablefmt="psql", showindex=False, number=None,
+                   max_rows=None):
     """
-    return tab.tabulate(np.asarray(a), tablefmt=tablefmt, floatfmt=fmt, showindex=showindex, headers=headers)
+    Return the table from disp_array as a string. All rows are included if max_rows is not
+    given.
+    """
+    if issparse(a):
+        raise ValueError("a is a sparse matrix. Use disp_matrix for a small matrix, draw_matrix "
+                         "in calfem.vis_mpl for a large one, or a.toarray()")
+    a = np.asarray(a)
+    if a.ndim != 2:
+        raise ValueError("a must have rows and columns, but has the shape %s. Use "
+                         "a.reshape(-1, 1) to show it as a column" % (a.shape,))
+    n_rows, n_cols = a.shape
+
+    if number is not None:
+        # The columns without a heading are the last ones
+        headers = [number] + list(headers) + [""]*(n_cols - len(headers))
+        showindex = range(1, n_rows + 1)
+
+    if max_rows is None or n_rows <= max_rows:
+        return tab.tabulate(a, tablefmt=tablefmt, floatfmt=fmt, showindex=showindex,
+                            headers=headers)
+
+    # The first rows, a row with dots and the last rows
+    n = max(min(25, max_rows//2), 1)
+    rows = [[format(value, fmt) if isinstance(value, (float, np.floating)) else str(value)
+             for value in row] for row in np.concatenate((a[:n], a[-n:]))]
+    rows.insert(n, ["..."]*n_cols)
+    if showindex is True:
+        showindex = range(n_rows)
+    if showindex is not False:
+        numbers = [str(i) for i in showindex]
+        rows = [[i] + row for i, row in zip(numbers[:n] + ["..."] + numbers[-n:], rows)]
+        if headers and number is None:
+            headers = [""] + list(headers)
+
+    table = tab.tabulate(rows, tablefmt=tablefmt, headers=headers, disable_numparse=True,
+                         colalign=["right"]*len(rows[0]))
+    message = "The first %d and last %d of %d rows. Use max_rows=None to show all." % (n, n, n_rows)
+    return table + ("<p>%s</p>" % message if tablefmt == "html" else "\n" + message)
+
+def _common_factor(A):
+    """The exponent, a multiple of 3, that gives numbers that are easy to read."""
+    largest = np.abs(A[np.isfinite(A)]).max(initial=0)
+    if largest == 0 or 1e-2 <= largest < 1e4:
+        return 0
+    return 3*int(np.floor(np.log10(largest)/3))
+
+def _matrix_text(value, digits, tiny):
+    """A number in a matrix, with 0 for numbers that only come from rounding."""
+    if abs(value) <= tiny:
+        return "0"
+    text = "%.*g" % (digits, value)
+    if "e" in text and abs(value) >= 1:
+        text = "%.0f" % float(text)
+    return text
+
+def disp_matrix(A, dofs=None, bc=None, digits=4):
+    """
+    Display a small stiffness matrix with dof numbers on both sides.
+
+    The numbers have one common factor, which is written in the corner. A number that is
+    less than 1e-12 of the largest one is shown as 0.
+
+    Parameters
+    ----------
+    A : array_like or sparse matrix
+        Square matrix with at most 20 rows, for example Ke, K or a part of K.
+    dofs : array_like, optional
+        Dof number of each row. Default 1, 2, 3 and so on. Use the row in edof for an element
+        matrix, to see where its numbers are added in K.
+    bc : array_like, optional
+        Dofs with a prescribed value. Their rows and columns are gray in a notebook. The
+        rest is the system of equations that is solved.
+    digits : int, optional
+        Number of digits.
+
+    Raises
+    ------
+    ValueError
+        If A is not square or has more than 20 rows, or dofs does not have one number for
+        each row.
+
+    See Also
+    --------
+    disp_array : Display other arrays.
+    calfem.vis_mpl.draw_matrix : Draw where the values are in a large matrix.
+
+    Examples
+    --------
+    >>> import calfem.core as cfc
+    >>> import calfem.utils as cfu
+    >>> Ke = cfc.bar2e([0, 1.6], [1.2, 0], [2.0e11, 10.0e-4])
+    >>> cfu.disp_matrix(Ke, dofs=[3, 4, 5, 6])
+    10^6 x    3    4    5    6
+         3   64  -48  -64   48
+         4  -48   36   48  -36
+         5  -64   48   64  -48
+         6   48  -36  -48   36
+    """
+    if not issparse(A):
+        A = np.asarray(A)
+    if A.ndim != 2 or A.shape[0] != A.shape[1]:
+        raise ValueError("A must be a square matrix, but has the shape %s. Use disp_array for "
+                         "other arrays" % (A.shape,))
+    n = A.shape[0]
+    if n == 0:
+        raise ValueError("A has no rows")
+    if n > 20:
+        raise ValueError("A has %d rows, and disp_matrix shows at most 20. Use draw_matrix in "
+                         "calfem.vis_mpl, or show a part such as K[:10, :10]" % n)
+    A = np.asarray(A.toarray() if issparse(A) else A, dtype=float)
+
+    dofs = np.arange(1, n + 1) if dofs is None else np.ravel(dofs)
+    if len(dofs) != n:
+        raise ValueError("dofs must have one number for each row in A, but has %d numbers for "
+                         "%d rows" % (len(dofs), n))
+    prescribed = np.isin(dofs, [] if bc is None else np.ravel(bc))
+
+    exponent = _common_factor(A)
+    A = A/10.0**exponent
+    tiny = 1e-12*np.abs(A[np.isfinite(A)]).max(initial=0)
+    texts = [[_matrix_text(value, digits, tiny) for value in row] for row in A]
+    names = [str(dof) for dof in dofs]
+
+    # The matrix as text
+    corner = "10^%d x" % exponent if exponent else ""
+    left = max(len(name) for name in names + [corner])
+    width = 2 + max(len(text) for row in texts + [names] for text in row)
+    lines = [corner.rjust(left) + "".join(name.rjust(width) for name in names)]
+    for name, row in zip(names, texts):
+        lines.append(name.rjust(left) + "".join(text.rjust(width) for text in row))
+
+    # The matrix as a table in a notebook
+    cell = "text-align:right;padding:2px 9px;border:none;"
+    head = '<th style="' + cell + 'color:#3b82d0;font-weight:bold">%s</th>'
+    corner = "10<sup>%d</sup> &times;" % exponent if exponent else ""
+    table = ['<table style="border-collapse:collapse;font-variant-numeric:tabular-nums">',
+             '<tr><td style="%s">%s</td>' % (cell, corner),
+             "".join(head % name for name in names), "</tr>"]
+    for i, row in enumerate(texts):
+        table.append('<tr style="background:none">' + head % names[i])
+        for j, text in enumerate(row):
+            style = cell
+            if prescribed[i] or prescribed[j]:
+                style += "background:rgba(128,128,128,.22);"
+            if text == "0":
+                style += "opacity:.35;"
+            table.append('<td style="%s">%s</td>' % (style, text))
+        table.append("</tr>")
+    table.append("</table>")
+
+    _display("\n".join(lines), "".join(table))
+
+def _count(number, name):
+    """The number and the name, for example 1 node or 2 nodes."""
+    return "%d %s%s" % (number, name, "" if number == 1 else "s")
+
+def disp_mesh(coords, edof, dofs, bdofs, element_markers):
+    """
+    Display what a mesh has: nodes, dofs, elements, size, boundaries and regions.
+
+    Use it before the problem is solved, to see that the mesh has the right size and that
+    all markers have nodes or elements. The arguments are what create() returns for a
+    GmshMesh, and what rect_mesh and box_mesh return.
+
+    Parameters
+    ----------
+    coords : array_like
+        Coordinates of the nodes, one row for each node.
+    edof : array_like
+        Dofs of the elements, one row for each element.
+    dofs : array_like
+        Dofs of the nodes, one row for each node.
+    bdofs : dict
+        Dofs on the boundary for each marker.
+    element_markers : array_like
+        Marker of each element.
+
+    Raises
+    ------
+    ValueError
+        If the arguments do not belong to the same mesh.
+
+    See Also
+    --------
+    calfem.vis_mpl.draw_mesh : Draw the mesh.
+    calfem.vis_mpl.draw_boundary_markers : Draw the nodes on each boundary.
+
+    Examples
+    --------
+    >>> import calfem.structured as cfst
+    >>> import calfem.utils as cfu
+    >>> coords, edof, dofs, bdofs, element_markers = cfst.rect_mesh([0, 1, 2], [0, 1])
+    >>> cfu.disp_mesh(coords, edof, dofs, bdofs, element_markers)
+    nodes            6 nodes with 1 dof, 6 dofs in all
+    elements         2 quadrilaterals with 4 nodes
+    x                0 to 2
+    y                0 to 1
+    boundary left    2 nodes
+    boundary right   2 nodes
+    boundary bottom  3 nodes
+    boundary top     3 nodes
+    region 0         2 elements
+    """
+    coords, edof = np.asarray(coords), np.asarray(edof)
+    if coords.ndim != 2 or len(coords) == 0:
+        raise ValueError("coords must have one row for each node")
+    if edof.ndim != 2 or len(edof) == 0:
+        raise ValueError("edof must have one row for each element")
+    dofs = _node_dofs(dofs, coords)
+    dofs_per_node = dofs.shape[1]
+    n_nodes, remaining = divmod(edof.shape[1], dofs_per_node)
+    if remaining:
+        raise ValueError("edof has %d dofs for each element, which does not agree with %d dofs "
+                         "for each node in dofs" % (edof.shape[1], dofs_per_node))
+    if len(element_markers) != len(edof):
+        raise ValueError("element_markers must have one marker for each element, but has %d "
+                         "markers for %d elements" % (len(element_markers), len(edof)))
+
+    names = {2: "line", 3: "triangle", 6: "triangle"}
+    if _is_3d(coords):
+        names.update({4: "tetrahedron", 10: "tetrahedron", 8: "hexahedron", 20: "hexahedron",
+                      27: "hexahedron"})
+    else:
+        names.update({4: "quadrilateral", 8: "quadrilateral", 9: "quadrilateral"})
+    elements = _count(len(edof), names.get(n_nodes, "element")).replace("hedrons", "hedra")
+
+    rows = [("nodes", "%s with %s, %s in all" % (_count(len(coords), "node"),
+                                                 _count(dofs_per_node, "dof"),
+                                                 _count(dofs.size, "dof"))),
+            ("elements", "%s with %s" % (elements, _count(n_nodes, "node")))]
+    for axis, values in zip("xyz", coords.T):
+        rows.append((axis, "%.4g to %.4g" % (values.min(), values.max())))
+    for marker, boundary in bdofs.items():
+        on_boundary = np.isin(dofs, np.ravel(boundary)).any(axis=1)
+        rows.append(("boundary %s" % marker, _count(on_boundary.sum(), "node")))
+    for marker, count in zip(*np.unique(np.ravel(element_markers), return_counts=True)):
+        rows.append(("region %s" % marker, _count(count, "element")))
+
+    width = 2 + max(len(name) for name, _ in rows)
+    row = '<tr><th style="text-align:left">%s</th><td style="text-align:left">%s</td></tr>'
+    _display("\n".join(name.ljust(width) + value for name, value in rows),
+             "<table>%s</table>" % "".join(row % (html.escape(name), value)
+                                           for name, value in rows))
 
 class ElementProperties(object):
     def __init__(self):

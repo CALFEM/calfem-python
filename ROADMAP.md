@@ -104,10 +104,11 @@ element loop.
   - [x] Remove `vis_vtk`
   - [x] [Page about choosing a module](docs/docs/visualisation.md)
         (`tests/test_vis_guide.py`)
-- [ ] 3.2 [Rich display of meshes, results and matrices](docs/design/notebook_display.md)
+- [x] 3.2 [Rich display of meshes, results and matrices](docs/design/notebook_display.md)
   - [x] The display functions work with IPython 9, also on `maint/3.6`
         (`tests/test_notebook.py`)
-  - [ ] `disp_matrix`, `disp_mesh`, `draw_matrix`, and numbers in `disp_array`
+  - [x] `disp_matrix`, `disp_mesh`, `draw_matrix`, and numbers in `disp_array`
+        (`tests/test_display.py`)
 - [ ] 3.3 Parameter studies with ipywidgets
 - [ ] 3.4 Step-through assembly
 - [ ] 3.5 Course notebooks for JupyterLite and Colab (needs 2.2)

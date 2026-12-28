@@ -54,6 +54,41 @@ def test_display_in_a_notebook():
     assert "| 1.0 | 2.0 |" in table["text/plain"]
 
 
+def test_matrix_and_geometry_in_a_notebook():
+    nbformat = pytest.importorskip("nbformat")
+    lines = [
+        USE_SRC + "; import calfem.utils as cfu; import calfem.geometry as cfg",
+        "cfu.disp_matrix([[1.0, 0.0], [0.0, 2.0]], bc=[1])",
+        "cfg.Geometry()",
+    ]
+    cells = [nbformat.v4.new_code_cell(line) for line in lines]
+    notebook = run_notebook(nbformat.v4.new_notebook(cells=cells))
+    matrix, geometry = [cell.outputs[0].data for cell in notebook.cells[1:]]
+    assert matrix["text/html"].startswith("<table") and "rgba" in matrix["text/html"]
+    assert matrix["text/plain"].split() == ["1", "2", "1", "1", "0", "2", "0", "2"]
+    assert geometry == {"text/plain": "Geometry without points"}
+
+
+def test_plotly_figures_are_shown_once():
+    pytest.importorskip("plotly")
+    nbformat = pytest.importorskip("nbformat")
+    lines = [
+        USE_SRC + "; import calfem.vis_plotly as cfv",
+        "cfv.figure(); cfv.draw_matrix([[1.0]])",     # shown by the notebook
+        "cfv.show()",
+        "cfv.figure(); cfv.draw_matrix([[1.0]])",
+        "cfv.title('Changed'); cfv.show()",
+        "cfv.figure(); fig = cfv.draw_matrix([[1.0]]); cfv.show()",
+        "cfv.show_and_wait()",
+    ]
+    cells = [nbformat.v4.new_code_cell(line) for line in lines]
+    notebook = run_notebook(nbformat.v4.new_notebook(cells=cells))
+    figures = [["application/vnd.plotly.v1+json" in output.get("data", {})
+                for output in cell.outputs if output.output_type != "stream"]
+               for cell in notebook.cells[1:]]
+    assert figures == [[True], [], [True], [True], [True], []]
+
+
 @pytest.mark.parametrize("name", ["exs_beam1.ipynb", "exs_beam2.ipynb"])
 def test_example_notebooks(name):
     nbformat = pytest.importorskip("nbformat")

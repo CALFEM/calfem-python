@@ -23,7 +23,7 @@ import calfem.core as cfc
 from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chosen_numbers,
                                 _corner_nodes, _element_coords, _element_faces,
                                 _element_middle, _element_regions, _element_type,
-                                _flux_scale_factor, _geometry_curve, _is_3d,
+                                _flux_scale_factor, _geometry_curve, _is_3d, _matrix_places,
                                 _nodal_displacements, _node_dofs, _plane_coords,
                                 _quad8_edges, _topology, _values_for, topo_to_tri)
 
@@ -733,6 +733,56 @@ def draw_element_markers(ex, ey, element_markers, font_size=10):
 
     ax.autoscale_view()
     ax.set_aspect("equal")
+
+
+def draw_matrix(K):
+    """
+    Draw where a matrix has values that are not zero.
+
+    The dof numbers are on the axes. For a stiffness matrix the figure shows which dofs
+    belong to the same element, and how much of the matrix is zero. Use
+    calfem.utils.disp_matrix to see the numbers in a small matrix.
+
+    Parameters
+    ----------
+    K : array_like or sparse matrix
+        Square matrix.
+
+    Raises
+    ------
+    ValueError
+        If K is not square.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import calfem.core as cfc
+    >>> import calfem.vis_mpl as cfv
+    >>> K = np.zeros((4, 4))
+    >>> for eldof in [[1, 2], [2, 3], [3, 4]]:
+    ...     K = cfc.assem(np.array(eldof), K, cfc.spring1e(10.0))
+    >>> cfv.draw_matrix(K)
+    """
+    n, rows, columns, _ = _matrix_places(K)
+    ax = plt.gca()
+
+    # A square is a little smaller than the distance between two dofs
+    box = ax.get_window_extent()
+    size = 0.9*min(box.width, box.height)*72/ax.figure.dpi/n
+    # Squares of about one pixel disappear if they are moved to whole pixels (snap)
+    ax.scatter(columns, rows, s=max(size, 1)**2, marker="s", color="#257de0", linewidths=0,
+               snap=False)
+
+    ax.set_xlim(0.5, n + 0.5)
+    ax.set_ylim(n + 0.5, 0.5)
+    ax.set_aspect("equal")
+    for axis in (ax.xaxis, ax.yaxis):
+        if n <= 20:
+            axis.set_ticks(range(1, n + 1))
+        else:
+            axis.set_major_locator(mpl.ticker.MaxNLocator(integer=True))
+    ax.set_xlabel("dof")
+    ax.set_ylabel("dof")
 
 
 def draw_node_circles(

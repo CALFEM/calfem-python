@@ -6,6 +6,7 @@ Calculations and checks that the visualisation modules have in common.
 from math import atan2
 
 import numpy as np
+from scipy.sparse import coo_matrix, issparse
 
 _MARKER_COLORS = [
     "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"
@@ -168,6 +169,18 @@ def _element_faces(nodes, el_type):
     corners = _TET_FACES if el_type == 4 else _HEX_FACES
     faces = nodes[:, corners].reshape(-1, corners.shape[1])
     return faces, np.repeat(np.arange(len(nodes)), len(corners))
+
+
+def _matrix_places(K):
+    """The number of rows, and the row dof, column dof and value where K is not zero."""
+    if not issparse(K):
+        K = np.asarray(K)
+    if K.ndim != 2 or K.shape[0] != K.shape[1] or K.shape[0] == 0:
+        raise ValueError("K must be a square matrix, but has the shape %s" % (K.shape,))
+    K = coo_matrix(K)
+    K.sum_duplicates()
+    used = K.data != 0
+    return K.shape[0], K.row[used] + 1, K.col[used] + 1, K.data[used]
 
 
 def _outer_faces(faces):

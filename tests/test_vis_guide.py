@@ -18,7 +18,7 @@ import pytest
 import calfem.vis_mpl as cfv_mpl
 
 PAGE = (root_dir / "docs/docs/visualisation.md").read_text(encoding="utf-8")
-TWO_D, PLOTLY_IMPORT, COLORS, THREE_D = re.findall(r"``` Python\n(.*?)```", PAGE, re.DOTALL)
+TWO_D, PLOTLY_IMPORT, COLORS, MATRIX, THREE_D = re.findall(r"``` Python\n(.*?)```", PAGE, re.DOTALL)
 
 
 def test_code_for_2d():
@@ -29,6 +29,8 @@ def test_code_for_2d():
                                                                               "Temperature"]
     exec(COLORS, variables)
     assert plt.gcf().axes[0].collections[0].get_clim() == (0, 100)
+    exec(MATRIX, variables)
+    assert plt.gca().get_xlim() == (0.5, 15.5)
     plt.close("all")
 
 
@@ -67,7 +69,7 @@ def test_table_of_functions():
     modules = [cfv_mpl, cfv_plotly, cfv_vedo]
     rows = [row.strip("|").split("|") for row in table.splitlines() if row.startswith("| `draw")
             or row.startswith("| `eldraw2")]
-    assert len(rows) == 10
+    assert len(rows) == 11
     for names, *cells in rows:
         for name in re.findall(r"`(\w+)`", names):
             for module, cell in zip(modules, cells):

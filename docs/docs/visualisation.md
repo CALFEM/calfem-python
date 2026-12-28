@@ -80,6 +80,27 @@ cfv.colorbar()
 
 `vis_mpl` draws the colorbar when you call `colorbar()`. The other modules always draw it.
 
+## The stiffness matrix
+
+`draw_matrix` shows where a matrix has values that are not zero, with the dof numbers on the axes. For a
+matrix with at most 20 rows, `disp_matrix` in `calfem.utils` shows the numbers:
+
+``` Python
+import calfem.utils as cfu
+
+K = np.zeros((dofs.size, dofs.size))
+for eldof, elx, ely in zip(edof, ex, ey):
+    Ke = cfc.flw2qe(elx, ely, [1], np.eye(2))
+    K = cfc.assem(eldof, K, Ke)
+
+cfu.disp_matrix(Ke, dofs=edof[-1])
+
+cfv.figure()
+cfv.draw_matrix(K)
+```
+
+With `dofs`, the element matrix shows where its values are added in `K`.
+
 ## A problem in 3D
 
 `vis_mpl` only draws in 2D, and gives an error if the nodes have different z. Use `vis_vedo`.
@@ -126,6 +147,7 @@ sections.
 | `draw_dof_numbers` | 2D | 2D and 3D | |
 | `draw_nodal_values_contour`, `draw_nodal_values_contourf` | 2D | 2D | |
 | `draw_element_flux` | 2D | 2D | |
+| `draw_matrix` | Yes | Yes | |
 | `eldraw2`, `eldisp2`, `secforce2`, `eliso2` and other functions from MATLAB CALFEM | 2D | 2D | |
 | `draw_section`, `draw_isosurfaces` | | | Solids |
 

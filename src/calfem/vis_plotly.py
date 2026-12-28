@@ -32,6 +32,8 @@ save_figure() writes it to HTML or an image.
 Requires plotly: pip install calfem-python[plotly]
 """
 
+import hashlib
+
 import numpy as np
 
 try:
@@ -47,7 +49,7 @@ except ImportError as e:
 from calfem._vis_common import (_CORNERS, _auto_magnfac, _boundary_points, _chosen_numbers,
                                 _corner_nodes, _element_coords, _element_faces,
                                 _element_middle, _element_regions, _element_type,
-                                _flux_scale_factor, _geometry_curve, _is_3d,
+                                _flux_scale_factor, _geometry_curve, _is_3d, _matrix_places,
                                 _nodal_displacements, _node_dofs, _outer_faces,
                                 _plane_coords, _quad8_edges, _topology, _values_for,
                                 topo_to_tri)
@@ -73,6 +75,26 @@ _LINE_STYLES = {
 
 
 # ------------------------------------------------------- figure handling
+
+class _Figure(go.Figure):
+    """
+    A figure that remembers what the notebook has shown.
+
+    A notebook shows a figure that is last in a cell, for example
+    cfv.draw_mesh(...). show() then only shows it again if it has changed.
+    """
+
+    def _content(self):
+        return hashlib.sha256(self.to_json().encode()).hexdigest()
+
+    def _ipython_display_(self):
+        self._shown_content = self._content()
+        super()._ipython_display_()
+
+    def _already_shown(self):
+        shown = getattr(self, "_shown_content", None)
+        return shown is not None and shown == self._content()
+
 
 def figure(figure=None, show=True, fig_size=None, title=None):
     """
@@ -104,7 +126,7 @@ def figure(figure=None, show=True, fig_size=None, title=None):
         figure = _numbered_figures.get(number)
 
     if figure is None:
-        figure = go.Figure()
+        figure = _Figure()
         figure.update_layout(
             template="plotly_white",
             showlegend=False,
@@ -242,7 +264,8 @@ def show(renderer=None, directory=None):
     """
     Show all figures created since the last call to show().
 
-    In Jupyter, Colab and VS Code notebooks the figures are shown inline.
+    In Jupyter, Colab and VS Code notebooks the figures are shown inline. A
+    figure that was last in a cell is already shown, and is not shown again.
     In scripts they are written to HTML files, which are opened in the web
     browser. The location of the files is printed, so that they can also be
     opened manually. With the environment variable CFV_NO_BLOCK the files are
@@ -261,6 +284,7 @@ def show(renderer=None, directory=None):
     -------
     filenames : list of Path
         The HTML files written, empty if the figures were shown by plotly.
+        None in a notebook.
     """
     import os
     global _current_figure
@@ -270,8 +294,11 @@ def show(renderer=None, directory=None):
     _numbered_figures.clear()
     _current_figure = None
 
+    # A notebook would write an empty list below the figures
+    nothing_written = None if _in_notebook() else []
+
     if not figures:
-        return []
+        return nothing_written
 
     if renderer is None and "PLOTLY_RENDERER" not in os.environ \
             and not _in_notebook():
@@ -279,8 +306,10 @@ def show(renderer=None, directory=None):
                                 open_browser="CFV_NO_BLOCK" not in os.environ)
 
     for fig in figures:
+        if renderer is None and isinstance(fig, _Figure) and fig._already_shown():
+            continue
         fig.show(renderer=renderer)
-    return []
+    return nothing_written
 
 
 def show_and_wait(renderer=None, directory=None):
@@ -768,6 +797,61 @@ def draw_elements(
             marker=dict(size=4, color=_color(node_color)),
         ))
     _setup_2d(fig, title)
+    return fig
+
+
+def draw_matrix(K):
+    """
+    Draw where a matrix has values that are not zero.
+
+    The dof numbers are on the axes. For a stiffness matrix the figure shows which dofs
+    belong to the same element, and how much of the matrix is zero. Use
+    calfem.utils.disp_matrix to see the numbers in a small matrix.
+
+    Parameters
+    ----------
+    K : array_like or sparse matrix
+        Square matrix.
+
+    Raises
+    ------
+    ValueError
+        If K is not square.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import calfem.core as cfc
+    >>> import calfem.vis_plotly as cfv
+    >>> K = np.zeros((4, 4))
+    >>> for eldof in [[1, 2], [2, 3], [3, 4]]:
+    ...     K = cfc.assem(np.array(eldof), K, cfc.spring1e(10.0))
+    >>> fig = cfv.draw_matrix(K)
+    """
+    n, rows, columns, values = _matrix_places(K)
+    fig = gcf()
+
+    color = "#257de0"
+    hover = "row %{y}, column %{x}: %{customdata:.4g}<extra></extra>"
+    if n <= 100:
+        # Squares that follow the size of the figure
+        z, value = np.full((n, n), np.nan), np.zeros((n, n))
+        z[rows - 1, columns - 1] = 1
+        value[rows - 1, columns - 1] = values
+        dofs = np.arange(1, n + 1)
+        gap = 1 if n <= 50 else 0
+        fig.add_trace(go.Heatmap(
+            x=dofs, y=dofs, z=z, customdata=value, colorscale=[[0, color], [1, color]],
+            showscale=False, xgap=gap, ygap=gap, hoverongaps=False, hovertemplate=hover))
+    else:
+        fig.add_trace(go.Scattergl(
+            x=columns, y=rows, customdata=values, mode="markers", hovertemplate=hover,
+            marker=dict(symbol="square", size=max(300/n, 1.5), color=color)))
+
+    ticks = dict(dtick=1) if n <= 20 else dict(tickformat="d")
+    fig.update_xaxes(title="dof", range=[0.5, n + 0.5], constrain="domain", **ticks)
+    fig.update_yaxes(title="dof", range=[n + 0.5, 0.5], constrain="domain",
+                     scaleanchor="x", scaleratio=1, **ticks)
     return fig
 
 

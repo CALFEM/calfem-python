@@ -309,6 +309,12 @@ class GmshMeshGenerator:
 
         self.initialize_gmsh = True
 
+    def __repr__(self):
+        geometry = repr(self.geometry)
+        return ("GmshMesh of %s%s, with el_type=%s, el_size_factor=%s and dofs_per_node=%s"
+                % (geometry[0].lower(), geometry[1:], self.el_type, self.el_size_factor,
+                   self.dofs_per_node))
+
     def create(self, is3D=False, dim=3):
         """
         Meshes a surface or volume defined by the geometry in geoData.
