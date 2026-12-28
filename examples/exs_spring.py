@@ -48,11 +48,11 @@ Ke2 = cfc.spring1e(ep2)     # element stiffness matrix, element 2
 Ke3 = cfc.spring1e(ep3)     # element stiffness matrix, element 3
 
 cfu.disp_h2("Ke1")
-cfu.disp_array(Ke1, tablefmt='plain')
+cfu.disp_matrix(Ke1, dofs=edof[0, :])
 cfu.disp_h2("Ke2")
-cfu.disp_array(Ke2, tablefmt='plain')
+cfu.disp_matrix(Ke2, dofs=edof[1, :])
 cfu.disp_h2("Ke3")
-cfu.disp_array(Ke3, tablefmt='plain')
+cfu.disp_matrix(Ke3, dofs=edof[2, :])
 
 # ----- Assemble Ke into K ---------------------------------------
 
@@ -61,7 +61,7 @@ cfc.assem(edof[1, :], K, Ke2)   # assemble element stiffness matrix 2
 cfc.assem(edof[2, :], K, Ke3)   # assemble element stiffness matrix 3
 
 cfu.disp_h2("Stiffness matrix K (N/m):")
-cfu.disp_array(K, tablefmt='plain')
+cfu.disp_matrix(K)
 
 # ----- Boundary conditions and nodal loads ----------------------
 
@@ -73,10 +73,10 @@ bc_vals = np.array([0.0, 0.0])   # prescribed displacments
 a, r = cfc.solveq(K, f, bc_dofs, bc_vals)
 
 cfu.disp_h2("Displacements a (m):")
-cfu.disp_array(a, tablefmt='plain')
+cfu.disp_array(a, ["a"], tablefmt='plain', number="dof")
 
 cfu.disp_h2("Reaction forces r (N):")
-cfu.disp_array(r, tablefmt='plain')
+cfu.disp_array(r, ["r"], tablefmt='plain', number="dof")
 
 # ----- Caculate element forces ----------------------------------
 

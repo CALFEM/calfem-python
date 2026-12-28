@@ -185,7 +185,7 @@ for i in range(edof.shape[0]):
 
 # ---- Tabulate results -----------------------------------------------------
 
-cfu.disp_array(stress_table, ["sig1", "sig2", "sig3"])
+cfu.disp_array(stress_table, ["sig1", "sig2", "sig3"], number="element", max_rows=None)
 
 # ---- Visualise results ----------------------------------------------------
 
