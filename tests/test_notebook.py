@@ -69,8 +69,16 @@ def test_matrix_and_geometry_in_a_notebook():
     assert geometry == {"text/plain": "Geometry without points"}
 
 
-def test_plotly_figures_are_shown_once():
+def loads_plotly(output):
+    """Older versions of Plotly write a script before the first figure."""
+    data = output.get("data", {})
+    return list(data) == ["text/html"] and "window.PlotlyConfig" in data["text/html"]
+
+
+def test_plotly_figures_are_shown_once(monkeypatch):
     pytest.importorskip("plotly")
+    # Plotly shows figures in another way in a terminal in VS Code
+    monkeypatch.delenv("VSCODE_PID", raising=False)
     nbformat = pytest.importorskip("nbformat")
     lines = [
         USE_SRC + "; import calfem.vis_plotly as cfv",
@@ -84,7 +92,8 @@ def test_plotly_figures_are_shown_once():
     cells = [nbformat.v4.new_code_cell(line) for line in lines]
     notebook = run_notebook(nbformat.v4.new_notebook(cells=cells))
     figures = [["application/vnd.plotly.v1+json" in output.get("data", {})
-                for output in cell.outputs if output.output_type != "stream"]
+                for output in cell.outputs if output.output_type != "stream"
+                and not loads_plotly(output)]
                for cell in notebook.cells[1:]]
     assert figures == [[True], [], [True], [True], [True], []]
 
