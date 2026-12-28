@@ -240,6 +240,58 @@ layout.addWidget(cfv.figure_widget(fig))
 `calfem.ui.app_instance` no longer takes the argument `useVisVis`. It returns the
 running `QApplication`, or creates one, like `init_qt_app`.
 
+## The same arguments in vis_mpl and vis_plotly
+
+A script for `calfem.vis_mpl` can now be used with `calfem.vis_plotly` by changing the import:
+
+```python
+import calfem.vis_plotly as cfv     # instead of calfem.vis_mpl
+```
+
+In both modules, the functions that draw values take `cmap`, `clim` and `colorbar_title`. Use the
+same `clim` to compare two figures:
+
+```python
+cfv.draw_element_values(von_mises, coords, edof, dofs_per_node, el_type,
+                        cmap="viridis", clim=(0, 250), colorbar_title="MPa")
+cfv.colorbar()
+```
+
+Changes in `vis_mpl`:
+
+- **A mesh or geometry in 3D gives a `ValueError`.** It was drawn flat, seen from above. Use
+  `vis_vedo` or `vis_plotly`. A mesh where all nodes have the same z can still be drawn.
+- `figure(1)` makes figure 1 current if it exists. It always created a new figure.
+- `text` uses `angle`, which was ignored.
+- `draw_displacements` uses `color`, which was ignored.
+- `draw_elements` and `draw_node_circles` no longer remove the title of the figure.
+- `colorbar()` is for the values that were drawn last. After contours or shaded nodal values it
+  could be for older values.
+- Values must have one value for each element or node, and `edof` must agree with
+  `dofs_per_node`. Otherwise there is a `ValueError`.
+- `topo_to_tri` raises `ValueError` for elements that it can not divide, instead of writing a
+  message and returning `None`.
+
+Changes in `vis_plotly`:
+
+- **`draw_nodal_values` has the same arguments as in `vis_mpl`**: `dofs_per_node` and `el_type` come
+  after `edof`. It draws smooth colors and the mesh. Use `draw_nodal_values_contourf` for contours
+  and `levels`.
+- `colorscale` is now called `cmap`. The old name still works.
+- `text` is placed with its lower left corner at the position, not its middle.
+- Only the outside of a solid is drawn, which makes the figures much smaller.
+- New functions: `draw_node_numbers`, `draw_dof_numbers`, `draw_element_numbers`,
+  `draw_boundary_markers`, `draw_element_markers`, `elval2` and `show_grid`. The numbers, markers and
+  `draw_nodal_values` also work in 3D.
+- With the environment variable `CFV_NO_BLOCK` the figures are written, but not opened in the web
+  browser.
+
+In both modules `dofs_per_node` and `el_type` can be left out for nodal values, if there is one dof in
+each node. For several dofs in each node, give `dofs_per_node` to the contour functions as well.
+
+`vis_plotly` does not have `subplot`, `gca` and `plt`, which belong to Matplotlib. Import Matplotlib in
+scripts that need it.
+
 ## Solids in vis_vedo
 
 `calfem.vis_vedo` needs vedo 2025.5.3 or later. Existing scripts still work, but some figures

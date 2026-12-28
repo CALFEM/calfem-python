@@ -1,7 +1,7 @@
 # One interface for visualisation (track 3.1)
 
-Decided in December 2026. The part for `vis_vedo` (steps 5 to 7 under Work) is implemented. The
-parts for `vis_mpl` and `vis_plotly` remain.
+Decided in December 2026. Steps 1 to 7 under Work are implemented. Removing `vis_vtk` and the page
+in the documentation remain.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -28,7 +28,7 @@ line to get an interactive figure:
 import calfem.vis_plotly as cfv     # instead of calfem.vis_mpl
 ```
 
-## How far this goes today
+## How far this went before the changes
 
 ### Matplotlib and Plotly
 
@@ -164,7 +164,7 @@ All suggestions were accepted.
 
 ## Work
 
-In this order. Steps 5 to 7 are finished:
+In this order. Steps 1 to 7 are finished:
 
 1. The test that compares `vis_mpl` and `vis_plotly`, with a list of the known differences. The list
    gets shorter with every step.
@@ -181,6 +181,23 @@ In this order. Steps 5 to 7 are finished:
 
 Steps 5 to 7 do not depend on steps 1 to 4.
 
+## How it was done in vis_mpl and vis_plotly
+
+- `tests/test_vis_common.py` compares the names and arguments of all functions, and what is drawn.
+  The remaining differences are listed first in the file: functions that belong to Matplotlib,
+  the unit of `arrow_width` and the default `fig_size`.
+- `tests/test_vis_examples.py` runs 18 examples with `vis_plotly` instead of `vis_mpl`. Examples that
+  write files, open Qt windows or draw with Matplotlib themselves are not run.
+- `cmap` in Plotly takes names from both Plotly and Matplotlib, so `"coolwarm"` gives the same colors.
+- `colorbar_title` in `vis_mpl` is kept until `colorbar()` draws the colorbar. Plotly always draws it.
+- `draw_nodal_values` in Plotly got the arguments of `vis_mpl`, since they agree with `vis_vedo`
+  and all other functions that draw a mesh.
+- With `clim` and a number of levels, the contour levels are evenly spaced between the limits.
+- `vis_plotly` takes `ez` last in the functions for elements, so the order for 2D is the same as in
+  `vis_mpl`.
+- `calfem._vis_common` has the topology of the elements, the faces of solids, triangles, scale
+  factors, curves in a geometry, and the points and labels for boundaries and regions.
+
 ## How it was done in vis_vedo
 
 - The functions for solids are together at the end of the module. `draw_mesh` sees which order is
@@ -195,7 +212,7 @@ Steps 5 to 7 do not depend on steps 1 to 4.
   also draw faces inside the solid, and `isosurface` in vedo 2026.6 only draws the first level.
 - With `CFV_NO_BLOCK` figures are drawn without a window. The tests that draw are
   skipped if VTK can not draw on the computer, as on GitHub's Windows computers without OpenGL.
-- The checks that `vis_mpl` and `vis_vedo` share are in `calfem._vis_common`, the start of step 3.
+- The calculations that the modules share are in `calfem._vis_common`.
 
 JupyterLite and Colab have not been tested. That is done in 3.5.
 
