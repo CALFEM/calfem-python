@@ -644,6 +644,7 @@ class Geometry:
         for i in range(len(dictionary)):
             if sortedkeys[i] != i:
                 return i
+        return len(dictionary)
 
     addPoints = points
     addPoint = point
