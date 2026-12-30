@@ -56,7 +56,7 @@ def test_sliders_in_the_page(module, kind, monkeypatch):
     if module == "vis_plotly":
         pytest.importorskip("plotly")
         monkeypatch.setenv("PLOTLY_RENDERER", "plotly_mimetype")
-    calculate, sliders, table, slow = CODE
+    calculate, sliders, table, _, slow = CODE
     assert calculate.count("calfem.vis_mpl") == 1
     calculate = calculate.replace("calfem.vis_mpl", "calfem." + module)
 
@@ -78,6 +78,24 @@ def test_slider_in_the_assembly_page():
     assert changed
 
 
+def test_geometry_in_the_page():
+    """The truss in the page is the same as in the notebook, and gives the right forces."""
+    pytest.importorskip("anywidget")
+    import calfem.vis_mpl as cfv
+    import numpy as np
+    truss, function = CODE[3].split("import calfem.widgets as cfw\n\n")[1].split("\n\n\n", 1)
+    notebook = nbformat.read(root_dir / "examples/exs_truss_shape.ipynb", as_version=4)
+    cells = [cell.source for cell in notebook.cells]
+    assert truss.strip() in cells and function.strip() in cells
+
+    variables = {"np": np, "cfv": cfv, "interact": lambda function, g: function(g.value)}
+    exec("import calfem.core as cfc\n" + CODE[3], variables)
+    texts = [float(text.get_text()) for text in cfv.plt.gca().texts]
+    cfv.plt.close("all")
+    # Point 2: 10 kN upwards from the bar with the slope 1.5/2. Point 1: no vertical force
+    assert texts == pytest.approx([-13.3, -13.3, 26.7, 16.7, -16.7, 0.0], abs=0.06)
+
+
 def test_table_in_the_page(capsys):
     variables = {}
     exec(CODE[0], variables)
@@ -94,6 +112,8 @@ def test_table_in_the_page(capsys):
     ("exs_bar2_assembly.ipynb", "show_mesh", 15, ["image/png"]),
 ])
 def test_sliders_in_the_notebooks(name, function, value, kinds):
+    if name == "exm_plate_study.ipynb":
+        pytest.importorskip("anywidget")
     notebook = nbformat.read(root_dir / "examples" / name, as_version=4)
     cells = [cell.source for cell in notebook.cells if cell.cell_type == "code"][1:]    # not the installation
     before, after, changed = outputs_of_slider(cells, function, value)
@@ -114,10 +134,11 @@ def test_stress_concentration():
     notebook = nbformat.read(root_dir / "examples/exm_plate_study.ipynb", as_version=4)
     cells = [cell.source for cell in notebook.cells if cell.cell_type == "code"][1:]    # not the installation
     variables = {}
+    pytest.importorskip("anywidget")
     for cell in cells:
-        if cell.startswith(("import numpy", "L = ", "def make_mesh", "def plate")):
+        if cell.startswith(("import numpy", "L = ", "def plate")):
             exec(cell, variables)
     for R in [20, 40]:
         ratio = R/variables["B"]
         expected = (2 + (1 - ratio)**3)/(1 - ratio)*variables["sigma0"]
-        assert variables["plate"](R)[3].max() == pytest.approx(expected, rel=0.04)
+        assert variables["plate"](variables["plate_geometry"](R))[3].max() == pytest.approx(expected, rel=0.04)

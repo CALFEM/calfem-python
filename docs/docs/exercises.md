@@ -12,6 +12,7 @@ time it takes about 20 seconds, since Python and CALFEM are downloaded.
 | [A simply supported beam](https://calfem.github.io/calfem-python/lab/index.html?path=exs_beam1.ipynb) | Displacements and section forces |
 | [A plane frame](https://calfem.github.io/calfem-python/lab/index.html?path=exs_beam2.ipynb) | Section force diagrams and the deformed frame |
 | [Parameter study of the frame](https://calfem.github.io/calfem-python/lab/index.html?path=exs_beam2_study.ipynb) | Change the load and the stiffness with sliders |
+| [The shape of a truss](https://calfem.github.io/calfem-python/lab/index.html?path=exs_truss_shape.ipynb) | Move the nodes with the mouse, and see how the forces change |
 | [Write your own element](https://calfem.github.io/calfem-python/lab/index.html?path=exs_own_element.ipynb) | Write a heat flow element with four nodes, and check it |
 | [Heat flow through a pipe](https://calfem.github.io/calfem-python/lab/index.html?path=exs_flw_ring.ipynb) | A plane problem, compared with the exact solution |
 

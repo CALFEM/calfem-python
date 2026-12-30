@@ -118,16 +118,25 @@ def example_notebook(name):
                                   "exm_plate_study.ipynb", "exs_bar2_assembly.ipynb",
                                   "exs_spring.ipynb", "exs_flw_temp1.ipynb",
                                   "exs_own_element.ipynb", "exs_flw_ring.ipynb",
-                                  "exm_plotly.ipynb"])
+                                  "exm_plotly.ipynb", "exs_truss_shape.ipynb",
+                                  "exm_bracket.ipynb"])
 def test_example_notebooks(name, tmp_path):
     if name.endswith(("_study.ipynb", "_assembly.ipynb")):
         pytest.importorskip("ipywidgets")
+    if name in ("exm_plate_study.ipynb", "exs_truss_shape.ipynb", "exm_bracket.ipynb"):
+        pytest.importorskip("anywidget")
     if name == "exm_plotly.ipynb":
         pytest.importorskip("plotly")
     nbformat = pytest.importorskip("nbformat")
     notebook = example_notebook(name)
     notebook.cells.insert(0, nbformat.v4.new_code_cell(USE_SRC))
     run_notebook(notebook, tmp_path)
+
+    # Errors in a function that is called by interact are shown in the widget
+    widgets = notebook.metadata.get("widgets", {}).get("application/vnd.jupyter.widget-state+json", {})
+    errors = [output["evalue"] for widget in widgets.get("state", {}).values()
+              for output in widget["state"].get("outputs", []) if output["output_type"] == "error"]
+    assert errors == []
 
 
 def test_finished_element_in_the_notebook():

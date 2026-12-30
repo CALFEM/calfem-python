@@ -22,6 +22,7 @@ lecture notes over short or fast code.
 - `src/calfem/vis_plotly.py`, `vis_vedo.py`: notebook and 3D visualisation.
   `_vis_common.py`: calculations that the visualisation modules share. `vis_plotly` has the
   same functions and arguments as `vis_mpl` (`tests/test_vis_common.py`)
+- `src/calfem/widgets.py`, `geometry_editor.js`: `GeometryEditor`, to change a geometry in a notebook
 - `src/calfem/editor*.py`: Qt geometry editor. `editor_resources.py` is generated
 - `examples/`: `exs_` structural, `exm_` mesh, `exd_` dynamics, `exn_` nonlinear,
   `exv` visualisation

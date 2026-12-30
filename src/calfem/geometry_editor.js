@@ -1,5 +1,5 @@
 // Edit a CALFEM geometry in a notebook: move points, divide lines, remove points and set markers.
-// Prototype, see ../geometry_widget.md
+// Used by GeometryEditor in widgets.py
 
 const SVG = "http://www.w3.org/2000/svg";
 const WIDTH = 640, HEIGHT = 360, MARGIN = 45;
@@ -27,8 +27,9 @@ function curvePoints(curve, points) {
     let angle = Math.atan2(b[1] - c[1], b[0] - c[0]) - start;
     if (angle > Math.PI) angle -= 2*Math.PI;
     if (angle < -Math.PI) angle += 2*Math.PI;
-    return Array.from({length: 25}, (_, i) => [c[0] + r*Math.cos(start + angle*i/24),
-                                               c[1] + r*Math.sin(start + angle*i/24)]);
+    const line = Array.from({length: 25}, (_, i) => [c[0] + r*Math.cos(start + angle*i/24),
+                                                     c[1] + r*Math.sin(start + angle*i/24)]);
+    return [a, ...line.slice(1, -1), b];          // the ends without rounding errors
   }
   if (p.length === 2) return p;
   const closed = curve.points[0] === curve.points.at(-1), n = p.length, out = [];
@@ -52,6 +53,8 @@ const straight = (curve) => curve.type === "Spline" && curve.points.length === 2
 // ----- Is the geometry possible? --------------------------------------------------------------
 
 function segmentsCross(a, b, c, d) {
+  const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+  if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) return false;
   const side = (p, q, r) => Math.sign((q[0] - p[0])*(r[1] - p[1]) - (q[1] - p[1])*(r[0] - p[0]));
   return side(a, b, c)*side(a, b, d) < 0 && side(c, d, a)*side(c, d, b) < 0;
 }
@@ -151,6 +154,7 @@ function render({model, el}) {
   const directions = (id) => (move === null ? "xy" : move[id] || "");
 
   const box = document.createElement("div");
+  box.className = "calfem-geometry-editor";
   box.style.cssText = `max-width:${WIDTH}px;font:13px sans-serif;color:#222;background:white;`
     + "border:1px solid #ccc;border-radius:4px;user-select:none";
   const svg = make("svg", {viewBox: `0 0 ${WIDTH} ${HEIGHT}`}, box);
@@ -266,7 +270,7 @@ function render({model, el}) {
     const field = (label, value, disabled, set) => {
       add("span", {textContent: label});
       const input = add("input", {value, disabled});
-      input.style.width = "70px";
+      input.style.cssText = "width:70px;color:#222;background:white";
       input.onchange = () => { if (input.value.trim() !== "" && isFinite(input.value)) set(Number(input.value)); else draw(); };
       input.onkeydown = (event) => event.stopPropagation();
     };
@@ -293,6 +297,15 @@ function render({model, el}) {
     add("button", {textContent: "Reset", disabled: !undo.length,
                    onclick: () => change(() => { state = copy(first); selected = null; })});
   }
+
+  // The same editor can be shown in several places
+  model.on("change:_state", () => {
+    const changed = model.get("_state");
+    if (drag || JSON.stringify(changed) === JSON.stringify(state)) return;
+    state = copy(changed);
+    selected = null;
+    draw();
+  });
 
   draw();
 }

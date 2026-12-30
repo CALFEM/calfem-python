@@ -48,7 +48,7 @@ be installed in groups:
 
 | Group | Installs | Needed for |
 | --- | --- | --- |
-| `notebook` | plotly, nbformat, ipython, ipywidgets | Interactive plots and sliders in notebooks |
+| `notebook` | plotly, nbformat, ipython, ipywidgets, anywidget | Interactive plots and sliders in notebooks |
 | `3d` | vedo, vtk | 3D visualisation |
 | `qt` | qtpy, PySide6 | The geometry editor and figures in Qt windows |
 | `export` | meshio, h5py, pyvtk | Export to ParaView and other formats |

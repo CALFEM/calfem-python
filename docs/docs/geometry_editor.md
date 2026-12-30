@@ -1,5 +1,9 @@
 # Geometry Editor
 
+To change a geometry in a notebook, use the editor in
+[Parameter Studies](parameter_studies.md#change-the-geometry) instead. It works in Colab and in the browser, but
+can not draw a geometry from the beginning.
+
 The geometry editor is a window where geometry in 2D is drawn with the mouse. It has straight
 lines, holes, regions and markers. It needs Qt:
 

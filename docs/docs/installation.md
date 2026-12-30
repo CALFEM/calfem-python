@@ -17,7 +17,7 @@ install them:
 
 | Group | Gives | Packages |
 | --- | --- | --- |
-| `notebook` | Interactive plots, `calfem.vis_plotly`, and sliders in notebooks | plotly, nbformat, ipython, ipywidgets |
+| `notebook` | Interactive plots, `calfem.vis_plotly`, and sliders in notebooks | plotly, nbformat, ipython, ipywidgets, anywidget |
 | `3d` | 3D visualisation, `calfem.vis_vedo` | vedo, vtk |
 | `qt` | The geometry editor and figures in Qt windows | qtpy, PySide6 |
 | `export` | Export to ParaView and other formats | meshio, h5py, pyvtk |

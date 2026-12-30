@@ -40,6 +40,10 @@ installed package.
 
 ::: calfem.utils
 
+## Widgets for notebooks
+
+::: calfem.widgets
+
 ## Visualisation functions (Matplotlib)
 
 ::: calfem.vis_mpl

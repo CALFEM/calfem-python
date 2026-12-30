@@ -65,7 +65,8 @@ path = "src/calfem/__init__.py"
 qt = [ "calfem-python[pyside6]" ]
 # IPython 7.34 is the version in Colab. The packages are written out, since JupyterLite does
 # not follow groups in groups. Plotly needs nbformat to show figures
-notebook = [ "plotly>=5.15", "nbformat>=5.1", "ipython>=7.34", "ipywidgets>=7.7" ]
+notebook = [ "plotly>=5.15", "nbformat>=5.1", "ipython>=7.34", "ipywidgets>=7.7",
+             "anywidget>=0.9" ]
 3d = [ "calfem-python[vedo,vtk]" ]
 export = [ "calfem-python[io,pyvtk]" ]
 all = [ "calfem-python[qt,notebook,3d,export]" ]

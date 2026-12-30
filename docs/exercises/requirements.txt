@@ -4,6 +4,7 @@ jupyterlite-core==0.9.0
 jupyterlite-pyodide-kernel==0.9.0
 jupyter_server>=2.21
 jupyterlab_widgets>=3.0
+anywidget>=0.9
 
 # For docs/exercises/run_in_browser.py
 playwright>=1.50
