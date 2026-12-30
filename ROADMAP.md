@@ -116,6 +116,7 @@ element loop.
 - [x] 3.5 [Course notebooks for JupyterLite and Colab](docs/design/course_notebooks.md): eight
   exercises that run in the browser, published on GitHub Pages (`docs/docs/exercises.md`)
   - [ ] Links to Colab, when 4.0 is on PyPI
+- [ ] 3.6 [Edit the geometry in a notebook](docs/design/geometry_widget.md) (proposal, with a prototype)
 
 ## Track 4: Diagnostics
 
