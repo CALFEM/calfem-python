@@ -110,3 +110,13 @@ interact(draw_frame, H=IntSlider(2, min=0, max=20, continuous_update=False), I=(
 - `examples/exs_beam2_study.ipynb` is the frame on this page.
 - `examples/exm_plate_study.ipynb` is a plate with a hole. The slider changes the radius, and each value
   gets a new mesh.
+
+## If the notebook stops
+
+Versions 7.0 to 7.3 of ipykernel, the part of Jupyter that runs Python, have an error that sometimes
+makes the notebook stop when a slider is moved. No more cells are run until you choose
+**Kernel > Restart**. It is corrected in version 7.4, for Python 3.11 and later:
+
+    pip install "ipykernel>=7.4"
+
+With Python 3.10, use an older version: `pip install "ipykernel<7"`.

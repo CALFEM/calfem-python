@@ -81,4 +81,12 @@ vedo = [ "vedo>=2025.5.3" ]
 vtk = [ "vtk>=9.2" ]
 
 # For development
-test = [ "pytest>=7.0", "ipykernel>=6.15", "nbclient>=0.7", "ipywidgets>=7.7" ]
+# ipykernel 7.0 to 7.3 sometimes stops when a slider is moved. 7.4 needs Python 3.11
+# (https://github.com/ipython/ipykernel/pull/1529)
+test = [
+    "pytest>=7.0",
+    "ipykernel>=6.15,<7; python_version < '3.11'",
+    "ipykernel>=6.15,!=7.0.*,!=7.1.*,!=7.2.*,!=7.3.*; python_version >= '3.11'",
+    "nbclient>=0.7",
+    "ipywidgets>=7.7",
+]
