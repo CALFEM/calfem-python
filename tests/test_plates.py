@@ -236,6 +236,44 @@ def test_loads_keep_resultant():
     assert np.isclose(f[:, 0] @ coords[:, 1] + f[:, 1].sum(), P @ [2, 2.25, 2.5] - 20)
 
 
+def test_load_area_only_loads_the_slab():
+    """The part of the region over a hole or outside the contour is not loaded"""
+    s = cfp.Slab(*cfp.slab_mesh([(0, 0), (8, 0), (8, 6), (0, 6)], 0.4,
+                                holes=[[(1, 1), (2, 1), (2, 3), (1, 3)]]), 0.25, E, NU)
+    x, y = s.coords.T
+
+    def load(region):
+        s.f[:] = 0
+        s.load_area(5, region)
+        assert not s.f[1::3].any() and not s.f[2::3].any()
+        w = s.f[0::3]
+        return w.sum(), w @ x, w @ y
+
+    # (area, x and y of the centroid) of the region minus those of the hole in it
+    assert np.allclose(load((0.3, 4.1, 0, 3.7)),
+                       5 * (3.8 * 3.7 * np.array([1, 2.2, 1.85]) - 2 * np.array([1, 1.5, 2])))
+    assert np.allclose(load((1.5, 9, -1, 2)),
+                       5 * (6.5 * 2 * np.array([1, 4.75, 1]) - 0.5 * np.array([1, 1.75, 1.5])))
+    load((-1, 9, -1, 7))
+    f = s.f.copy()
+    s.f[:] = 0
+    s.load_area(5)
+    assert np.allclose(f, s.f)
+    for region in ((1.2, 1.8, 1.2, 2.8), (9, 10, 0, 1)):
+        with pytest.raises(ValueError):
+            s.load_area(5, region)
+
+
+def test_load_area_is_exact_for_a_strip():
+    """Consistent loads: a strip that cuts elements gives the exact w of a cantilever"""
+    L, a, t, q = 4.0, 1.37, 0.05, 10.0
+    s = cfp.Slab(*cfp.rect_mesh(L, 1, 60, 4), t, E, 0.0)
+    s.clamp(s.nodes_on((0, 0), (0, 1)))
+    s.load_area(q, (0, a, 0, 1))
+    w = s.solve().w[s.node_at(L, 0.5)]
+    assert np.isclose(w, q * a**3 * (4 * L - a) / 24 / D_plate(t, nu=0), rtol=0.005)
+
+
 # --- elastic subgrade ----------------------------------------------------------
 
 def test_westergaard_interior_load():

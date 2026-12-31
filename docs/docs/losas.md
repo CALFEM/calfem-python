@@ -35,6 +35,8 @@ inferior, superior = r.reinforcement()
 r.plot(r.w, "Flecha")
 ```
 
+`load_area` también admite una zona, `load_area(5, (x1, x2, y1, y2))`. Solo se carga la parte de esa zona que cae sobre la losa: ni los huecos ni lo que quede fuera del contorno reciben carga.
+
 ### Apoyos
 
 | Condición | Código |

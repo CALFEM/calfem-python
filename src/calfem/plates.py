@@ -123,6 +123,18 @@ def _shape(xi, eta):
     return N, dN
 
 
+def _natural(X, p):
+    """Natural coordinates (xi, eta) of the point p in the element X (4,2)"""
+    s = np.zeros(2)
+    for _ in range(20):
+        n, dn = _shape(*s)
+        ds = np.linalg.solve((dn @ X).T, p - n @ X)
+        s = np.clip(s + ds, -3, 3)
+        if np.abs(ds).max() < 1e-12:
+            break
+    return s
+
+
 def _mitc4_B(X, xi, eta):
     """Bb (ne,3,12), Bs (ne,2,12), detJ (ne,) at (xi, eta). X: (ne,4,2)"""
     ne = len(X)
@@ -270,6 +282,18 @@ def rect_mesh(Lx, Ly, nx, ny):
 def _polygon_area(p):
     x, y = np.asarray(p, float).T
     return (x @ np.roll(y, -1) - y @ np.roll(x, -1)) / 2
+
+
+def _clip(p, axis, limit, side):
+    """Part of the convex polygon p with side*x[axis] <= side*limit"""
+    out = []
+    for a, b in zip(p, np.roll(p, -1, axis=0)):
+        da, db = side * (a[axis] - limit), side * (b[axis] - limit)
+        if da <= 0:
+            out.append(a)
+        if da * db < 0:
+            out.append(a + (b - a) * da / (da - db))
+    return np.array(out).reshape(-1, 2)
 
 
 def slab_mesh(outline, size, holes=(), points=()):
@@ -502,13 +526,7 @@ class Slab:
             box = 1e-9 * radius
             cand = cand[np.all((lo[cand] <= p + box) & (hi[cand] >= p - box), axis=1)]
             for e in cand:
-                s = np.zeros(2)
-                for _ in range(20):
-                    n, dn = _shape(*s)
-                    ds = np.linalg.solve((dn @ X[e]).T, p - n @ X[e])
-                    s = np.clip(s + ds, -3, 3)
-                    if np.abs(ds).max() < 1e-12:
-                        break
+                s = _natural(X[e], p)
                 if np.abs(s).max() <= 1 + tol:
                     el[i], N[i] = e, _shape(*np.clip(s, -1, 1))[0]
                     break
@@ -529,15 +547,44 @@ class Slab:
         return np.stack(np.meshgrid(*axes), -1).reshape(-1, 2)
 
     def load_area(self, q, region=None):
-        """Load per unit area on the whole slab or on region = (x1, x2, y1, y2)."""
+        """
+        Load per unit area on the whole slab or on region = (x1, x2, y1, y2).
+
+        Only the part of the region that is on the slab is loaded: nothing is
+        applied over holes or outside the contour.
+        """
         if region is None:
             self.f[0::3] += self._assemble_nodal(self._N * q)
             return
         x1, x2, y1, y2 = region
         if not (x2 > x1 and y2 > y1):
             raise ValueError("region must be (x1, x2, y1, y2) with x1 < x2 and y1 < y2")
-        self.load_column(x1 / 2 + x2 / 2, y1 / 2 + y2 / 2,
-                         q * (x2 - x1) * (y2 - y1), x2 - x1, y2 - y1)
+        self.f[0::3] += self._assemble_nodal(self._region_integrals(x1, x2, y1, y2) * q)
+
+    def _region_integrals(self, x1, x2, y1, y2):
+        """
+        Integrals of the shape functions (ne,4) over the part of each element in
+        a rectangle. Elements that cross its edges are clipped.
+        """
+        X = self.coords[self.topo]
+        lo, hi, p1, p2 = X.min(1), X.max(1), np.array([x1, y1]), np.array([x2, y2])
+        tol = 1e-9 * np.ptp(self.coords, axis=0).max()
+        inside = np.all((lo >= p1 - tol) & (hi <= p2 + tol), axis=1)
+        crossed = np.all((lo < p2 - tol) & (hi > p1 + tol), axis=1) & ~inside
+        out = np.where(inside[:, None], self._N, 0.0)
+        for e in np.flatnonzero(crossed):
+            p = X[e]
+            for axis, limit, side in ((0, x1, -1), (0, x2, 1), (1, y1, -1), (1, y2, 1)):
+                p = _clip(p, axis, limit, side)
+            for b, c in zip(p[1:-1], p[2:]):    # triangles from the first vertex
+                u, v = b - p[0], c - p[0]
+                area = (u[0] * v[1] - u[1] * v[0]) / 2
+                if area > 0:
+                    for m in ((p[0] + b) / 2, (b + c) / 2, (c + p[0]) / 2):
+                        out[e] += area / 3 * _shape(*_natural(X[e], m))[0]
+        if not out.any():
+            raise ValueError("The region is outside the slab or over a hole")
+        return out
 
     def load_column(self, x, y, P, bx=0.0, by=0.0, Mx=0.0, My=0.0):
         """
