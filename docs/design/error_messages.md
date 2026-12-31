@@ -55,9 +55,9 @@ solveq:   bcPrescr has dof 0, but the first dof is 1
 solveq:   bcPrescr has dof 3 twice, with the values 0 and 0.5
 solveq:   K is a sparse matrix. Use spsolveq
 beam2e:   ep must have 3 values, E, A, I, but has 2
-plante:   D must have the shape (3, 3) or (4, 4), but has the shape (2, 2)
+plante:   D must have the shape (3, 3) or (4, 4) or (6, 6), but has the shape (2, 2)
 beam2s:   ed must have 6 values, but has 4
-bar2e:    ex, ey: both nodes are in the same place
+bar2e:    The length of the element is zero, since both nodes have the same coordinates
 coordxtr: Element 4 in edof (row 3) has the dofs 7, 8, which are not a node in dofs
 apply_bc: The marker 'lft' is not in boundaryDofs, which has the markers 'left', 'right'
 ```
@@ -100,14 +100,18 @@ each element use it.
 
 ## The code must still be readable
 
-The element functions are read by students, so the checks must not hide the calculation. One line is changed in each function:
+The element functions are read by students, so the checks must not hide the calculation. The lines that read the input are changed:
 
 ``` Python
 E, A, I = ep                         # today
-E, A, I = _values(ep, "ep", "E, A, I")    # proposed
+E, A, I = _values(ep, "ep", "E, A, I")    # 4.0
 ```
 
-It takes 1.5 microseconds, and `beam2e` takes 24.
+All checks together take about 6 microseconds in `bar2e` and `beam2e`, which now take 18 and 24.
+The plane elements take about as long as before.
+
+`flw2te`, `platre` and the elements in 3D still use the first value in `ep` and ignore the others, since scripts
+use the same `ep` for several elements.
 
 In `solveq` the steps stay as they are, with one line before them that checks the input and one that checks that the
 structure is held. The code for the checks and the messages is in helper functions with names that start with `_`.
@@ -141,7 +145,7 @@ element number in the first column, as in MATLAB. `assem` finds the last one, si
 - [x] Helper functions, and the messages in `solveq` and `spsolveq`
 - [x] The test for a structure that can move, with `check=False` to skip it (`tests/test_solveq.py`)
 - [x] `extract_ed`, `coordxtr`, `eigen`, `statcon`, `hooke`
-- [ ] Element functions: `ep`, `D`, `ed`, `eq`, coordinates, zero length
+- [x] Element functions: `ep`, `D`, `ed`, `eq`, coordinates, zero length
 - [ ] `apply_bc...` and `apply_force...`
 - [ ] `tests/test_messages.py`: one test for each mistake (done for the functions above)
 - [ ] All examples and notebooks give the same results

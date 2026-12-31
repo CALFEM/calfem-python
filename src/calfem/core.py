@@ -88,6 +88,56 @@ def _one_value(value, name):
     return float(np.asarray(value).item())
 
 
+def _values(values, name, parts):
+    """
+    Return the values, if there are as many as there should be.
+
+    parts is the names of the values, such as "E, A", or how many there should be. An array
+    is returned in the second case.
+    """
+    names = parts if isinstance(parts, str) else ""
+    n = names.count(",") + 1 if names else parts
+
+    try:
+        shape = np.shape(values)
+    except ValueError:              # lists of different lengths
+        raise ValueError("%s must have %d numbers, but has %s" % (name, n, values)) from None
+
+    if shape == (n,):
+        return values if names else np.asarray(values)
+
+    if np.size(values) != n:
+        raise ValueError("%s must have %d value%s%s, but has %d%s" % (
+            name, n, "" if n == 1 else "s", ", " + names if names else "", np.size(values),
+            ". Give one element at a time" if len(shape) == 2 and shape[0] > 1 and shape[1] == n else ""))
+
+    return np.asarray(values).reshape(-1)       # a row or a column
+
+
+def _rows(values, name, n):
+    """Return an array with n columns, and one row for each solution."""
+    values = np.asarray(values, dtype=float)
+    if values.size == n and n in values.shape:
+        return values.reshape(1, n)
+    if values.ndim != 2 or values.shape[1] != n:
+        raise ValueError("%s must have %d values, or one row with %d values for each solution, but has "
+                         "the shape %s" % (name, n, n, values.shape))
+    return values
+
+
+def _matrix(D, name, *sizes):
+    """Return D as an array, if it is a square matrix with one of the sizes."""
+    D = np.asarray(D, dtype=float)
+    if D.shape not in [(n, n) for n in sizes]:
+        raise ValueError("%s must have the shape %s, but %s" % (
+            name, " or ".join("(%d, %d)" % (n, n) for n in sizes),
+            "is one number" if D.ndim == 0 else "has the shape %s" % (D.shape,)))
+    return D
+
+
+_LENGTH_ERROR = "The length of the element is zero, since both nodes have the same coordinates"
+
+
 def user_warning(msg: str) -> None:
     """
     Print a user warning message.
@@ -214,7 +264,7 @@ def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
                    O Dahlblom   2022-11-14 (Python version)
     """
     k = _one_value(ep, "ep")
-    u1, u2 = np.asarray(ed, dtype=float).reshape(-1)
+    u1, u2 = _values(ed, "ed", 2)
 
     return k*(u2 - u1)
 
@@ -269,15 +319,17 @@ def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union
     LAST MODIFIED: O Dahlblom   2015-10-22
                    O Dahlblom   2022-11-14 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Ke = DEA/L*np.array([
         [1, -1],
@@ -348,7 +400,7 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2021-02-25
                    O Dahlblom  2022-11-14 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
@@ -356,11 +408,13 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
     ne = 2 if nep is None else nep
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
-    a1 = np.reshape(ed, (2, 1))
+    a1 = _values(ed, "ed", 2).reshape(2, 1)
 
     C1 = np.array([
         [   1,   0],
@@ -440,15 +494,17 @@ def bar1we(ex, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2015-12-17
                    O Dahlblom   2022-10-19 (Python version)
     """
-    E, A, kX = ep
+    E, A, kX = _values(ep, "ep", "E, A, kX")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     K0 = DEA/L*np.array([
         [1, -1],
@@ -525,7 +581,7 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2021-02-25
                    O Dahlblom  2022-11-14 (Python version)
     """
-    E, A, kX = ep
+    E, A, kX = _values(ep, "ep", "E, A, kX")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
@@ -533,11 +589,13 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
     ne = 2 if nep is None else nep
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
-    a1 = np.reshape(ed, (2, 1))
+    a1 = _values(ed, "ed", 2).reshape(2, 1)
 
     C1 = np.array([
         [   1,   0],
@@ -620,17 +678,19 @@ def bar2e(ex, ey, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2015-10-20
                    O Dahlblom   2022-11-16 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Kle = DEA/L*np.array([
         [1, -1],
@@ -712,7 +772,7 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2015-12-04
                    O Dahlblom  2022-11-16 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
@@ -720,11 +780,13 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     ne = 2 if nep is None else nep
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     # Transformation from global to local directions
     nxX = dx/L
@@ -735,7 +797,7 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0, nxX, nyX]
     ])
 
-    a1 = G @ np.reshape(ed, (4, 1))
+    a1 = G @ _values(ed, "ed", 4).reshape(4, 1)
 
     C1 = np.array([
         [   1,   0],
@@ -812,15 +874,19 @@ def bar2ge(ex, ey, ep, QX):
     LAST MODIFIED: O Dahlblom   2015-12-17
                    O Dahlblom   2022-11-16 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
+    QX = _one_value(QX, "QX")
+
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     K0 = DEA/L*np.array([
         [ 1,  0, -1,  0],
@@ -910,17 +976,19 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     LAST MODIFIED: O Dahlblom  2015-10-20
                    O Dahlblom  2022-11-16 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     ne = 2 if nep is None else nep
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     # Transformation from global to local directions
     nxX = dx/L
@@ -935,7 +1003,7 @@ def bar2gs(ex, ey, ep, ed, nep=None):
         [  0,   0, nxY, nyY]
     ])
 
-    edl = G @ np.reshape(ed, (4, 1))
+    edl = G @ _values(ed, "ed", 4).reshape(4, 1)
     a1 = edl[[0, 2]]
 
     C1 = np.array([
@@ -1018,19 +1086,21 @@ def bar3e(ex, ey, ez, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-18 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
-    z1, z2 = ez
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
+    z1, z2 = _values(ez, "ez", "z1, z2")
     dx = x2 - x1
     dy = y2 - y1
     dz = z2 - z1
     L = np.sqrt(dx**2 + dy**2 + dz**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Kle = DEA/L*np.array([
         [1, -1],
@@ -1115,7 +1185,7 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2021-09-01
                    O Dahlblom  2022-11-18 (Python version)
     """
-    E, A = ep
+    E, A = _values(ep, "ep", "E, A")
     DEA = E*A
 
     qX = 0.0 if eq is None else _one_value(eq, "eq")
@@ -1123,13 +1193,15 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     ne = 2 if nep is None else nep
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
-    z1, z2 = ez
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
+    z1, z2 = _values(ez, "ez", "z1, z2")
     dx = x2 - x1
     dy = y2 - y1
     dz = z2 - z1
     L = np.sqrt(dx**2 + dy**2 + dz**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     # Transformation from global to local directions
     nxX = dx/L
@@ -1141,7 +1213,7 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
         [  0,   0,   0, nxX, nyX, nzX]
     ])
 
-    a1 = G @ np.reshape(ed, (6, 1))
+    a1 = G @ _values(ed, "ed", 6).reshape(6, 1)
 
     C1 = np.array([
         [   1,   0],
@@ -1225,15 +1297,17 @@ def beam1e(ex, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2019-01-09
                    O Dahlblom   2022-10-25 (Python version)
     """
-    E, I = ep
+    E, I = _values(ep, "ep", "E, I")
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Ke = DEI/L**3*np.array([
         [12, 6*L, -12, 6*L],
@@ -1306,7 +1380,7 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2021-09-01
                    O Dahlblom  2022-10-25 (Python version)
     """
-    E, I = ep
+    E, I = _values(ep, "ep", "E, I")
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
@@ -1314,11 +1388,13 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
     ne = 2 if nep is None else nep
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
-    a2 = np.reshape(ed, (4, 1))
+    a2 = _values(ed, "ed", 4).reshape(4, 1)
 
     C2 = np.array([
         [      1,       0,       0,       0],
@@ -1404,15 +1480,17 @@ def beam1we(ex, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2016-02-17
                    O Dahlblom   2022-10-18 (Python version)
     """
-    E, I, kY = ep
+    E, I, kY = _values(ep, "ep", "E, I, kY")
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     K0 = DEI/L**3*np.array([
         [12,  6*L,    -12,  6*L],
@@ -1490,7 +1568,7 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom  2021-09-01
                    O Dahlblom  2022-10-18 (Python version)
     """
-    E, I, kY = ep
+    E, I, kY = _values(ep, "ep", "E, I, kY")
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
@@ -1498,11 +1576,13 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
     ne = 2 if nep is None else nep
 
     # Length
-    x1, x2 = ex
+    x1, x2 = _values(ex, "ex", "x1, x2")
     dx = x2 - x1
     L = abs(dx)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
-    a2 = np.reshape(ed, (4, 1))
+    a2 = _values(ed, "ed", 4).reshape(4, 1)
 
     C2 = np.array([
         [      1,       0,       0,       0],
@@ -1603,18 +1683,20 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
     LAST MODIFIED: O Dahlblom   2015-08-17
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, A, I = ep
+    E, A, I = _values(ep, "ep", "E, A, I")
     DEA = E*A
     DEI = E*I
 
-    qX, qY = (0.0, 0.0) if eq is None else eq
+    qX, qY = (0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Kle = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
@@ -1707,20 +1789,22 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2015-08-17
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, A, I = ep
+    E, A, I = _values(ep, "ep", "E, A, I")
     DEA = E*A
     DEI = E*I
 
-    qX, qY = (0.0, 0.0) if eq is None else eq
+    qX, qY = (0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY")
 
     ne = 2 if nep is None else nep
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     # Transformation from global to local directions
     nxX = dx/L
@@ -1736,7 +1820,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ np.reshape(ed, (6, 1))
+    edl = G @ _values(ed, "ed", 6).reshape(6, 1)
 
     a1 = edl[[0, 3]]
     C1 = np.array([
@@ -1838,18 +1922,20 @@ def beam2we(ex, ey, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2015-08-07
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, A, I, kX, kY = ep
+    E, A, I, kX, kY = _values(ep, "ep", "E, A, I, kX, kY")
     DEA = E*A
     DEI = E*I
 
-    qX, qY = (0.0, 0.0) if eq is None else eq
+    qX, qY = (0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     K0 = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
@@ -1950,18 +2036,20 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2022-09-30
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, A, I, kX, kY = ep
+    E, A, I, kX, kY = _values(ep, "ep", "E, A, I, kX, kY")
     DEA = E*A
     DEI = E*I
 
-    qX, qY = (0.0, 0.0) if eq is None else eq
+    qX, qY = (0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     ne = 2 if nep is None else nep
 
@@ -1979,7 +2067,7 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ np.reshape(ed, (6, 1))
+    edl = G @ _values(ed, "ed", 6).reshape(6, 1)
 
     a1 = edl[[0, 3]]
     C1 = np.array([
@@ -2102,18 +2190,22 @@ def beam2ge(ex, ey, ep, QX, eq=None):
     LAST MODIFIED: O Dahlblom   2015-12-17
                    O Dahlblom   2022-12-08 (Python version)
     """
-    E, A, I = ep
+    E, A, I = _values(ep, "ep", "E, A, I")
     DEA = E*A
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    QX = _one_value(QX, "QX")
+
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     K0 = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
@@ -2223,18 +2315,22 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2021-09-01
                    O Dahlblom   2022-12-06 (Python version)
     """
-    E, A, I = ep
+    E, A, I = _values(ep, "ep", "E, A, I")
     DEA = E*A
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    QX = _one_value(QX, "QX")
+
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     ne = 2 if nep is None else nep
 
@@ -2252,7 +2348,7 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ np.reshape(ed, (6, 1))
+    edl = G @ _values(ed, "ed", 6).reshape(6, 1)
 
     a1 = edl[[0, 3]]
     C1 = np.array([
@@ -2376,18 +2472,22 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
     LAST MODIFIED: O Dahlblom   2021-06-21
                    O Dahlblom   2022-12-06 (Python version)
     """
-    E, A, I = ep
+    E, A, I = _values(ep, "ep", "E, A, I")
     DEA = E*A
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    QX = _one_value(QX, "QX")
+
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     eps = 1e-12
 
@@ -2509,18 +2609,22 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2021-06-21
                    O Dahlblom   2022-12-06 (Python version)
     """
-    E, A, I = ep
+    E, A, I = _values(ep, "ep", "E, A, I")
     DEA = E*A
     DEI = E*I
 
     qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    QX = _one_value(QX, "QX")
+
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     ne = 2 if nep is None else nep
 
@@ -2538,7 +2642,7 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ np.reshape(ed, (6, 1))
+    edl = G @ _values(ed, "ed", 6).reshape(6, 1)
 
     # Points along the element
     X = np.linspace(0, L, ne).reshape(ne, 1)
@@ -2686,19 +2790,21 @@ def beam2te(ex, ey, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2021-11-05
                    O Dahlblom   2022-12-08 (Python version)
     """
-    E, Gm, A, I, ks = ep
+    E, Gm, A, I, ks = _values(ep, "ep", "E, Gm, A, I, ks")
     DEA = E*A
     DEI = E*I
     DGAks = Gm*A*ks
 
-    qX, qY = (0.0, 0.0) if eq is None else eq
+    qX, qY = (0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
     m = (12*DEI)/(L**2*DGAks)
     f1 = 1/(1+m)
     f2 = f1*(1+m/4)
@@ -2797,22 +2903,24 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2021-11-05
                    O Dahlblom   2022-12-08 (Python version)
     """
-    E, Gm, A, I, ks = ep
+    E, Gm, A, I, ks = _values(ep, "ep", "E, Gm, A, I, ks")
     DEA = E*A
     DEI = E*I
     DGAks = Gm*A*ks
     alpha = DEI/DGAks
 
-    qX, qY = (0.0, 0.0) if eq is None else eq
+    qX, qY = (0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY")
 
     ne = 2 if nep is None else nep
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     # Transformation from global to local directions
     nxX = dx/L
@@ -2828,7 +2936,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ np.reshape(ed, (6, 1))
+    edl = G @ _values(ed, "ed", 6).reshape(6, 1)
 
     a1 = edl[[0, 3]]
     C1 = np.array([
@@ -2937,19 +3045,21 @@ def beam2de(ex, ey, ep):
                    O Dahlblom   2022-12-08 (Python version)
     """
     if np.size(ep) == 4:
-        E, A, I, m = ep
+        E, A, I, m = np.ravel(ep)
         a, b = 0.0, 0.0
     elif np.size(ep) == 6:
-        E, A, I, m, a, b = ep
+        E, A, I, m, a, b = np.ravel(ep)
     else:
         raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Kle = np.array([
         [ E*A/L,            0,           0, -E*A/L,            0,           0],
@@ -3050,19 +3160,21 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
                    O Dahlblom   2022-12-08 (Python version)
     """
     if np.size(ep) == 4:
-        E, A, I, m = ep
+        E, A, I, m = np.ravel(ep)
         a, b = 0.0, 0.0
     elif np.size(ep) == 6:
-        E, A, I, m, a, b = ep
+        E, A, I, m, a, b = np.ravel(ep)
     else:
         raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
     dx = x2 - x1
     dy = y2 - y1
     L = np.sqrt(dx**2 + dy**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     Kle = np.array([
         [ E*A/L,            0,           0, -E*A/L,            0,           0],
@@ -3099,9 +3211,12 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    ed = np.atleast_2d(np.asarray(ed, dtype=float))
-    ev = np.atleast_2d(np.asarray(ev, dtype=float))
-    ea = np.atleast_2d(np.asarray(ea, dtype=float))
+    ed = _rows(ed, "ed", 6)
+    ev = _rows(ev, "ev", 6)
+    ea = _rows(ea, "ea", 6)
+    if not len(ed) == len(ev) == len(ea):
+        raise ValueError("ed, ev and ea must have the same number of rows, but have %d, %d and %d"
+                         % (len(ed), len(ev), len(ea)))
 
     es = np.zeros((len(ed), 6))
     for i in range(len(ed)):
@@ -3167,22 +3282,24 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, Gm, A, Iy, Iz, Kv = ep
+    E, Gm, A, Iy, Iz, Kv = _values(ep, "ep", "E, Gm, A, Iy, Iz, Kv")
     DEA = E*A
     DEIz = E*Iz
     DEIy = E*Iy
     DGK = Gm*Kv
 
-    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else eq
+    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY, qZ, qW")
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
-    z1, z2 = ez
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
+    z1, z2 = _values(ez, "ez", "z1, z2")
     dx = x2 - x1
     dy = y2 - y1
     dz = z2 - z1
     L = np.sqrt(dx**2 + dy**2 + dz**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     a = DEA/L
     b = 12*DEIz/L**3
@@ -3212,9 +3329,12 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
                      qX, qY, qZ, qW, qZ*L/6, -qY*L/6]).reshape(12, 1)
 
     # Local directions: n1 along the element, n2 perpendicular to n1 and eo
-    eo = np.asarray(eo, dtype=float).reshape(3)
+    eo = _values(eo, "eo", 3)
     n1 = np.array([dx, dy, dz])/L
     n2 = np.cross(eo, n1)
+    if np.sqrt(n2 @ n2) <= 1e-10*np.sqrt(eo @ eo):
+        raise ValueError("eo must not be zero or parallel to the element, since it gives the "
+                         "direction of the local z-axis")
     n2 = n2/np.sqrt(n2 @ n2)
     n3 = np.cross(n1, n2)
 
@@ -3298,29 +3418,34 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-23 (Python version)
     """
-    E, Gm, A, Iy, Iz, Kv = ep
+    E, Gm, A, Iy, Iz, Kv = _values(ep, "ep", "E, Gm, A, Iy, Iz, Kv")
     DEA = E*A
     DEIz = E*Iz
     DEIy = E*Iy
     DGK = Gm*Kv
 
-    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else eq
+    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else _values(eq, "eq", "qX, qY, qZ, qW")
 
     ne = 2 if nep is None else nep
 
     # Length and direction of the element
-    x1, x2 = ex
-    y1, y2 = ey
-    z1, z2 = ez
+    x1, x2 = _values(ex, "ex", "x1, x2")
+    y1, y2 = _values(ey, "ey", "y1, y2")
+    z1, z2 = _values(ez, "ez", "z1, z2")
     dx = x2 - x1
     dy = y2 - y1
     dz = z2 - z1
     L = np.sqrt(dx**2 + dy**2 + dz**2)
+    if L == 0:
+        raise ValueError(_LENGTH_ERROR)
 
     # Local directions: n1 along the element, n2 perpendicular to n1 and eo
-    eo = np.asarray(eo, dtype=float).reshape(3)
+    eo = _values(eo, "eo", 3)
     n1 = np.array([dx, dy, dz])/L
     n2 = np.cross(eo, n1)
+    if np.sqrt(n2 @ n2) <= 1e-10*np.sqrt(eo @ eo):
+        raise ValueError("eo must not be zero or parallel to the element, since it gives the "
+                         "direction of the local z-axis")
     n2 = n2/np.sqrt(n2 @ n2)
     n3 = np.cross(n1, n2)
 
@@ -3332,7 +3457,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
         G[i+1, i:i+3] = n2
         G[i+2, i:i+3] = n3
 
-    edl = G @ np.reshape(ed, (12, 1))
+    edl = G @ _values(ed, "ed", 12).reshape(12, 1)
 
     a1 = edl[[0, 6]]
     C1 = np.array([
@@ -3688,7 +3813,7 @@ def _plane_D(D, ptype):
     if ptype not in (1, 2):
         raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
-    D = np.asarray(D, dtype=float)
+    D = _matrix(D, "D", 3, 4, 6)
     if len(D) == 3:
         return D
 
@@ -3749,11 +3874,11 @@ def flw2te(ex, ey, ep, D, eq=None):
     >>> print(fe.T)
     [[1. 1. 1.]]
     """
-    t = np.atleast_1d(ep)[0]
-    D = np.asarray(D)
+    t = np.ravel(ep)[0]
+    D = _matrix(D, "D", 2)
 
-    x1, x2, x3 = np.asarray(ex).reshape(-1)
-    y1, y2, y3 = np.asarray(ey).reshape(-1)
+    x1, x2, x3 = _values(ex, "ex", "x1, x2, x3")
+    y1, y2, y3 = _values(ey, "ey", "y1, y2, y3")
 
     # T at the nodes from T = c1 + c2*x + c3*y
     C = np.array([
@@ -3880,7 +4005,7 @@ def flw2ts(ex, ey, D, ed):
     [[-2. -6.]]
     """
     ex, ey, ed = _element_rows(ex, ey, ed, 3, 3)
-    D = np.asarray(D)
+    D = _matrix(D, "D", 2)
 
     nel = len(ex)
     es = np.zeros((nel, 2))
@@ -3967,7 +4092,9 @@ def flw2qe(ex, ey, ep, D, eq=None):
     q = 0.0 if eq is None else eq
 
     # Four triangles that meet in an extra node 5 in the middle
+    ex = _values(ex, "ex", 4)
     ex = np.append(ex, np.mean(ex))
+    ey = _values(ey, "ey", 4)
     ey = np.append(ey, np.mean(ey))
     triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
 
@@ -4040,13 +4167,12 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
     [[-2. -6.]]
     """
     q = 0.0 if eq is None else eq
-    ed = np.asarray(ed, dtype=float)
-    if ed.size != 4:
-        raise ValueError(
-            "ed must have 4 values, one element at a time, but has shape %s" % (ed.shape,))
+    ed = _values(ed, "ed", 4)
 
     # Four triangles that meet in an extra node 5 in the middle
+    ex = _values(ex, "ex", 4)
     ex = np.append(ex, np.mean(ex))
+    ey = _values(ey, "ey", 4)
     ey = np.append(ey, np.mean(ey))
     triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
 
@@ -4059,7 +4185,7 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
         K, f = assem(nodes, K, Kt, f, ft)
 
     # The value in node 5 when nodes 1-4 have the values in ed
-    a, r = solveq(K, f, np.array([1, 2, 3, 4]), ed.reshape(4), check=False)
+    a, r = solveq(K, f, np.array([1, 2, 3, 4]), ed, check=False)
 
     # Mean value of the four triangles
     es = np.zeros((1, 2))
@@ -4127,10 +4253,10 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     >>> print(fe.T.round(3))
     [[3. 3. 3. 3.]]
     """
-    t, ir = ep
-    D = np.asarray(D)
+    t, ir = _values(ep, "ep", "t, ir")
+    D = _matrix(D, "D", 2)
     q = 0.0 if eq is None else _one_value(eq, "eq")
-    coords = np.array([ex, ey]).reshape(2, 4).T
+    coords = np.array([_values(ex, "ex", 4), _values(ey, "ey", 4)]).T
 
     Ke = np.zeros((4, 4))
     fe = np.zeros((4, 1))
@@ -4225,10 +4351,10 @@ def flw2i4s(ex, ey, ep, D, ed):
      [0.423 1.577]
      [1.577 1.577]]
     """
-    t, ir = ep
-    D = np.asarray(D)
-    coords = np.array([ex, ey]).reshape(2, 4).T
-    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
+    t, ir = _values(ep, "ep", "t, ir")
+    D = _matrix(D, "D", 2)
+    coords = np.array([_values(ex, "ex", 4), _values(ey, "ey", 4)]).T
+    ed = _rows(ed, "ed", 4)    # One row for each solution
 
     points = gauss_points(ir, 2)
     ngp = len(points)
@@ -4314,10 +4440,10 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     >>> print(fe.T.round(3))
     [[-1. -1. -1. -1.  4.  4.  4.  4.]]
     """
-    t, ir = ep
-    D = np.asarray(D)
+    t, ir = _values(ep, "ep", "t, ir")
+    D = _matrix(D, "D", 2)
     q = 0.0 if eq is None else _one_value(eq, "eq")
-    coords = np.array([ex, ey]).reshape(2, 8).T
+    coords = np.array([_values(ex, "ex", 8), _values(ey, "ey", 8)]).T
 
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
@@ -4418,10 +4544,10 @@ def flw2i8s(ex, ey, ep, D, ed):
     >>> print(et[:, 0].round(3))
     [0.845 3.155 0.845 3.155]
     """
-    t, ir = ep
-    D = np.asarray(D)
-    coords = np.array([ex, ey]).reshape(2, 8).T
-    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
+    t, ir = _values(ep, "ep", "t, ir")
+    D = _matrix(D, "D", 2)
+    coords = np.array([_values(ex, "ex", 8), _values(ey, "ey", 8)]).T
+    ed = _rows(ed, "ed", 8)    # One row for each solution
 
     points = gauss_points(ir, 2)
     ngp = len(points)
@@ -4520,12 +4646,12 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     >>> print(Ke[0, 0].round(3))
     2.0
     """
-    ir = np.atleast_1d(ep)[0]
+    ir = np.ravel(ep)[0]
     if ir == 1:
         raise ValueError("ir must be 2 or 3, but is 1")
-    D = np.asarray(D)
+    D = _matrix(D, "D", 3)
     q = 0.0 if eq is None else _one_value(eq, "eq")
-    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+    coords = np.array([_values(ex, "ex", 8), _values(ey, "ey", 8), _values(ez, "ez", 8)]).T
 
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
@@ -4625,12 +4751,12 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     >>> print(es[0].round(3))
     [-2. -6. -4.]
     """
-    ir = np.atleast_1d(ep)[0]
+    ir = np.ravel(ep)[0]
     if ir == 1:
         raise ValueError("ir must be 2 or 3, but is 1")
-    D = np.asarray(D)
-    coords = np.array([ex, ey, ez]).reshape(3, 8).T
-    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
+    D = _matrix(D, "D", 3)
+    coords = np.array([_values(ex, "ex", 8), _values(ey, "ey", 8), _values(ez, "ez", 8)]).T
+    ed = _rows(ed, "ed", 8)    # One row for each solution
 
     points = gauss_points(ir, 3)
     ngp = len(points)
@@ -4728,11 +4854,11 @@ def plante(ex, ey, ep, D, eq=None):
     >>> print(fe.T)
     [[ 0. -1.  0. -1.  0. -1.]]
     """
-    ptype, t = ep
+    ptype, t = _values(ep, "ep", "ptype, t")
     D = _plane_D(D, ptype)
 
-    x1, x2, x3 = np.asarray(ex).reshape(-1)
-    y1, y2, y3 = np.asarray(ey).reshape(-1)
+    x1, x2, x3 = _values(ex, "ex", "x1, x2, x3")
+    y1, y2, y3 = _values(ey, "ey", "y1, y2, y3")
 
     # Area of the triangle
     A = 0.5*np.linalg.det([
@@ -4765,7 +4891,7 @@ def plante(ex, ey, ep, D, eq=None):
     if eq is None:
         return Ke
 
-    bx, by = np.asarray(eq).reshape(-1)
+    bx, by = _values(eq, "eq", "bx, by")
     fe = t*A/3 * np.array([bx, by, bx, by, bx, by]).reshape(6, 1)
 
     return Ke, fe
@@ -4825,8 +4951,8 @@ def plants(ex, ey, ep, D, ed):
     >>> print(es.round(3))
     [[1.2 0.4 0.4 0. ]]
     """
-    ptype = ep[0]
-    D = np.asarray(D, dtype=float)
+    ptype = np.ravel(ep)[0]
+    D = _matrix(D, "D", 3, 4, 6)
     Dm = _plane_D(D, ptype)
     ex, ey, ed = _element_rows(ex, ey, ed, 3, 6)
 
@@ -4917,7 +5043,7 @@ def plantf(ex, ey, ep, es):
     >>> print(fe[0::2].T)
     [[-2.  2.  0.]]
     """
-    ptype, t = ep
+    ptype, t = _values(ep, "ep", "ptype, t")
     if ptype not in (1, 2):
         raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
@@ -4927,8 +5053,8 @@ def plantf(ex, ey, ep, es):
     elif stress.size != 3:
         raise ValueError("es must contain 3 or 4 stress components")
 
-    x1, x2, x3 = np.asarray(ex).reshape(-1)
-    y1, y2, y3 = np.asarray(ey).reshape(-1)
+    x1, x2, x3 = _values(ex, "ex", "x1, x2, x3")
+    y1, y2, y3 = _values(ey, "ey", "y1, y2, y3")
 
     # Area of the triangle
     A = 0.5*np.linalg.det([
@@ -5017,9 +5143,9 @@ def platre(ex, ey, ep, D, eq=None):
      [ 3. -1.  1.]
      [ 3. -1. -1.]]
     """
-    x1, x2, x3, x4 = np.asarray(ex, dtype=float).reshape(-1)
-    y1, y2, y3, y4 = np.asarray(ey, dtype=float).reshape(-1)
-    t = np.atleast_1d(ep)[0]
+    x1, x2, x3, x4 = _values(ex, "ex", "x1, x2, x3, x4")
+    y1, y2, y3, y4 = _values(ey, "ey", "y1, y2, y3, y4")
+    t = np.ravel(ep)[0]
 
     # Length of the sides
     Lx = x3 - x1
@@ -5031,7 +5157,7 @@ def platre(ex, ey, ep, D, eq=None):
                          "y-axis. Number the nodes counterclockwise from the lower left corner")
 
     # Bending stiffness of the plate
-    D = t**3/12*np.asarray(D)
+    D = t**3/12*_matrix(D, "D", 3)
     D11, D22, D12, D33 = D[0, 0], D[1, 1], D[0, 1], D[2, 2]
 
     if np.abs(D[[0, 1, 2, 2], [2, 2, 0, 1]]).max() > 1e-9*np.abs(D).max():
@@ -5162,7 +5288,9 @@ def planqe(ex, ey, ep, D, eq=None):
     b = [0.0, 0.0] if eq is None else eq
 
     # Four triangles that meet in an extra node 5 in the middle
+    ex = _values(ex, "ex", 4)
     ex = np.append(ex, np.mean(ex))
+    ey = _values(ey, "ey", 4)
     ey = np.append(ey, np.mean(ey))
     triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
     edof = np.array([
@@ -5247,11 +5375,12 @@ def planqs(ex, ey, ep, D, ed, eq=None):
     [1.2 0.4 0.4]
     """
     b = [0.0, 0.0] if eq is None else eq
-    if np.size(ex) != 4 or np.size(ey) != 4 or np.size(ed) != 8:
-        raise ValueError("ex, ey and ed must have 4, 4 and 8 values, one element at a time")
+    ed = _values(ed, "ed", 8)
 
     # Four triangles that meet in an extra node 5 in the middle
+    ex = _values(ex, "ex", 4)
     ex = np.append(ex, np.mean(ex))
+    ey = _values(ey, "ey", 4)
     ey = np.append(ey, np.mean(ey))
     triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
     edof = np.array([
@@ -5270,7 +5399,7 @@ def planqs(ex, ey, ep, D, ed, eq=None):
         K, f = assem(dofs, K, Kt, f, ft)
 
     # The displacements in node 5 when nodes 1-4 have the displacements in ed
-    a, r = solveq(K, f, np.arange(1, 9), np.asarray(ed).reshape(8), check=False)
+    a, r = solveq(K, f, np.arange(1, 9), ed, check=False)
 
     # Mean value of the four triangles, weighted with their areas
     es = np.zeros((1, len(D)))
@@ -5341,10 +5470,10 @@ def plani4e(ex, ey, ep, D, eq=None):
     >>> print(fe.T.round(3))
     [[ 0. -3.  0. -3.  0. -3.  0. -3.]]
     """
-    ptype, t, ir = ep
+    ptype, t, ir = _values(ep, "ep", "ptype, t, ir")
     D = _plane_D(D, ptype)
-    b = np.zeros((2, 1)) if eq is None else np.asarray(eq).reshape(2, 1)
-    coords = np.array([ex, ey]).reshape(2, 4).T
+    b = np.zeros((2, 1)) if eq is None else _values(eq, "eq", 2).reshape(2, 1)
+    coords = np.array([_values(ex, "ex", 4), _values(ey, "ey", 4)]).T
 
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
@@ -5449,11 +5578,11 @@ def plani4s(ex, ey, ep, D, ed):
     >>> print(es[:, 0].round(3))
     [-0.577 -0.577  0.577  0.577]
     """
-    ptype, t, ir = ep
-    D = np.asarray(D, dtype=float)
+    ptype, t, ir = _values(ep, "ep", "ptype, t, ir")
+    D = _matrix(D, "D", 3, 4, 6)
     Dm = _plane_D(D, ptype)
-    coords = np.array([ex, ey]).reshape(2, 4).T
-    a = np.asarray(ed).reshape(8)
+    coords = np.array([_values(ex, "ex", 4), _values(ey, "ey", 4)]).T
+    a = _values(ed, "ed", 8)
 
     points = gauss_points(ir, 2)
     ngp = len(points)
@@ -5569,10 +5698,10 @@ def soli8e(ex, ey, ez, ep, D, eq=None):
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-01-24 (Python version)
     """
-    ir = np.atleast_1d(ep)[0]
-    D = np.asarray(D)
-    b = np.zeros((3, 1)) if eq is None else np.asarray(eq).reshape(3, 1)
-    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+    ir = np.ravel(ep)[0]
+    D = _matrix(D, "D", 6)
+    b = np.zeros((3, 1)) if eq is None else _values(eq, "eq", 3).reshape(3, 1)
+    coords = np.array([_values(ex, "ex", 8), _values(ey, "ey", 8), _values(ez, "ez", 8)]).T
 
     Ke = np.zeros((24, 24))
     fe = np.zeros((24, 1))
@@ -5696,10 +5825,10 @@ def soli8s(ex, ey, ez, ep, D, ed):
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-02-23 (Python version)
     """
-    ir = np.atleast_1d(ep)[0]
-    D = np.asarray(D)
-    coords = np.array([ex, ey, ez]).reshape(3, 8).T
-    a = np.asarray(ed).reshape(24)
+    ir = np.ravel(ep)[0]
+    D = _matrix(D, "D", 6)
+    coords = np.array([_values(ex, "ex", 8), _values(ey, "ey", 8), _values(ez, "ez", 8)]).T
+    a = _values(ed, "ed", 24)
 
     points = gauss_points(ir, 3)
     ngp = len(points)

@@ -352,6 +352,10 @@ wrong. These gave wrong numbers before, without an error:
 
 Lists can be used as well as arrays.
 
+The element functions tell which argument is wrong, for example `ep must have 3 values, E, A, I, but has 2`.
+They also stop if both nodes in a bar or beam have the same coordinates, or if `eo` is parallel to a `beam3e`.
+Before, the result was `nan`.
+
 ## Display of matrices, tables and meshes
 
 - `disp_array` shows only the first and last 25 rows of a table with more than 100 rows. Use

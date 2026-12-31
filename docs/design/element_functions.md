@@ -140,10 +140,20 @@ These raise a `ValueError` that names the argument:
 | Wrong `ptype` | `plante`, `plantf`, `planqe`, `plani4e`, `hooke` |
 | Wrong `ir` | All functions with Gauss points |
 | More than one load value | All functions with a one-value load |
-| Wrong number of values in `ep` | `beam2de`, `beam2ds` |
+| Wrong number of values in `ep`, coordinates, `ed` or `eq` | All functions. Exception: those with one value in `ep` use the first one |
+| Wrong size of `D` | All functions with `D` |
+| Both nodes in the same place | Bars and beams |
+| `eo` parallel to the element | `beam3e`, `beam3s` |
 
-Other input with the wrong size still gives an error from NumPy or Python.
-Clearer messages for these belong to track 4.1.
+The messages are listed in [error_messages.md](error_messages.md) and tested in
+`tests/test_messages.py`. The input is read with the helpers `_values`, `_rows` and
+`_matrix` in `core.py`:
+
+``` Python
+E, A, I = _values(ep, "ep", "E, A, I")
+x1, x2 = _values(ex, "ex", "x1, x2")
+D = _matrix(D, "D", 3, 4, 6)
+```
 
 ## Convention
 

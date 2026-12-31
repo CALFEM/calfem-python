@@ -121,9 +121,9 @@ element loop.
 
 ## Track 4: Diagnostics
 
-- [ ] 4.1 [Specific error messages](docs/design/error_messages.md): the solvers,
-  `extract_ed`, `coordxtr`, `eigen`, `statcon` and `hooke` are done (`tests/test_solveq.py`,
-  `tests/test_messages.py`). The element functions, `apply_bc` and `apply_force` remain
+- [ ] 4.1 [Specific error messages](docs/design/error_messages.md): all of
+  `core.py` except the time stepping is done (`tests/test_solveq.py`, `tests/test_messages.py`).
+  `apply_bc`, `apply_force`, `geometry.py` and `mesh.py` remain
 - [ ] 4.2 `check_model`, in `calfem.check`
 - [ ] 4.3 Trace mode for assembly and solving
 - [ ] 4.4 Helpers for convergence studies
