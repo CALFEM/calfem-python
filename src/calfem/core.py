@@ -11,9 +11,9 @@ Division of Solid Mechanics, Lund University.
 from __future__ import annotations
 from typing import Optional, Tuple, Union
 
-from scipy.sparse.linalg import spsolve
-from scipy.sparse import csc_matrix, csr_matrix, issparse, linalg, lil_matrix
-from scipy.linalg import eig, lu
+from scipy.sparse.linalg import LinearOperator, onenormest, splu, spsolve
+from scipy.sparse import csc_matrix, csr_matrix, diags, identity, issparse, linalg, lil_matrix
+from scipy.linalg import eig, get_lapack_funcs, lu
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
@@ -4059,7 +4059,7 @@ def flw2qs(ex, ey, ep, D, ed, eq=None):
         K, f = assem(nodes, K, Kt, f, ft)
 
     # The value in node 5 when nodes 1-4 have the values in ed
-    a, r = solveq(K, f, np.array([1, 2, 3, 4]), ed.reshape(4))
+    a, r = solveq(K, f, np.array([1, 2, 3, 4]), ed.reshape(4), check=False)
 
     # Mean value of the four triangles
     es = np.zeros((1, 2))
@@ -5270,7 +5270,7 @@ def planqs(ex, ey, ep, D, ed, eq=None):
         K, f = assem(dofs, K, Kt, f, ft)
 
     # The displacements in node 5 when nodes 1-4 have the displacements in ed
-    a, r = solveq(K, f, np.arange(1, 9), np.asarray(ed).reshape(8))
+    a, r = solveq(K, f, np.arange(1, 9), np.asarray(ed).reshape(8), check=False)
 
     # Mean value of the four triangles, weighted with their areas
     es = np.zeros((1, len(D)))
@@ -5990,7 +5990,142 @@ def red(A: ArrayLike, b: ArrayLike) -> NDArray[np.floating]:
     
     return B
     
-def solveq(K, f, bcPrescr=None, bcVal=None):
+def _check_system(K, f, bcPrescr, bcVal):
+    """
+    Check the input to a solver. Returns f as a column, and the prescribed dofs and their
+    values without dofs that are given twice.
+    """
+    n = K.shape[0]
+
+    if K.ndim != 2 or K.shape[1] != n:
+        raise ValueError("K must be a square matrix, but has the shape %s" % (K.shape,))
+
+    numbers = K.tocoo() if issparse(K) else K
+    wrong = ~np.isfinite(numbers.data if issparse(K) else numbers)
+    if wrong.any():
+        row = (numbers.row[wrong] if issparse(K) else np.nonzero(wrong)[0]).min()
+        raise ValueError("K has values that are not numbers (nan or inf), the first in the row of "
+                         "dof %d. Check Ke for the elements that use it" % (row + 1))
+
+    f = f.toarray() if issparse(f) else np.asarray(f)
+    if f.shape not in [(n, 1), (n,)]:
+        raise ValueError("f must be a column with %d rows, as K, but has the shape %s" % (n, f.shape))
+    if not np.isfinite(f).all():
+        raise ValueError("f has values that are not numbers (nan or inf), the first for dof %d"
+                         % (np.nonzero(~np.isfinite(f))[0][0] + 1))
+
+    # ----- Prescribed dofs
+
+    dofs = np.asarray(bcPrescr)
+    if dofs.size != max(dofs.shape, default=1):
+        raise ValueError("bcPrescr must have one dof for each prescribed value, but has the shape %s. "
+                         "The values are given in bcVal" % (dofs.shape,))
+    dofs = dofs.flatten()
+    if dofs.dtype.kind not in "iuf" or np.any(dofs != np.floor(dofs)):
+        raise ValueError("bcPrescr must have dof numbers, which are integers")
+    dofs = dofs.astype(int)
+    if dofs.size > 0 and dofs.min() < 1:
+        raise ValueError("bcPrescr has dof %d, but the first dof is 1" % dofs.min())
+    if dofs.size > 0 and dofs.max() > n:
+        raise ValueError("bcPrescr has dof %d, but K has only %d rows" % (dofs.max(), n))
+
+    values = np.zeros(len(dofs)) if bcVal is None else np.asarray(bcVal).flatten()
+    if len(values) != len(dofs):
+        raise ValueError("bcVal must have one value for each dof in bcPrescr, %d, but has %d"
+                         % (len(dofs), len(values)))
+    if not np.isfinite(values.astype(float)).all():
+        raise ValueError("bcVal has values that are not numbers (nan or inf)")
+
+    unique, first, index = np.unique(dofs, return_index=True, return_inverse=True)
+    different = values != values[first][index]
+    if different.any():
+        i = np.argmax(different)
+        raise ValueError("bcPrescr has dof %d twice, with the values %g and %g"
+                         % (dofs[i], values[first][index][i], values[i]))
+
+    return f.reshape(-1, 1), unique, values[first]
+
+
+def _check_held(K, dofs):
+    """
+    Check that no part of the structure can move without resistance.
+
+    K is the rows and columns of the free dofs, and dofs their numbers. If the structure can
+    move K is singular, but because of rounding this is seldom seen when the equations are
+    solved. The reciprocal condition number is then as small as the rounding errors.
+
+    K is first scaled so that the diagonal is 1. The result does then not depend on the units,
+    or on very different stiffnesses. Returns the LU factors of a sparse matrix.
+    """
+    if len(dofs) == 0:
+        return None
+
+    diagonal = np.sqrt(np.abs(K.diagonal()))
+    diagonal[diagonal == 0] = 1
+    lu_factors = None
+
+    if issparse(K):
+        scale = diags(1/diagonal)
+        size = abs(scale @ K @ scale).sum(axis=0).max()
+        try:
+            lu_factors = splu(K.tocsc())
+            # The inverse of the scaled matrix, times x
+            def inverse(x, trans="N"):
+                d = diagonal.reshape((-1,) + (1,)*(x.ndim - 1))
+                return d*lu_factors.solve(np.asarray(d*x, dtype=K.dtype), trans)
+            operator = LinearOperator(K.shape, dtype=K.dtype, matvec=inverse, matmat=inverse,
+                                      rmatvec=lambda x: inverse(x, "H"),
+                                      rmatmat=lambda x: inverse(x, "H"))
+            with np.errstate(all="ignore"):
+                rcond = 1/(onenormest(operator)*size)
+        except RuntimeError:            # a pivot is exactly zero
+            rcond = 0
+    else:
+        scaled = K/diagonal/diagonal[:, None]
+        getrf, gecon = get_lapack_funcs(("getrf", "gecon"), (scaled,))
+        size = np.abs(scaled).sum(axis=0).max()
+        rcond = gecon(getrf(scaled)[0], size)[0]
+
+    if not rcond > np.finfo(float).eps:
+        raise np.linalg.LinAlgError(_describe_motion(csc_matrix(K), dofs, diagonal))
+
+    return lu_factors
+
+
+def _describe_motion(K, dofs, diagonal):
+    """Text about the dofs that can move without resistance."""
+
+    def numbers(d):
+        text = ", ".join(str(i) for i in d[:4])
+        return ("dof " if len(d) == 1 else "dofs ") + text + (", ..." if len(d) > 4 else "")
+
+    empty = dofs[np.asarray(abs(K).sum(axis=0)).ravel() == 0]
+    if len(empty) > 0:
+        text = numbers(empty)
+        return ("%s no stiffness. Check that an element in edof uses %s, or prescribe %s"
+                % (text[0].upper() + text[1:] + (" has" if len(empty) == 1 else " have"),
+                   *["it" if len(empty) == 1 else "them"]*2))
+
+    # The motion that needs the smallest force, from inverse iteration
+    scale = diags(1/diagonal)
+    K = (scale @ K @ scale + 1e-10*identity(len(dofs))).tocsc()
+    x = np.random.default_rng(0).normal(size=len(dofs))
+    try:
+        factors = splu(K)
+        for _ in range(4):
+            x = factors.solve(x.astype(K.dtype))
+            x = x/np.abs(x).max()
+    except RuntimeError:
+        return "The structure can move without resistance. Check the prescribed dofs"
+    x = np.abs(x/diagonal)
+    moving = dofs[x > 1e-3*x.max()]
+
+    return ("The structure can move without resistance: %d of %d free dofs can move, for example %s. "
+            "Check that enough dofs are prescribed, and that the elements are connected"
+            % (len(moving), len(dofs), numbers(moving).replace(", ...", "")))
+
+
+def solveq(K, f, bcPrescr=None, bcVal=None, check=True):
     """
     Solve static FE-equations considering boundary conditions.
     
@@ -6005,6 +6140,91 @@ def solveq(K, f, bcPrescr=None, bcVal=None):
     bcVal : array_like, optional
         1-dim float array containing prescribed values.
         If not given all prescribed dofs are assumed 0.
+    check : bool, optional
+        Check that the structure can not move without resistance. False saves time when
+        the equations are solved many times, but then the result can be wrong without
+        an error.
+        
+    Returns
+    -------
+    a : ndarray
+        Solution including boundary values, shape (nd, 1).
+    r : ndarray
+        Reaction force vector, shape (nd, 1). Not returned if bcPrescr is not given.
+
+    Raises
+    ------
+    ValueError
+        If the arrays do not fit together, or a dof does not exist.
+    numpy.linalg.LinAlgError
+        If the structure can move without resistance.
+
+    Examples
+    --------
+    Two springs, where dof 1 is prescribed and dof 3 has a load:
+
+    >>> import numpy as np
+    >>> import calfem.core as cfc
+    >>> K = np.array([[10, -10, 0], [-10, 20, -10], [0, -10, 10]])
+    >>> f = np.array([[0], [0], [5]])
+    >>> a, r = cfc.solveq(K, f, [1])
+    >>> print(a.T)
+    [[0.  0.5 1. ]]
+    >>> print(r.T)
+    [[-5.  0.  0.]]
+    """
+
+    if issparse(K):
+        raise ValueError("K is a sparse matrix. Use spsolveq")
+    K = np.asarray(K)
+
+    if bcPrescr is None:
+        _check_system(K, np.zeros(K.shape[0]), [], None)
+        if check:
+            _check_held(K, np.arange(K.shape[0]) + 1)
+        return np.array(np.linalg.solve(K, f))
+
+    f, bcPrescr, bcVal = _check_system(K, f, bcPrescr, bcVal)
+
+    # Free and prescribed dofs. Dof 1 is in row 0
+    nDofs = K.shape[0]
+    pdof = bcPrescr - 1
+    fdof = np.setdiff1d(np.arange(nDofs), pdof)
+
+    Kff = K[np.ix_(fdof, fdof)]
+    Kfp = K[np.ix_(fdof, pdof)]
+
+    if check:
+        _check_held(Kff, fdof + 1)
+
+    a = np.zeros((nDofs, 1))
+    a[pdof, 0] = bcVal
+    a[fdof] = np.linalg.solve(Kff, f[fdof] - Kfp @ a[pdof])
+
+    r = K @ a - f
+
+    return a, r
+
+
+def spsolveq(K, f, bcPrescr, bcVal=None, check=True):
+    """
+    Solve static FE-equations considering boundary conditions, with a sparse matrix.
+    
+    Parameters
+    ----------
+    K : sparse matrix
+        Global stiffness matrix, shape (nd, nd).
+    f : array_like
+        Global load vector, shape (nd, 1).
+    bcPrescr : array_like
+        1-dim integer array containing prescribed dofs.
+    bcVal : array_like, optional
+        1-dim float array containing prescribed values.
+        If not given all prescribed dofs are assumed 0.
+    check : bool, optional
+        Check that the structure can not move without resistance. False saves time when
+        the equations are solved many times, but then the result can be wrong without
+        an error.
         
     Returns
     -------
@@ -6012,108 +6232,44 @@ def solveq(K, f, bcPrescr=None, bcVal=None):
         Solution including boundary values, shape (nd, 1).
     r : ndarray
         Reaction force vector, shape (nd, 1).
+
+    Raises
+    ------
+    ValueError
+        If the arrays do not fit together, or a dof does not exist.
+    numpy.linalg.LinAlgError
+        If the structure can move without resistance.
     """
 
-    if bcPrescr is None:
-        return np.array(np.linalg.solve(K, f))
+    if not issparse(K):
+        raise ValueError("K is not a sparse matrix. Use solveq")
+    K = K.tocsr()
+    if K.dtype.kind not in "fc":
+        K = K.astype(float)
 
+    f, bcPrescr, bcVal = _check_system(K, f, bcPrescr, bcVal)
+
+    # Free and prescribed dofs. Dof 1 is in row 0
     nDofs = K.shape[0]
-    nPdofs = bcPrescr.shape[0]
+    pdof = bcPrescr - 1
+    fdof = np.setdiff1d(np.arange(nDofs), pdof)
 
-    if bcVal is None:
-        bcVal = np.zeros([nPdofs], 'd')
+    Kff = K[fdof][:, fdof]
+    Kfp = K[fdof][:, pdof]
 
-    bc = np.ones(nDofs, 'bool')
-    bcDofs = np.arange(nDofs)
+    a = np.zeros((nDofs, 1))
+    a[pdof, 0] = bcVal
+    ff = f[fdof] - Kfp @ a[pdof]
 
-    bc[np.ix_(bcPrescr-1)] = False
-    bcDofs = bcDofs[bc]
+    if check and len(fdof) > 0:
+        # The check needs the LU factors of Kff, so they are used here too
+        a[fdof] = _check_held(Kff, fdof + 1).solve(ff)
+    elif len(fdof) > 0:
+        a[fdof, 0] = spsolve(Kff, ff)
 
-    # Ensure bcVal is a column vector
-    bcVal_col = np.array(bcVal).reshape(-1, 1)
+    r = K @ a - f
 
-    # Compute fsys with correct broadcasting
-    fsys = f[bcDofs] - K[np.ix_((bcDofs), (bcPrescr-1))] @ bcVal_col
-    asys = np.linalg.solve(K[np.ix_((bcDofs), (bcDofs))], fsys)
-
-    a = np.zeros([nDofs, 1])
-    a[np.ix_(bcPrescr-1)] = bcVal_col
-    a[np.ix_(bcDofs)] = asys.reshape(-1, 1)
-
-    Q = K @ a - f
-
-    return (a, Q)
-
-
-def spsolveq(K, f, bcPrescr, bcVal=None):
-    """
-    Solve static FE-equations considering boundary conditions.
-    
-    Parameters
-    ----------
-    K : array_like
-        Global stiffness matrix, shape (nd, nd).
-    f : array_like
-        Global load vector, shape (nd, 1).
-    bcPrescr : array_like
-        1-dim integer array containing prescribed dofs.
-    bcVal : array_like, optional
-        1-dim float array containing prescribed values.
-        If not given all prescribed dofs are assumed 0.
-        
-    Returns
-    -------
-    a : ndarray
-        Solution including boundary values, shape (nd, 1).
-    Q : ndarray
-        Reaction force vector, shape (nd, 1).
-    """
-
-    nDofs = K.shape[0]
-    nPdofs = bcPrescr.shape[0]
-
-    if bcVal is None:
-        bcVal = np.zeros([nPdofs], 'd')
-
-    bc = np.ones(nDofs, 'bool')
-    bcDofs = np.arange(nDofs)
-
-    bc[np.ix_(bcPrescr-1)] = False
-    bcDofs = bcDofs[bc]
-
-    bcVal_m = np.array(bcVal).reshape(-1, 1)
-
-    info("Preparing system matrix...")
-
-    mask = np.ones(K.shape[0], dtype=bool)
-    mask[bcDofs] = False
-
-    info("step 1... converting K->CSR")
-    Kcsr = K.asformat("csr")
-    info("step 2... Kt")
-    #Kt1 = K[bcDofs]
-    #Kt = Kt1[:,bcPrescr]
-    Kt = K[np.ix_((bcDofs), (bcPrescr-1))]
-    info("step 3... fsys")
-    fsys = f[bcDofs] - Kt @ bcVal_m
-    info("step 4... Ksys")
-    Ksys1 = Kcsr[bcDofs]
-    Ksys = Ksys1[:, bcDofs]
-    #Ksys = Kcsr[np.ix_((bcDofs),(bcDofs))]
-    info("done...")
-
-    info("Solving system...")
-    asys = spsolve(Ksys, fsys)
-
-    info("Reconstructing full a...")
-    a = np.zeros([nDofs, 1])
-    a[np.ix_(bcPrescr-1)] = bcVal_m
-    # asys is 1D, ensure shape (n,1) for assignment
-    a[np.ix_(bcDofs)] = np.array(asys).reshape(-1, 1)
-
-    Q = K @ a - f
-    info("done...")
-    return (a, Q)
+    return a, r
 
 
 def eigen(K: ArrayLike, M: ArrayLike, b: Optional[ArrayLike] = None) -> Tuple[NDArray[np.floating], NDArray[np.floating]]:

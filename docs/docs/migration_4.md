@@ -318,6 +318,28 @@ A dof that is larger than `K` and an `f` that does not have one column also give
   was added.
 - `K` can be a sparse matrix also when there are element loads.
 
+## Solving the equations
+
+`solveq` and `spsolveq` now stop with a message that names the dof if something is wrong:
+
+- **If the structure can move without resistance**, for example because too few dofs are prescribed,
+  they raise `numpy.linalg.LinAlgError` and tell which dofs can move. Before, the result
+  was often very large numbers, or `nan` from `spsolveq`.
+- If `bc` has dof 0, a dof that is not in `K`, or the same dof twice with different values, they
+  raise `ValueError`.
+
+The first check takes time. Skip it with `check=False` if a large system is solved many times and the
+structure is known to be held:
+
+```python
+a, r = cfc.spsolveq(K, f, bc, bc_val, check=False)
+```
+
+`bc` can now be a list, and `f` can have one dimension. If a dof was given twice with the same value, and the value
+was not 0, the result was wrong. This is corrected.
+
+`spsolveq` needs a sparse `K`, and `solveq` one that is not sparse.
+
 ## Display of matrices, tables and meshes
 
 - `disp_array` shows only the first and last 25 rows of a table with more than 100 rows. Use

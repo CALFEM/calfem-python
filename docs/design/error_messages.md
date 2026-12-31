@@ -1,6 +1,6 @@
 # Specific error messages (track 4.1)
 
-Proposal, December 2026. Nothing is implemented yet.
+Agreed, December 2026. `solveq` and `spsolveq` are implemented, see the work list.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -48,11 +48,11 @@ Others stop, but with a message that does not help:
 
 ``` text
 solveq:   The structure can move without resistance: 147 of 292 free dofs can move, for
-          example dofs 2, 4, 6 and 8. Check that enough dofs are prescribed in bc, and that
-          the elements are connected.
-solveq:   Dof 7 has no stiffness. No element in edof uses it.
-solveq:   bc has dof 0, but the first dof is 1
-solveq:   bc has dof 3 twice, with the values 0 and 0.5
+          example dofs 2, 4, 6, 8. Check that enough dofs are prescribed, and that the
+          elements are connected
+solveq:   Dof 7 has no stiffness. Check that an element in edof uses it, or prescribe it
+solveq:   bcPrescr has dof 0, but the first dof is 1
+solveq:   bcPrescr has dof 3 twice, with the values 0 and 0.5
 solveq:   K is a sparse matrix. Use spsolveq
 beam2e:   ep must have 3 values, E, A, I, but has 2
 plante:   D must have the shape (3, 3) or (4, 4), but has the shape (2, 2)
@@ -85,8 +85,18 @@ In that model the solution has already lost almost all its digits.
 The dofs in the message come from the motion that needs the smallest force. In the tests it found the right dofs: the loose dof,
 the y-direction of a plate without support in y, and the four dofs in the upper nodes of a truss without a diagonal.
 
-**Cost:** for a plate with 24 500 dofs the time went from about 0.25 to 0.3-0.4 seconds, and for 6 300 dofs from 0.04 to 0.07. This is for
-`spsolveq`. Dense `solveq` has not been measured.
+**Cost**, for a plate, in milliseconds:
+
+| Dofs | `solveq` | without check | `spsolveq` | without check |
+| --- | --- | --- | --- | --- |
+| 294 | 3 | 1 | 3 | 2 |
+| 2 074 | 270 | 110 | 19 | 10 |
+| 4 050 | 1 200 | 560 | 37 | 19 |
+| 6 262 | | | 59 | 35 |
+| 24 522 | | | 360 | 220 |
+
+`check=False` skips this check, but not the checks of the input, which take little time. The element functions that call `solveq` for
+each element use it.
 
 ## The code must still be readable
 
@@ -128,8 +138,8 @@ element number in the first column, as in MATLAB. `assem` finds the last one, si
 
 ## Work list
 
-- [ ] Helper functions, and the messages in `solveq` and `spsolveq`
-- [ ] The test for a structure that can move, with the models above as tests, and the time for dense `solveq`
+- [x] Helper functions, and the messages in `solveq` and `spsolveq`
+- [x] The test for a structure that can move, with `check=False` to skip it (`tests/test_solveq.py`)
 - [ ] `extract_ed`, `coordxtr`, `eigen`, `statcon`, `hooke`
 - [ ] Element functions: `ep`, `D`, `ed`, `eq`, coordinates, zero length
 - [ ] `apply_bc...` and `apply_force...`
