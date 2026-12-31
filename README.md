@@ -95,6 +95,7 @@ calfem-python/
 ├── src/
 │   └── calfem/
 │       ├── core.py          # Funciones principales de MEF
+│       ├── plates.py        # Losas y losas de cimentación
 │       ├── mesh.py          # Generación y manejo de mallas
 │       ├── solver.py        # Solvers para sistemas de ecuaciones
 │       ├── editor.py        # Editor de geometría interactivo
@@ -162,6 +163,25 @@ cfv.show_and_wait()
 ```
 
 En la carpeta [examples](examples) hay más casos, incluidos mallados 2D y 3D con GMSH.
+
+---
+
+## 🧱 Losas y losas de cimentación
+
+El módulo `calfem.plates`, propio de este repositorio, calcula losas de forma libre con huecos y pilares, y losas sobre terreno elástico con despegue:
+
+```python
+import calfem.plates as cfp
+
+coords, topo = cfp.rect_mesh(6, 6, 24, 24)
+losa = cfp.Slab(coords, topo, t=0.2, E=30e6, nu=0.2)   # kN, m
+losa.fix(losa.boundary_nodes())
+losa.load_area(10)
+r = losa.solve()
+print(f"Flecha máxima: {r.w.max()*1000:.2f} mm")
+```
+
+Guía: [docs/docs/losas.md](docs/docs/losas.md). Ejemplos: [exs_slab.py](examples/exs_slab.py) y [exs_raft.py](examples/exs_raft.py).
 
 ---
 
