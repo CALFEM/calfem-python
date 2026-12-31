@@ -5592,6 +5592,18 @@ def red(A: ArrayLike, b: ArrayLike) -> NDArray[np.floating]:
     
     return B
     
+def _remove_repeated_dofs(bcPrescr, bcVal):
+    """
+    Keep each prescribed dof once, with the last value that is given for it. Otherwise
+    the forces from its value are added several times.
+    """
+    dofs, index = np.unique(bcPrescr[::-1], return_index=True)
+    if len(dofs) == len(bcPrescr) or np.size(bcVal) != len(bcPrescr):
+        return bcPrescr, bcVal
+
+    return dofs, np.asarray(bcVal).reshape(-1)[::-1][index]
+
+
 def solveq(K, f, bcPrescr=None, bcVal=None):
     """
     Solve static FE-equations considering boundary conditions.
@@ -5624,6 +5636,8 @@ def solveq(K, f, bcPrescr=None, bcVal=None):
 
     if bcVal is None:
         bcVal = np.zeros([nPdofs], 'd')
+
+    bcPrescr, bcVal = _remove_repeated_dofs(bcPrescr, bcVal)
 
     bc = np.ones(nDofs, 'bool')
     bcDofs = np.arange(nDofs)
@@ -5676,6 +5690,8 @@ def spsolveq(K, f, bcPrescr, bcVal=None):
 
     if bcVal is None:
         bcVal = np.zeros([nPdofs], 'd')
+
+    bcPrescr, bcVal = _remove_repeated_dofs(bcPrescr, bcVal)
 
     bc = np.ones(nDofs, 'bool')
     bcDofs = np.arange(nDofs)
