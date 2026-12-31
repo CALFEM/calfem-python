@@ -121,7 +121,7 @@ element loop.
 
 ## Track 4: Diagnostics
 
-- [ ] 4.1 Specific error messages
+- [ ] 4.1 [Specific error messages](docs/design/error_messages.md) (proposal)
 - [ ] 4.2 `check_model`, in `calfem.check`
 - [ ] 4.3 Trace mode for assembly and solving
 - [ ] 4.4 Helpers for convergence studies
