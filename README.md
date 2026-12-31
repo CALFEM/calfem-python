@@ -168,20 +168,97 @@ En la carpeta [examples](examples) hay más casos, incluidos mallados 2D y 3D co
 
 ## 🧱 Losas y losas de cimentación
 
-El módulo `calfem.plates`, propio de este repositorio, calcula losas de forma libre con huecos y pilares, y losas sobre terreno elástico con despegue:
+El módulo `calfem.plates`, propio de este repositorio, calcula losas de forma libre, con huecos y pilares, y losas sobre terreno elástico con despegue. Es un cálculo elástico lineal con espesor constante.
+
+### Cómo funciona
+
+Siempre se siguen los mismos cinco pasos:
+
+1. **Malla:** `rect_mesh` para rectángulos o `slab_mesh` para polígonos con huecos.
+2. **Modelo:** `Slab(coords, topo, t, E, nu)`, con `kw` si hay terreno.
+3. **Apoyos:** `fix`, `clamp` o `add_column`. No hacen falta si la losa apoya en el terreno.
+4. **Cargas:** `load_area`, `load_column` o `load_line`.
+5. **Cálculo:** `solve()` devuelve flechas, esfuerzos, reacciones y presiones.
+
+**Signos y unidades:** el eje *z* va hacia abajo, así que cargas y flechas son positivas hacia abajo. Un momento positivo tracciona la cara inferior, y `Mx` es el que resisten las barras paralelas a *x*. Los ejemplos usan kN y m, con E en kPa.
+
+### Ejemplo 1: losa con hueco, muro y pilares
 
 ```python
 import calfem.plates as cfp
 
-coords, topo = cfp.rect_mesh(6, 6, 24, 24)
-losa = cfp.Slab(coords, topo, t=0.2, E=30e6, nu=0.2)   # kN, m
-losa.fix(losa.boundary_nodes())
+# 1. Malla: losa de 8 x 6 m con un hueco de 1 x 1 m, elementos de 0.25 m
+coords, topo = cfp.slab_mesh([(0, 0), (8, 0), (8, 6), (0, 6)], 0.25,
+                             holes=[[(1, 1), (2, 1), (2, 2), (1, 2)]])
+
+# 2. Modelo: 25 cm de canto
+losa = cfp.Slab(coords, topo, t=0.25, E=30e6, nu=0.2)
+
+# 3. Apoyos: muro en el borde izquierdo y dos pilares de 40 x 40 cm (k = E·A/h)
+losa.fix(losa.nodes_on((0, 0), (0, 6)))
+for y in (0.5, 5.5):
+    losa.add_column(7.5, y, k=1.6e6, bx=0.4, by=0.4)
+
+# 4. Cargas: 10 kN/m2 en toda la losa y 5 kN/m2 más en una zona (x1, x2, y1, y2)
 losa.load_area(10)
+losa.load_area(5, (4, 6, 2, 4))
+
+# 5. Cálculo
 r = losa.solve()
 print(f"Flecha máxima: {r.w.max()*1000:.2f} mm")
+print(f"Mx máximo: {r.M[:, 0].max():.1f} kNm/m")
 ```
 
-Guía: [docs/docs/losas.md](docs/docs/losas.md). Ejemplos: [exs_slab.py](examples/exs_slab.py) y [exs_raft.py](examples/exs_raft.py).
+### Ejemplo 2: losa de cimentación
+
+```python
+import calfem.plates as cfp
+
+# Losa de 14 x 10 x 0.60 m sobre un terreno con balasto de 15000 kN/m3
+coords, topo = cfp.rect_mesh(14, 10, 70, 50)
+losa = cfp.Slab(coords, topo, t=0.6, E=30e6, nu=0.2, kw=15e3)
+
+losa.load_area(25 * 0.6)                          # peso propio
+losa.load_column(1, 5, 900, 0.5, 0.5, Mx=200)     # x, y, N, sección; Mx empuja hacia +x
+losa.load_column(13, 5, 1500, 0.5, 0.5)
+
+r = losa.solve(uplift=True)                       # el terreno no admite tracciones
+print(f"Asiento máximo: {r.w.max()*1000:.2f} mm")
+print(f"Presión máxima: {r.pressure.max():.1f} kPa")
+print(f"Superficie en contacto: {r.contact*100:.0f} %")
+```
+
+### Resultados
+
+| Resultado | Contenido |
+|---|---|
+| `r.w` | Flecha o asiento en cada nodo |
+| `r.M`, `r.V` | `[Mx, My, Mxy]` y `[Vx, Vy]` en cada nodo |
+| `r.reactions`, `r.spring_forces` | Reacciones en apoyos fijos y en pilares |
+| `r.pressure`, `r.contact` | Presión sobre el terreno y fracción de superficie en contacto |
+| `r.reinforcement()` | Momentos de armado de Wood-Armer: inferiores y superiores |
+| `r.mean_on_line(valores, p1, p2)` | Valor medio en una banda |
+| `r.plot(valores, "Título")` | Mapa de colores |
+
+Por ejemplo, con cualquiera de las dos losas anteriores:
+
+```python
+import matplotlib.pyplot as plt
+
+inferior, superior = r.reinforcement()            # columnas: x, y
+r.plot(inferior[:, 0], "Armado inferior x (kNm/m)")
+plt.show()
+```
+
+### Precauciones
+
+- **Pilares:** el pico de momento depende de la malla. Usa la media en una banda con `mean_on_line`.
+- **Balasto:** `kw` debe estar corregido por el tamaño de la losa; no vale directamente el K30 del ensayo de placa.
+- **Despegue:** con `uplift=True` hay que calcular cada combinación completa, sin sumar hipótesis.
+- **Levantamiento:** los muros y pilares también sujetan hacia arriba. Revisa si alguna reacción es negativa.
+- **No incluye** punzonamiento, dimensionado de armadura, fisuración ni espesor variable.
+
+Más detalle, tabla de apoyos y validación en la [guía de losas](docs/docs/losas.md). Ejemplos completos: [exs_slab.py](examples/exs_slab.py) y [exs_raft.py](examples/exs_raft.py).
 
 ---
 
