@@ -1,6 +1,6 @@
 # Specific error messages (track 4.1)
 
-Agreed, December 2026. `solveq` and `spsolveq` are implemented, see the work list.
+Agreed, December 2026. The solvers and the functions around them are implemented, see the work list.
 
 This is a working document for developers and is not part of the published
 documentation.
@@ -58,7 +58,7 @@ beam2e:   ep must have 3 values, E, A, I, but has 2
 plante:   D must have the shape (3, 3) or (4, 4), but has the shape (2, 2)
 beam2s:   ed must have 6 values, but has 4
 bar2e:    ex, ey: both nodes are in the same place
-coordxtr: Element 4 in edof has the dofs 7, 8, which are not in dofs
+coordxtr: Element 4 in edof (row 3) has the dofs 7, 8, which are not a node in dofs
 apply_bc: The marker 'lft' is not in boundaryDofs, which has the markers 'left', 'right'
 ```
 
@@ -140,9 +140,9 @@ element number in the first column, as in MATLAB. `assem` finds the last one, si
 
 - [x] Helper functions, and the messages in `solveq` and `spsolveq`
 - [x] The test for a structure that can move, with `check=False` to skip it (`tests/test_solveq.py`)
-- [ ] `extract_ed`, `coordxtr`, `eigen`, `statcon`, `hooke`
+- [x] `extract_ed`, `coordxtr`, `eigen`, `statcon`, `hooke`
 - [ ] Element functions: `ep`, `D`, `ed`, `eq`, coordinates, zero length
 - [ ] `apply_bc...` and `apply_force...`
-- [ ] `tests/test_messages.py`: one test for each mistake
+- [ ] `tests/test_messages.py`: one test for each mistake (done for the functions above)
 - [ ] All examples and notebooks give the same results
 - [ ] `migration_4.md`, and the table in `element_functions.md`

@@ -340,6 +340,18 @@ was not 0, the result was wrong. This is corrected.
 
 `spsolveq` needs a sparse `K`, and `solveq` one that is not sparse.
 
+## Messages for wrong input
+
+`extract_ed`, `coordxtr`, `eigen`, `statcon` and `hooke` now stop with a `ValueError` that tells what is
+wrong. These gave wrong numbers before, without an error:
+
+- Dof 0 in `edof` or `b`, which was taken as the last dof.
+- Poisson's ratio in percent in `hooke`.
+- An `edof` that does not fit `dofs` in `coordxtr`, which only printed a warning. If the elements use fewer dofs than the
+  nodes have, such as bars in a model with beams, give the number of nodes: `coordxtr(edof, coords, dofs, 2)`.
+
+Lists can be used as well as arrays.
+
 ## Display of matrices, tables and meshes
 
 - `disp_array` shows only the first and last 25 rows of a table with more than 100 rows. Use

@@ -5990,6 +5990,40 @@ def red(A: ArrayLike, b: ArrayLike) -> NDArray[np.floating]:
     
     return B
     
+def _dof_list(dofs, name, n, advice=""):
+    """
+    Return a list of dofs as integers in a 1-dim array. A column, and whole numbers that
+    are stored as floats, are accepted. n is the number of rows in K.
+    """
+    dofs = np.asarray(dofs)
+    if dofs.size != max(dofs.shape, default=1):
+        raise ValueError(("%s must be a list of dofs, but has the shape %s. %s"
+                          % (name, dofs.shape, advice)).strip())
+    dofs = dofs.flatten()
+    if dofs.dtype.kind not in "iuf" or np.any(dofs != np.floor(dofs)):
+        raise ValueError("%s must have dof numbers, which are integers" % name)
+    dofs = dofs.astype(int)
+    if dofs.size > 0 and dofs.min() < 1:
+        raise ValueError("%s has dof %d, but the first dof is 1" % (name, dofs.min()))
+    if dofs.size > 0 and dofs.max() > n:
+        raise ValueError("%s has dof %d, but K has only %d rows" % (name, dofs.max(), n))
+
+    return dofs
+
+
+def _square_matrix(A, name, n=None):
+    """Return A as an array, if it is a square matrix that is not sparse, with n rows."""
+    if issparse(A):
+        raise ValueError("%s is a sparse matrix. Use %s.toarray()" % (name, name))
+    A = np.asarray(A)
+    if A.ndim != 2 or A.shape[0] != A.shape[1]:
+        raise ValueError("%s must be a square matrix, but has the shape %s" % (name, A.shape))
+    if n is not None and len(A) != n:
+        raise ValueError("%s must have %d rows, as K, but has %d" % (name, n, len(A)))
+
+    return A
+
+
 def _check_system(K, f, bcPrescr, bcVal):
     """
     Check the input to a solver. Returns f as a column, and the prescribed dofs and their
@@ -6016,18 +6050,7 @@ def _check_system(K, f, bcPrescr, bcVal):
 
     # ----- Prescribed dofs
 
-    dofs = np.asarray(bcPrescr)
-    if dofs.size != max(dofs.shape, default=1):
-        raise ValueError("bcPrescr must have one dof for each prescribed value, but has the shape %s. "
-                         "The values are given in bcVal" % (dofs.shape,))
-    dofs = dofs.flatten()
-    if dofs.dtype.kind not in "iuf" or np.any(dofs != np.floor(dofs)):
-        raise ValueError("bcPrescr must have dof numbers, which are integers")
-    dofs = dofs.astype(int)
-    if dofs.size > 0 and dofs.min() < 1:
-        raise ValueError("bcPrescr has dof %d, but the first dof is 1" % dofs.min())
-    if dofs.size > 0 and dofs.max() > n:
-        raise ValueError("bcPrescr has dof %d, but K has only %d rows" % (dofs.max(), n))
+    dofs = _dof_list(bcPrescr, "bcPrescr", n, "The values are given in bcVal")
 
     values = np.zeros(len(dofs)) if bcVal is None else np.asarray(bcVal).flatten()
     if len(values) != len(dofs):
@@ -6283,17 +6306,26 @@ def eigen(K: ArrayLike, M: ArrayLike, b: Optional[ArrayLike] = None) -> Tuple[ND
     M : array_like
         Global mass matrix, shape (ndof, ndof).
     b : array_like, optional
-        Boundary condition vector, shape (nbc, 1).
+        Prescribed dofs, shape (nbc,) or (nbc, 1).
 
     Returns
     -------
     L : ndarray
-        Eigenvalue vector, shape (ndof-nbc, 1).
+        Eigenvalue vector, shape (ndof-nbc,).
     X : ndarray
         Eigenvectors, shape (ndof, ndof-nbc).
+
+    Raises
+    ------
+    ValueError
+        If K or M is not a square matrix, or is sparse, or a dof in b does not exist.
     """
-    nd, _ = K.shape
+    K = _square_matrix(K, "K")
+    nd = len(K)
+    M = _square_matrix(M, "M", nd)
+
     if b is not None:
+        b = _dof_list(b, "b", nd)
         fdof = np.setdiff1d(np.arange(nd), b-1)
         D, X1 = eig(K[np.ix_(fdof,fdof)], M[np.ix_(fdof,fdof)])
         D = np.real(D)
@@ -6772,25 +6804,39 @@ def extract_eldisp(edof, a):
     Returns
     -------
     ed : ndarray
-        Element displacement array.
+        Element displacement array, with one row for each element. It has one dimension
+        if edof is the dofs of one element.
+
+    Raises
+    ------
+    ValueError
+        If a dof in edof does not exist, or a does not have one value for each dof.
+
+    Examples
+    --------
+    >>> import calfem.core as cfc
+    >>> a = [[0], [0.1], [0.3]]
+    >>> print(cfc.extract_ed([[1, 2], [2, 3]], a))
+    [[0.  0.1]
+     [0.1 0.3]]
     """
 
-    ed = None
+    edof = np.asarray(edof)
+    a = np.asarray(a)
 
-    if edof.ndim == 1:
-        nDofs = len(edof)
-        ed = np.zeros([nDofs])
-        idx = edof-1
-        ed[:] = a[np.ix_(idx)].T
-    else:
-        nElements = edof.shape[0]
-        nDofs = edof.shape[1]
-        ed = np.zeros([nElements, nDofs])
-        i = 0
-        for row in edof:
-            idx = row-1
-            ed[i, :] = a[np.ix_(idx)].T
-            i += 1
+    if a.ndim == 0 or a.size != len(a):
+        raise ValueError("a must be a column with one value for each dof, but has the shape %s"
+                         % (a.shape,))
+    if edof.dtype.kind not in "iu":
+        raise ValueError("edof must have integers")
+    if edof.size > 0 and edof.min() < 1:
+        raise ValueError("edof has dof %d, but the first dof is 1" % edof.min())
+    if edof.size > 0 and edof.max() > len(a):
+        raise ValueError("edof has dof %d, but a has only %d values" % (edof.max(), len(a)))
+
+    # Dof 1 is in row 0 of a
+    ed = np.zeros(edof.shape)
+    ed[:] = a.reshape(-1)[edof - 1]
 
     return ed
 
@@ -6818,13 +6864,17 @@ def statcon(K, f, cd):
         Condensed stiffness matrix, shape (nd-nc, nd-nc).
     f1 : ndarray
         Condensed load vector, shape (nd-nc, 1).
+
+    Raises
+    ------
+    ValueError
+        If the arrays do not fit together, or a dof in cd does not exist.
     """
-    nd = K.shape[0]
+    K = _square_matrix(K, "K")
+    nd = len(K)
     
-    # Ensure cd is properly shaped (flatten to 1D array)
-    cd = np.asarray(cd).flatten()
-    # Adjust for 0-based indexing
-    cd = (cd-1).astype(int)
+    # Dof 1 is in row 0
+    cd = np.unique(_dof_list(cd, "cd", nd)) - 1
 
     # Create indices for free (a) and constrained (b) dofs
     aindx = np.setdiff1d(np.arange(nd), cd)
@@ -6840,6 +6890,8 @@ def statcon(K, f, cd):
     if f.ndim > 1 and f.shape[1] > 1:
         # Handle matrix-like f
         f = f.reshape(-1, 1)
+    if f.shape not in [(nd, 1), (nd,)]:
+        raise ValueError("f must be a column with %d rows, as K, but has the shape %s" % (nd, f.shape))
     
     fa = f[aindx]
     fb = f[bindx]
@@ -6933,7 +6985,9 @@ def coord_extract(edof, coords, dofs, nen=-1):
     dofs : array_like
         DOF array, shape (ncoords, nnd), where nnd is number of node DOFs.
     nen : int, optional
-        Number of element nodes. If -1, calculated from edof and dofs.
+        Number of element nodes. If -1, calculated from edof and dofs. It is needed if the
+        elements only use some of the dofs in the nodes, such as bars in a model with beams.
+        They must then use the first ones.
 
     Returns
     -------
@@ -6943,32 +6997,53 @@ def coord_extract(edof, coords, dofs, nen=-1):
         Element x and y coordinates, returned if ndims = 2.
     ex, ey, ez : tuple of ndarray
         Element x, y and z coordinates, returned if ndims = 3.
+
+    Raises
+    ------
+    ValueError
+        If the arrays do not fit together, or an element has a dof that is not in dofs.
+
+    Examples
+    --------
+    >>> import calfem.core as cfc
+    >>> coords = [[0, 0], [2, 0], [2, 1]]
+    >>> dofs = [[1, 2], [3, 4], [5, 6]]
+    >>> ex, ey = cfc.coordxtr([[1, 2, 5, 6]], coords, dofs)
+    >>> print(ex, ey)
+    [[0. 2.]] [[0. 1.]]
     """
 
-    # Create dictionary with dof indices
+    edof = np.atleast_2d(edof)
+    coords = np.asarray(coords)
+    dofs = np.asarray(dofs)
 
-    dofDict = {}
-    nDofs = np.size(dofs, 1)
-    nElements = np.size(edof, 0)
-    n_element_dofs = np.size(edof, 1)
-    nDimensions = np.size(coords, 1)
-    nElementDofs = np.size(edof, 1)
+    if coords.ndim != 2 or coords.shape[1] > 3:
+        raise ValueError("coords must have one row for each node, with 1-3 coordinates, but has the "
+                         "shape %s" % (coords.shape,))
+    if dofs.ndim != 2 or len(dofs) != len(coords):
+        raise ValueError("dofs must have one row for each node, as coords, which has the shape %s. "
+                         "dofs has the shape %s" % (coords.shape, dofs.shape))
+
+    nElements, nElementDofs = edof.shape
+    nDimensions = coords.shape[1]
+    nDofs = dofs.shape[1]           # number of dofs in each node
 
     if nen == -1:
-        nElementNodes = int(nElementDofs/nDofs)
+        if nElementDofs % nDofs != 0:
+            raise ValueError("edof has %d dofs for each element, but dofs has %d dofs for each node. "
+                             "Give the number of nodes with nen if the elements do not use all dofs"
+                             % (nElementDofs, nDofs))
+        nElementNodes = nElementDofs//nDofs
     else:
         nElementNodes = nen
+        if nen < 1 or nElementDofs % nen != 0 or nElementDofs//nen > nDofs:
+            raise ValueError("nen is %d, which does not agree with edof, with %d dofs for each element, "
+                             "and dofs, with %d dofs for each node" % (nen, nElementDofs, nDofs))
+        nDofs = nElementDofs//nen
 
-    if nElementNodes*nDofs != n_element_dofs:
-        nDofs = nElementNodes*nDofs - n_element_dofs
-        user_warning(
-            "dofs/edof mismatch. Using %d dofs per node when indexing." % nDofs)
+    # The row in coords for the dofs of a node
 
-    idx = 0
-    for dof in dofs:
-        #dofDict[dofHash(dof)] = idx
-        dofDict[hash(tuple(dof[0:nDofs]))] = idx
-        idx += 1
+    rows = {tuple(dof[0:nDofs]): row for row, dof in enumerate(dofs.tolist())}
 
     # Loop over edof and extract element coords
 
@@ -6976,27 +7051,23 @@ def coord_extract(edof, coords, dofs, nen=-1):
     ey = np.zeros((nElements, nElementNodes))
     ez = np.zeros((nElements, nElementNodes))
 
-    elementIdx = 0
-    for etopo in edof:
+    for iel, etopo in enumerate(edof.tolist()):
         for i in range(nElementNodes):
-            i0 = i*nDofs
-            i1 = i*nDofs+nDofs-1
-            dof = []
-            if i0 == i1:
-                dof = [etopo[i*nDofs]]
-            else:
-                dof = etopo[i*nDofs:(i*nDofs+nDofs)]
+            dof = tuple(etopo[i*nDofs:(i + 1)*nDofs])
 
-            nodeCoord = coords[dofDict[hash(tuple(dof[0:nDofs]))]]
+            if dof not in rows:
+                raise ValueError("Element %d in edof (row %d) has %s %s, which %s in dofs"
+                                 % (iel + 1, iel, "dof" if nDofs == 1 else "the dofs",
+                                    ", ".join(str(d) for d in dof),
+                                    "is not" if nDofs == 1 else "are not a node"))
 
-            if nDimensions >= 1:
-                ex[elementIdx, i] = nodeCoord[0]
+            nodeCoord = coords[rows[dof]]
+
+            ex[iel, i] = nodeCoord[0]
             if nDimensions >= 2:
-                ey[elementIdx, i] = nodeCoord[1]
+                ey[iel, i] = nodeCoord[1]
             if nDimensions >= 3:
-                ez[elementIdx, i] = nodeCoord[2]
-
-        elementIdx += 1
+                ez[iel, i] = nodeCoord[2]
 
     if nDimensions == 1:
         return ex
@@ -7032,7 +7103,17 @@ def hooke(ptype, E, v):
     -------
     D : ndarray
         Material matrix.
+
+    Raises
+    ------
+    ValueError
+        If ptype is wrong, or Poisson's ratio is not possible.
     """
+
+    if not -1 < v <= 0.5:
+        raise ValueError("v must be larger than -1 and not larger than 0.5, but is %g" % v)
+    if v == 0.5 and ptype != 1:
+        raise ValueError("v must be smaller than 0.5, except in plane stress (ptype=1)")
 
     if ptype == 1:
         D = E*np.array(
