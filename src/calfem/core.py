@@ -11,13 +11,11 @@ Division of Solid Mechanics, Lund University.
 from __future__ import annotations
 from typing import Optional, Tuple, Union
 
-from scipy.sparse.linalg import dsolve
-from scipy.sparse import csc_matrix, csr_matrix, linalg, lil_matrix
+from scipy.sparse.linalg import spsolve
+from scipy.sparse import csc_matrix, csr_matrix, issparse, linalg, lil_matrix
 from scipy.linalg import eig, lu
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-
-from calfem.matrix_compat import MatrixCompat
 
 import logging as cflog
 import sys
@@ -79,6 +77,17 @@ def check_length(v, length, error_string):
     if len(v) != length:
         raise ValueError("%s (%s)" % (error_string, fname))
 
+def _one_value(value, name):
+    """
+    Return value as a float. A number, or a list or array with one value, is
+    accepted.
+    """
+    if np.size(value) != 1:
+        raise ValueError("%s must be one value, but has %d values" % (name, np.size(value)))
+
+    return float(np.asarray(value).item())
+
+
 def user_warning(msg: str) -> None:
     """
     Print a user warning message.
@@ -117,30 +126,44 @@ def info(msg: str) -> None:
     
 def spring1e(ep: ArrayLike) -> NDArray[np.floating]:
     """
-    Compute the element stiffness matrix for a spring element.
+    Compute the element stiffness matrix for a spring.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/spring1e.html
 
     Parameters
     ----------
-    ep : array_like
-        Spring stiffness or analog quantity [k].
+    ep : float or array_like
+        Spring stiffness k.
 
     Returns
     -------
     Ke : ndarray
-        Spring stiffness matrix, shape (2, 2).
+        Element stiffness matrix, shape (2, 2).
+
+    Raises
+    ------
+    ValueError
+        If ep has more than one value.
+
+    See Also
+    --------
+    spring1s : Force in the spring.
 
     Examples
     --------
-    >>> spring1e(100)
-    array([[ 100, -100],
-           [-100,  100]])
+    A spring with stiffness 100:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.spring1e(100))
+    [[ 100. -100.]
+     [-100.  100.]]
 
     History
     -------
     LAST MODIFIED: P-E Austrell 1994-11-02
                    O Dahlblom   2022-11-15 (Python version)
     """
-    k = ep  
+    k = _one_value(ep, "ep")
 
     Ke = k * np.array([
         [1, -1],
@@ -152,63 +175,94 @@ def spring1e(ep: ArrayLike) -> NDArray[np.floating]:
 
 def spring1s(ep: ArrayLike, ed: ArrayLike) -> float:
     """
-    Compute the element force in a spring element.
+    Compute the force in a spring.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/spring1s.html
 
     Parameters
     ----------
-    ep : array_like
-        Spring stiffness or analog quantity [k].
+    ep : float or array_like
+        Spring stiffness k.
     ed : array_like
-        Element displacement vector [u1, u2].
+        Element displacements [u1, u2].
 
     Returns
     -------
     es : float
-        Element force.
+        Spring force. Positive in tension.
+
+    Raises
+    ------
+    ValueError
+        If ep has more than one value.
+
+    See Also
+    --------
+    spring1e : Stiffness matrix of the spring.
 
     Examples
     --------
-    >>> spring1s(100, [0.1, 0.2])
-    10.0
+    A spring with stiffness 100 that is 0.5 longer than before:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.spring1s(100, [0, 0.5]))
+    50.0
 
     History
     -------
     LAST MODIFIED: P-E Austrell 1994-11-02
                    O Dahlblom   2022-11-14 (Python version)
     """
-    k = ep
+    k = _one_value(ep, "ep")
+    u1, u2 = np.asarray(ed, dtype=float).reshape(-1)
 
-    N = k*(ed[1]-ed[0])
-    es = N
-
-    return es
+    return k*(u2 - u1)
 
 
 def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D bar element.
+    Compute the element stiffness matrix for a 1D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1e.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (2, 2).
+        Element stiffness matrix, shape (2, 2).
     fe : ndarray, optional
-        Element load vector, shape (2, 1), if eq is not None.
+        Element load vector, shape (2, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1s : Normal force in the bar.
 
     Examples
     --------
-    >>> bar1e([0, 2], [210e9, 0.01])
-    array([[ 1.05e+09, -1.05e+09],
-           [-1.05e+09,  1.05e+09]])
+    A bar with EA = 4 and length 2. Each node carries half of the load 3*2:
+
+    >>> import calfem.core as cfc
+    >>> Ke, fe = cfc.bar1e([0, 2], [4, 1], 3)
+    >>> print(Ke)
+    [[ 2. -2.]
+     [-2.  2.]]
+    >>> print(fe)
+    [[3.]
+     [3.]]
 
     History
     -------
@@ -216,60 +270,78 @@ def bar1e(ex: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union
                    O Dahlblom   2022-11-14 (Python version)
     """
     E, A = ep
-    DEA=E*A
+    DEA = E*A
 
-    qX=0.
-    if not eq is None:
-        qX=eq[0]
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-    
+
     Ke = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
-    
-    fe = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-  
+
+    fe = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar1s(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D bar element.
+    Compute the normal force in a 1D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, u2].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, u2].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
 
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1e : Stiffness matrix of the bar.
+
     Examples
     --------
-    >>> bar1s([0, 2], [210e9, 0.01], [0.0, 0.001])
-    array([[1.05e+06],
-           [1.05e+06]])
+    A bar with EA = 4 and length 2 that is 1 longer than before. The load 3 per unit
+    length reduces N by 6 from one end to the other:
+
+    >>> import calfem.core as cfc
+    >>> es, edi, eci = cfc.bar1s([0, 2], [4, 1], [0, 1], 3, nep=3)
+    >>> print(es)
+    [[ 5.]
+     [ 2.]
+     [-1.]]
 
     History
     -------
@@ -277,70 +349,91 @@ def bar1s(ex, ep, ed, eq=None, nep=None):
                    O Dahlblom  2022-11-14 (Python version)
     """
     E, A = ep
-    DEA=E*A
-  
-    qX=0.
-    if not eq is None:  
-       qX=eq[0] 
-     
-    ne=2
-    if nep != None: 
-       ne=nep
-     
+    DEA = E*A
+
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-       
-    a1 = ed.reshape(2,1)
+
+    a1 = np.reshape(ed, (2, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
-    
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
- 
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
-    edi=u
-    eci=X
+    edi = u
+    eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
+    return es, edi, eci
 
 
 def bar1we(ex, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D bar element with axial springs.
+    Compute the element stiffness matrix for a 1D bar on axial springs.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1we.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A, kX], where E is Young's modulus, A is cross-sectional area, and kX is axial spring stiffness.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A, kX], where E is Young's modulus, A is the
+        cross-sectional area and kX is the stiffness of the axial springs per unit
+        length.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (2, 2).
+        Element stiffness matrix, shape (2, 2).
     fe : ndarray, optional
-        Element load vector, shape (2, 1), if eq is not None.
+        Element load vector, shape (2, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1ws : Normal force in the bar.
+
+    Examples
+    --------
+    A bar with EA = 4 and length 2 on springs with stiffness 3 per unit length:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar1we([0, 2], [4, 1, 3]))
+    [[ 4. -1.]
+     [-1.  4.]]
 
     History
     -------
@@ -348,61 +441,84 @@ def bar1we(ex, ep, eq=None):
                    O Dahlblom   2022-10-19 (Python version)
     """
     E, A, kX = ep
-    DEA = E*A;
+    DEA = E*A
 
-    qX = 0.
-    if not eq is None:
-        qX = eq[0]
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
 
-    K1 = DEA/L*np.array([
+    K0 = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
 
-    K2 = kX*L/6*np.array([
+    Ks = kX*L/6*np.array([
         [2,  1],
         [1,  2]
     ])
-   
-    Ke = K1+K2
 
-    fe = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-  
+    Ke = K0 + Ks
+
+    fe = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar1ws(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D bar element with axial springs.
+    Compute the normal force in a 1D bar on axial springs.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar1ws.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, A, kX], where E is Young's modulus, A is cross-sectional area, and kX is axial spring stiffness.
+        Element properties [E, A, kX], where E is Young's modulus, A is the
+        cross-sectional area and kX is the stiffness of the axial springs per unit
+        length.
     ed : array_like
-        Element displacement vector [u1, u2].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, u2].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar1we : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar that moves 1 without getting longer. The force 3*2 from the springs is
+    shared by the two ends:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar1ws([0, 2], [4, 1, 3], [1, 1]))
+    [[-3.]
+     [ 3.]]
 
     History
     -------
@@ -411,39 +527,39 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
     """
     E, A, kX = ep
     DEA = E*A
-  
-    qX = 0.
-    if not eq is None:  
-       qX = eq[0] 
-     
-    ne = 2
-    if nep != None: 
-       ne = nep
-     
+
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-       
-    a1 = ed.reshape(2,1)
+
+    a1 = np.reshape(ed, (2, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
-    
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u +kX/DEA*np.concatenate(((X**2-L*X)/2, (X**3-L**2*X)/6),1) @ C1a-(X**2-L*X)*qX/(2*DEA)
-       du = du +kX/DEA*np.concatenate(((2*X-L)/2, (3*X**2-L**2)/6),1) @ C1a-(2*X-L)*qX/(2*DEA)
- 
+        u = u + kX/DEA*np.hstack(((X**2 - L*X)/2, (X**3 - L**2*X)/6)) @ C1a - (X**2 - L*X)*qX/(2*DEA)
+        du = du + kX/DEA*np.hstack(((2*X - L)/2, (3*X**2 - L**2)/6)) @ C1a - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
     edi = u
@@ -451,13 +567,14 @@ def bar1ws(ex, ep, ed, eq=None, nep=None):
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
+    return es, edi, eci
 
 
 def bar2e(ex, ey, ep, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 2D bar element.
+    Compute the element stiffness matrix for a 2D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2e.html
 
     Parameters
     ----------
@@ -466,16 +583,37 @@ def bar2e(ex, ey, ep, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar2s : Normal force in the bar.
+
+    Examples
+    --------
+    A bar with EA = 125 and length 5, in the direction (0.6, 0.8):
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar2e([0, 3], [0, 4], [125, 1]))
+    [[  9.  12.  -9. -12.]
+     [ 12.  16. -12. -16.]
+     [ -9. -12.   9.  12.]
+     [-12. -16.  12.  16.]]
 
     History
     -------
@@ -485,42 +623,43 @@ def bar2e(ex, ey, ep, eq=None):
     E, A = ep
     DEA = E*A
 
-    qX = 0.
-    if not eq is None:
-        qX=eq[0]
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     Kle = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
 
-    fle = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-    
-    nxX=dx/L
-    nyX=dy/L
+    fle = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
     G = np.array([
-        [nxX, nyX,   0,   0],  
+        [nxX, nyX,   0,   0],
         [  0,   0, nxX, nyX]
     ])
-        
-    Ke = G.T @ Kle @ G   
+
+    Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute normal force in a 2D bar element.
+    Compute the normal force in a 2D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2s.html
 
     Parameters
     ----------
@@ -529,22 +668,44 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, ..., u4].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar2e : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar with EA = 125 and length 5. The second node moves 1 along the bar, so
+    N = 125/5*1:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar2s([0, 3], [0, 4], [125, 1], [0, 0, 0.6, 0.8]))
+    [[25.]
+     [25.]]
 
     History
     -------
@@ -553,49 +714,50 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
     """
     E, A = ep
     DEA = E*A
-  
-    qX = 0.
-    if not eq is None:  
-       qX = eq[0] 
-     
-    ne = 2
-    if nep != None: 
-       ne=nep
 
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
 
     G = np.array([
-        [nxX, nyX,   0,   0],  
+        [nxX, nyX,   0,   0],
         [  0,   0, nxX, nyX]
     ])
-   
-    a1 = G @ ed.reshape(4,1)
+
+    a1 = G @ np.reshape(ed, (4, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
- 
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
     edi = u
@@ -603,13 +765,14 @@ def bar2s(ex, ey, ep, ed, eq=None, nep=None):
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
+    return es, edi, eci
 
 
 def bar2ge(ex, ey, ep, QX):
     """
-    Compute the element stiffness matrix for a 2D bar element with additional axial force QX.
+    Compute the element stiffness matrix for a 2D bar with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2ge.html
 
     Parameters
     ----------
@@ -618,14 +781,31 @@ def bar2ge(ex, ey, ep, QX):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     QX : float
-        Additional axial force.
+        Axial force in the bar. Positive in tension.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
+
+    See Also
+    --------
+    bar2gs : Normal force and axial force in the bar.
+
+    Examples
+    --------
+    A horizontal bar with EA = 4 and length 2. The axial force 6 gives the bar
+    stiffness 6/2 in the y-direction:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar2ge([0, 2], [0, 0], [4, 1], 6))
+    [[ 2.  0. -2.  0.]
+     [ 0.  3.  0. -3.]
+     [-2.  0.  2.  0.]
+     [ 0. -3.  0.  3.]]
 
     History
     -------
@@ -635,28 +815,30 @@ def bar2ge(ex, ey, ep, QX):
     E, A = ep
     DEA = E*A
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
-    K0le = DEA/L*np.array([
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
+    K0 = DEA/L*np.array([
         [ 1,  0, -1,  0],
         [ 0,  0,  0,  0],
         [-1,  0,  1,  0],
         [ 0,  0,  0,  0]
-    ])          
+    ])
 
-    Ksle = QX/L*np.array([
+    Ks = QX/L*np.array([
         [ 0,  0,  0,  0],
         [ 0,  1,  0, -1],
         [ 0,  0,  0,  0],
         [ 0, -1,  0,  1]
     ])
 
-    Kle = K0le + Ksle
+    Kle = K0 + Ks
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -664,19 +846,21 @@ def bar2ge(ex, ey, ep, QX):
 
     G = np.array([
         [nxX, nyX,   0,   0],
-        [nxY, nyY,   0,   0],  
+        [nxY, nyY,   0,   0],
         [  0,   0, nxX, nyX],
         [  0,   0, nxY, nyY]
     ])
 
-    Ke = G.T @ Kle @ G   
+    Ke = G.T @ Kle @ G
 
     return Ke
 
 
 def bar2gs(ex, ey, ep, ed, nep=None):
     """
-    Compute normal force and axial force in a 2D bar element (bar2ge).
+    Compute the normal force and axial force in a 2D bar with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar2gs.html
 
     Parameters
     ----------
@@ -685,22 +869,41 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
+        Element displacements [u1, ..., u4].
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
-    QX : float
-        Axial force.
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
+    QX : ndarray
+        Axial force to use in bar2ge in the next iteration, shape (1,).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    bar2ge : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar with EA = 4 and length 2 that is 1 longer than before:
+
+    >>> import calfem.core as cfc
+    >>> es, QX = cfc.bar2gs([0, 2], [0, 0], [4, 1], [0, 0, 1, 0])
+    >>> print(es)
+    [[2.]
+     [2.]]
+    >>> print(QX)
+    [2.]
 
     History
     -------
@@ -709,17 +912,17 @@ def bar2gs(ex, ey, ep, ed, nep=None):
     """
     E, A = ep
     DEA = E*A
-  
-    ne=2
-    if nep != None: 
-       ne=nep
 
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -727,45 +930,46 @@ def bar2gs(ex, ey, ep, ed, nep=None):
 
     G = np.array([
         [nxX, nyX,   0,   0],
-        [nxY, nyY,   0,   0],  
+        [nxY, nyY,   0,   0],
         [  0,   0, nxX, nyX],
         [  0,   0, nxY, nyY]
     ])
-   
-    edl = G @ ed.reshape(4,1)
-    a1 = np.array([
-        edl[0],
-        edl[2]
-    ])
-      
+
+    edl = G @ np.reshape(ed, (4, 1))
+    a1 = edl[[0, 2]]
+
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
+    # Section forces
     N = DEA*du
     QX = N[0]
     es = N
-    edi=u
-    eci=X
+    edi = u
+    eci = X
 
     if nep is None:
         return es, QX
-    else:
-        return es, QX, edi, eci
+    return es, QX, edi, eci
 
 
 def bar3e(ex, ey, ez, ep, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 3D bar element.
+    Compute the element stiffness matrix for a 3D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar3e.html
 
     Parameters
     ----------
@@ -776,16 +980,38 @@ def bar3e(ex, ey, ez, ep, eq=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
-    eq : array_like, optional
-        Distributed load [qX].
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Bar stiffness matrix, shape (6, 6).
+        Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar3s : Normal force in the bar.
+
+    Examples
+    --------
+    A bar with EA = 27 and length 3, in the direction (1, 2, 2)/3. The part for the
+    first node:
+
+    >>> import calfem.core as cfc
+    >>> Ke = cfc.bar3e([0, 1], [0, 2], [0, 2], [27, 1])
+    >>> print(Ke[0:3, 0:3])
+    [[1. 2. 2.]
+     [2. 4. 4.]
+     [2. 4. 4.]]
 
     History
     -------
@@ -793,47 +1019,48 @@ def bar3e(ex, ey, ez, ep, eq=None):
                    O Dahlblom   2022-11-18 (Python version)
     """
     E, A = ep
-    DEA=E*A
+    DEA = E*A
 
-    qX=0.
-    if not eq is None:
-        qX=eq[0]
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
+
     Kle = DEA/L*np.array([
         [1, -1],
         [-1, 1]
     ])
 
-    fle = qX*L*np.array([1/2, 1/2]).reshape(2,1)
-    
-    nxX=dx/L
-    nyX=dy/L
-    nzX=dz/L
+    fle = qX*L*np.array([1/2, 1/2]).reshape(2, 1)
+
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
+    nzX = dz/L
     G = np.array([
-        [nxX, nyX, nzX,  0,   0,   0],  
+        [nxX, nyX, nzX,  0,   0,   0],
         [  0,   0,   0, nxX, nyX, nzX]
     ])
-        
-    Ke = G.T @ Kle @ G   
+
+    Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     """
-    Compute normal force in a 3D bar element.
+    Compute the normal force in a 3D bar.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/bar3s.html
 
     Parameters
     ----------
@@ -844,22 +1071,44 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     ep : array_like
-        Element properties [E, A], where E is Young's modulus and A is cross-sectional area.
+        Element properties [E, A], where E is Young's modulus and A is the
+        cross-sectional area.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
-    eq : array_like, optional
-        Distributed load [qX].
+        Element displacements [u1, ..., u6].
+    eq : float or array_like, optional
+        Distributed load qX along the bar, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the bar. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 1).
+        Normal force N in the evaluation points, shape (nep, 1). Positive in
+        tension.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Displacement u along the bar in the evaluation points, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    bar3e : Stiffness matrix of the bar.
+
+    Examples
+    --------
+    A bar with EA = 27 and length 3. The second node moves 3 along the bar, so
+    N = 27/3*3:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.bar3s([0, 1], [0, 2], [0, 2], [27, 1], [0, 0, 0, 1, 2, 2]))
+    [[27.]
+     [27.]]
 
     History
     -------
@@ -868,82 +1117,108 @@ def bar3s(ex, ey, ez, ep, ed, eq=None, nep=None):
     """
     E, A = ep
     DEA = E*A
-  
-    qX = 0.
-    if not eq is None:  
-       qX = eq[0] 
-     
-    ne = 2
-    if nep != None: 
-       ne = nep
 
+    qX = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
-    nzX  =dz/L
+    nzX = dz/L
 
     G = np.array([
-        [nxX, nyX, nzX,   0,   0,   0],  
+        [nxX, nyX, nzX,   0,   0,   0],
         [  0,   0,   0, nxX, nyX, nzX]
     ])
-   
-    a1 = G @ ed.reshape(6,1)
+
+    a1 = G @ np.reshape(ed, (6, 1))
 
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
+
     C1a = C1 @ a1
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-  
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
- 
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Section forces
     N = DEA*du
     es = N
-    edi=u
-    eci=X
+    edi = u
+    eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 def beam1e(ex, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D beam element.
+    Compute the element stiffness matrix for a 1D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1e.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I], where E is Young's modulus and I is moment of inertia.
-    eq : array_like, optional
-        Distributed load [qY].
+        Element properties [E, I], where E is Young's modulus and I is the moment of inertia.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Beam stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1s : Section forces in the beam.
+
+    Examples
+    --------
+    A beam with EI = 8 and length 2, so EI/L**3 = 1. The load 3 per unit length acts
+    downwards:
+
+    >>> import calfem.core as cfc
+    >>> Ke, fe = cfc.beam1e([0, 2], [8, 1], -3)
+    >>> print(Ke)
+    [[ 12.  12. -12.  12.]
+     [ 12.  16. -12.   8.]
+     [-12. -12.  12. -12.]
+     [ 12.   8. -12.  16.]]
+    >>> print(fe.T)
+    [[-3. -1. -3.  1.]]
 
     History
     -------
@@ -953,12 +1228,11 @@ def beam1e(ex, ep, eq=None):
     E, I = ep
     DEI = E*I
 
-    qY = 0.
-    if not eq is None:
-        qY = eq[0]
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
 
     Ke = DEI/L**3*np.array([
@@ -967,185 +1241,249 @@ def beam1e(ex, ep, eq=None):
         [-12, -6*L,  12, -6*L],
         [6*L,  2*L**2,  -6*L, 4*L**2]
     ])
- 
-    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4,1)
-  
+
+    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4, 1)
+
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam1s(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D beam element (beam1e).
+    Compute the section forces in a 1D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I], where E is Young's modulus and I is moment of inertia.
+        Element properties [E, I], where E is Young's modulus and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
-    eq : array_like, optional
-        Distributed loads [qy], local directions.
+        Element displacements [u1, u2, u3, u4], with v and the rotation in each node.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 2).
+        Section forces [V, M], one row for each evaluation point, shape (nep, 2).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Deflection v, one row for each evaluation point, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1e : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with length 2 and the load 12 per unit length downwards. First
+    V and M at the ends, then M at the ends and in the middle:
+
+    >>> import calfem.core as cfc
+    >>> es = cfc.beam1s([0, 2], [8, 1], [0, 0, 0, 0], -12)
+    >>> print(es)
+    [[-12.  -4.]
+     [ 12.  -4.]]
+    >>> es, edi, eci = cfc.beam1s([0, 2], [8, 1], [0, 0, 0, 0], -12, nep=3)
+    >>> print(es[:, 1])
+    [-4.  2. -4.]
 
     History
     -------
     LAST MODIFIED: O Dahlblom  2021-09-01
                    O Dahlblom  2022-10-25 (Python version)
     """
- 
     E, I = ep
     DEI = E*I
-  
-    qY=0.
-  
-    if not eq is None:  
-       qY = eq[0] 
-     
-    ne = 2
-    if nep != None: 
-       ne = nep
-     
+
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-       
-    a2 = ed.reshape(4,1)
-    
+
+    a2 = np.reshape(ed, (4, 1))
+
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
-    
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
+
     C2a = C2 @ a2
-    
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-#   dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
-   
+
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
+
     if DEI != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-#      dv = dv+(2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
-       d2v = d2v+(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v+(2*X - L*one)*qY/(2*DEI)
- 
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
+        d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEI)
+        d3v = d3v + (2*X - L)*qY/(2*DEI)
+
+    # Section forces
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((V, M), 1)
+    V = -DEI*d3v
+    es = np.hstack((V, M))
     edi = v
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 def beam1we(ex, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 1D beam element on elastic foundation.
+    Compute the element stiffness matrix for a 1D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1we.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I, kY], where E is Young's modulus, I is moment of inertia, and kY is transversal foundation stiffness.
-    eq : array_like, optional
-        Distributed load [qY].
+        Element properties [E, I, kY], where E is Young's modulus, I is the moment of
+        inertia and kY is the stiffness of the foundation per unit length.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
-        Beam stiffness matrix, shape (4, 4).
+        Element stiffness matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1ws : Section forces in the beam.
+
+    Examples
+    --------
+    The beam from beam1e on a foundation with stiffness 210 per unit length:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam1we([0, 2], [8, 1, 210]))
+    [[168.  56.  42. -14.]
+     [ 56.  32.  14.  -4.]
+     [ 42.  14. 168. -56.]
+     [-14.  -4. -56.  32.]]
 
     History
     -------
     LAST MODIFIED: O Dahlblom   2016-02-17
                    O Dahlblom   2022-10-18 (Python version)
     """
-    E, I, kY =ep
-    DEI = E*I;
+    E, I, kY = ep
+    DEI = E*I
 
-    qY = 0
-    if not eq is None:
-        qY = eq[0]
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
-    
+
     K0 = DEI/L**3*np.array([
         [12,  6*L,    -12,  6*L],
         [6*L, 4*L**2, -6*L, 2*L**2],
         [-12, -6*L,   12,   -6*L],
         [6*L, 2*L**2, -6*L, 4*L**2]
-    ])    
-         
+    ])
+
     Ks = kY*L/420*np.array([
         [156,   22*L,    54,   -13*L],
         [22*L,  4*L**2,  13*L, -3*L**2],
         [54,    13*L,    156,  -22*L],
         [-13*L, -3*L**2, -22*L, 4*L**2]
     ])
-   
-    Ke = K0+Ks
- 
-    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4,1)
+
+    Ke = K0 + Ks
+
+    fe = qY*np.array([L/2, L**2/12, L/2, -L**2/12]).reshape(4, 1)
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam1ws(ex, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 1D beam element on elastic foundation (beam1we).
+    Compute the section forces in a 1D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam1ws.html
 
     Parameters
     ----------
     ex : array_like
-        Element node coordinates [x1, x2].
+        Element node x-coordinates [x1, x2].
     ep : array_like
-        Element properties [E, I, kY], where E is Young's modulus, I is moment of inertia, and kY is transversal foundation stiffness.
+        Element properties [E, I, kY], where E is Young's modulus, I is the moment of
+        inertia and kY is the stiffness of the foundation per unit length.
     ed : array_like
-        Element displacement vector [u1, ..., u4].
-    eq : array_like, optional
-        Distributed loads [qy], local directions.
+        Element displacements [u1, u2, u3, u4], with v and the rotation in each node.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 2).
+        Section forces [V, M], one row for each evaluation point, shape (nep, 2).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 1), if nep is given.
+        Deflection v, one row for each evaluation point, shape (nep, 1), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam1we : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A beam that moves 1 without bending. The force 3*2 from the foundation is shared
+    by the two ends:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam1ws([0, 2], [8, 1, 3], [1, 0, 1, 0]))
+    [[-3. -1.]
+     [ 3. -1.]]
 
     History
     -------
@@ -1154,73 +1492,74 @@ def beam1ws(ex, ep, ed, eq=None, nep=None):
     """
     E, I, kY = ep
     DEI = E*I
-  
-    qY = 0.
-    
-    if not eq is None:  
-       qY = eq[0] 
-           
-    ne = 2
-    if nep != None: 
-        ne = nep
-  
+
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
+
+    ne = 2 if nep is None else nep
+
+    # Length
     x1, x2 = ex
-    dx = x2-x1
+    dx = x2 - x1
     L = abs(dx)
 
-    a2 = ed.reshape(4,1)  
-    
+    a2 = np.reshape(ed, (4, 1))
+
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
 
     C2a = C2 @ a2
-  
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
 
     if DEI != 0:
-       v = v - kY/DEI*np.concatenate((
-       (X**4 - 2*L*X**3 + L**2*X**2)/24,
-       (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
-       (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360, 
-       (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840), 1) @ C2a + \
-       (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-       d2v = d2v - kY/DEI*np.concatenate((
-       (6*X**2 - 6*L*X + L**2*one)/12, 
-       (10*X**3 - 9*L**2*X + 2*L**3*one)/60, 
-       (5*X**4 - 4*L**3*X + L**4*one)/60, 
-       (21*X**5 - 15*L**4*X + 4*L**5*one)/420),1) @ C2a + \
-       (6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v - kY/DEI*np.concatenate((
-       (2*X - L*one)/2,
-       (10*X**2 - 3*L**2)/20, 
-       (5*X**3 - L**3*one)/15,
-       (7*X**4 - L**4*one)/28), 1) @ C2a + \
-       (2*X - L*one)*qY/(2*DEI)
+        v = (v + qY/(24*DEI)*(X**4 - 2*L*X**3 + L**2*X**2)
+             - kY/DEI*np.hstack((
+                 (X**4 - 2*L*X**3 + L**2*X**2)/24,
+                 (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
+                 (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360,
+                 (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840)) @ C2a)
+        d2v = (d2v + qY/(12*DEI)*(6*X**2 - 6*L*X + L**2)
+               - kY/DEI*np.hstack((
+                   (6*X**2 - 6*L*X + L**2)/12,
+                   (10*X**3 - 9*L**2*X + 2*L**3)/60,
+                   (5*X**4 - 4*L**3*X + L**4)/60,
+                   (21*X**5 - 15*L**4*X + 4*L**5)/420)) @ C2a)
+        d3v = (d3v + qY/(2*DEI)*(2*X - L)
+               - kY/DEI*np.hstack((
+                   (2*X - L)/2,
+                   (10*X**2 - 3*L**2)/20,
+                   (5*X**3 - L**3)/15,
+                   (7*X**4 - L**4)/28)) @ C2a)
+
+    # Section forces
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((V, M), 1)
+    V = -DEI*d3v
+    es = np.hstack((V, M))
     edi = v
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
- 
+    return es, edi, eci
+
 
 def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
-    Compute the stiffness matrix (and optionally load vector) for a 2D beam element.
+    Compute the element stiffness matrix for a 2D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2e.html
 
     Parameters
     ----------
@@ -1229,16 +1568,35 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    See Also
+    --------
+    beam2s : Section forces in the beam.
+
+    Examples
+    --------
+    A horizontal beam with EA = EI = 8 and length 2, so EA/L = 4 and EI/L**3 = 1:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2e([0, 2], [0, 0], [8, 1, 1]))
+    [[  4.   0.   0.  -4.   0.   0.]
+     [  0.  12.  12.   0. -12.  12.]
+     [  0.  12.  16.   0. -12.   8.]
+     [ -4.   0.   0.   4.   0.   0.]
+     [  0. -12. -12.   0.  12. -12.]
+     [  0.  12.   8.   0. -12.  16.]]
 
     History
     -------
@@ -1248,18 +1606,16 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
     E, A, I = ep
     DEA = E*A
     DEI = E*I
-  
-    qX = 0.
-    qY = 0.
-    if not eq is None:
-        qX, qY = eq
 
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     Kle = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
         [    0.,  12*DEI/L**3,  6*DEI/L**2,     0., -12*DEI/L**3,  6*DEI/L**2],
@@ -1269,8 +1625,9 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
         [    0.,   6*DEI/L**2,     2*DEI/L,     0.,  -6*DEI/L**2,     4*DEI/L]
     ])
 
-    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6,1)
+    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6, 1)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1289,13 +1646,14 @@ def beam2e(ex: ArrayLike, ey: ArrayLike, ep: ArrayLike, eq: Optional[ArrayLike] 
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 2D beam element (beam2e).
+    Compute the section forces in a 2D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2s.html
 
     Parameters
     ----------
@@ -1304,22 +1662,45 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam2e : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with length 2 and the load 12 per unit length downwards. First
+    N, V and M at the ends, then M at the ends and in the middle:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 0, 0, 0]
+    >>> es = cfc.beam2s([0, 2], [0, 0], [8, 1, 1], ed, [0, -12])
+    >>> print(es)
+    [[  0. -12.  -4.]
+     [  0.  12.  -4.]]
+    >>> es, edi, eci = cfc.beam2s([0, 2], [0, 0], [8, 1, 1], ed, [0, -12], nep=3)
+    >>> print(es[:, 2])
+    [-4.  2. -4.]
 
     History
     -------
@@ -1329,22 +1710,19 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     E, A, I = ep
     DEA = E*A
     DEI = E*I
-  
-    qX = 0.
-    qY = 0.
-    if not eq is None:
-        qX, qY = eq
 
-    ne=2
-    if nep != None: 
-       ne=nep
-    
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1358,68 +1736,63 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-    if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-#   dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v=np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+    if DEA != 0:
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
     if DEI != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-#      dv = dv+(2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
-       d2v = d2v+(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v+(2*X - L*one)*qY/(2*DEI)
- 
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
+        d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEI)
+        d3v = d3v + (2*X - L)*qY/(2*DEI)
+
+    # Section forces
     N = DEA*du
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    V = -DEI*d3v
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
-  
+    return es, edi, eci
+
 
 def beam2we(ex, ey, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 2D beam element on elastic foundation.
+    Compute the element stiffness matrix for a 2D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2we.html
 
     Parameters
     ----------
@@ -1428,16 +1801,37 @@ def beam2we(ex, ey, ep, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is cross-sectional area, I is moment of inertia, kX is axial foundation stiffness, and kY is transversal foundation stiffness.
+        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is the
+        cross-sectional area, I is the moment of inertia, and kX and kY are the
+        stiffness of the foundation per unit length along and across the beam.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    See Also
+    --------
+    beam2ws : Section forces in the beam.
+
+    Examples
+    --------
+    The beam from beam2e on a foundation with stiffness 6 along and 210 across the
+    beam, per unit length:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2we([0, 2], [0, 0], [8, 1, 1, 6, 210]))
+    [[  8.   0.   0.  -2.   0.   0.]
+     [  0. 168.  56.   0.  42. -14.]
+     [  0.  56.  32.   0.  14.  -4.]
+     [ -2.   0.   0.   8.   0.   0.]
+     [  0.  42.  14.   0. 168. -56.]
+     [  0. -14.  -4.   0. -56.  32.]]
 
     History
     -------
@@ -1448,17 +1842,15 @@ def beam2we(ex, ey, ep, eq=None):
     DEA = E*A
     DEI = E*I
 
-    qX = 0
-    qY = 0
-    if not eq is None:
-        qX, qY = eq
+    qX, qY = (0.0, 0.0) if eq is None else eq
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
+
     K0 = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
         [    0.,  12*DEI/L**3,  6*DEI/L**2,     0., -12*DEI/L**3,  6*DEI/L**2],
@@ -1467,7 +1859,7 @@ def beam2we(ex, ey, ep, eq=None):
         [    0., -12*DEI/L**3, -6*DEI/L**2,     0.,  12*DEI/L**3, -6*DEI/L**2],
         [     0.,  6*DEI/L**2.,     2*DEI/L,     0.,  -6*DEI/L**2,     4*DEI/L]
     ])
-  
+
     Ks = L/420*np.array([
         [140*kX, 0,       0,          70*kX,  0,       0],
         [0,      156*kY,  22*kY*L,    0,      54*kY,  -13*kY*L],
@@ -1476,11 +1868,12 @@ def beam2we(ex, ey, ep, eq=None):
         [0,      54*kY,   13*kY*L,    0,      156*kY, -22*kY*L],
         [0,     -13*kY*L, -3*kY*L**2, 0,     -22*kY*L, 4*kY*L**2]
     ])
-   
-    Kle = K0+Ks
-    
-    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6,1)
 
+    Kle = K0 + Ks
+
+    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6, 1)
+
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1499,13 +1892,14 @@ def beam2we(ex, ey, ep, eq=None):
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 2D beam element on elastic foundation.
+    Compute the section forces in a 2D beam on elastic foundation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ws.html
 
     Parameters
     ----------
@@ -1514,22 +1908,42 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is cross-sectional area, I is moment of inertia, kX is axial foundation stiffness, and kY is transversal foundation stiffness.
+        Element properties [E, A, I, kX, kY], where E is Young's modulus, A is the
+        cross-sectional area, I is the moment of inertia, and kX and kY are the
+        stiffness of the foundation per unit length along and across the beam.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     eq : array_like, optional
-        Distributed loads [qX, qY], local directions.
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam2we : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A beam that moves 1 in the y-direction without bending. The force 3*2 from the
+    foundation is shared by the two ends:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 1, 0, 0, 1, 0]
+    >>> print(cfc.beam2ws([0, 2], [0, 0], [8, 1, 1, 0, 3], ed))
+    [[ 0. -3. -1.]
+     [ 0.  3. -1.]]
 
     History
     -------
@@ -1540,21 +1954,18 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    qX = 0
-    qY = 0
-    if not eq is None:
-        qX, qY = eq
+    qX, qY = (0.0, 0.0) if eq is None else eq
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
-   
-    ne = 2
-    if nep != None: 
-       ne = nep
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    ne = 2 if nep is None else nep
+
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1568,82 +1979,78 @@ def beam2ws(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
     if DEA != 0:
-       u = u +kX/DEA*np.concatenate(((X**2-L*X)/2, (X**3-L**2*X)/6),1) @ C1a-(X**2-L*X)*qX/(2*DEA)
-       du = du +kX/DEA*np.concatenate(((2*X-L)/2, (3*X**2-L**2)/6),1) @ C1a-(2*X-L)*qX/(2*DEA)
+        u = u + kX/DEA*np.hstack(((X**2 - L*X)/2, (X**3 - L**2*X)/6)) @ C1a - (X**2 - L*X)*qX/(2*DEA)
+        du = du + kX/DEA*np.hstack(((2*X - L)/2, (3*X**2 - L**2)/6)) @ C1a - (2*X - L)*qX/(2*DEA)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-#   dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
     if DEI != 0:
-       v = v - kY/DEI*np.concatenate((
-       (X**4 - 2*L*X**3 + L**2*X**2)/24,
-       (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
-       (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360, 
-       (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840), 1) @ C2a + \
-       (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-       d2v = d2v - kY/DEI*np.concatenate((
-       (6*X**2 - 6*L*X + L**2*one)/12, 
-       (10*X**3 - 9*L**2*X + 2*L**3*one)/60, 
-       (5*X**4 - 4*L**3*X + L**4*one)/60, 
-       (21*X**5 - 15*L**4*X + 4*L**5*one)/420),1) @ C2a + \
-       (6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v - kY/DEI*np.concatenate((
-       (2*X - L*one)/2,
-       (10*X**2 - 3*L**2)/20, 
-       (5*X**3 - L**3*one)/15,
-       (7*X**4 - L**4*one)/28), 1) @ C2a + \
-       (2*X - L*one)*qY/(2*DEI)
+        v = (v + qY/(24*DEI)*(X**4 - 2*L*X**3 + L**2*X**2)
+             - kY/DEI*np.hstack((
+                 (X**4 - 2*L*X**3 + L**2*X**2)/24,
+                 (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/120,
+                 (X**6 - 4*L**3*X**3 + 3*L**4*X**2)/360,
+                 (X**7 - 5*L**4*X**3 + 4*L**5*X**2)/840)) @ C2a)
+        d2v = (d2v + qY/(12*DEI)*(6*X**2 - 6*L*X + L**2)
+               - kY/DEI*np.hstack((
+                   (6*X**2 - 6*L*X + L**2)/12,
+                   (10*X**3 - 9*L**2*X + 2*L**3)/60,
+                   (5*X**4 - 4*L**3*X + L**4)/60,
+                   (21*X**5 - 15*L**4*X + 4*L**5)/420)) @ C2a)
+        d3v = (d3v + qY/(2*DEI)*(2*X - L)
+               - kY/DEI*np.hstack((
+                   (2*X - L)/2,
+                   (10*X**2 - 3*L**2)/20,
+                   (5*X**3 - L**3)/15,
+                   (7*X**4 - L**4)/28)) @ C2a)
 
+    # Section forces
     N = DEA*du
     M = DEI*d2v
-    V = -DEI*d3v 
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    V = -DEI*d3v
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
-  
+    return es, edi, eci
+
 
 def beam2ge(ex, ey, ep, QX, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 2D beam element with geometric nonlinearity.
+    Compute the element stiffness matrix for a 2D beam with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ge.html
 
     Parameters
     ----------
@@ -1652,18 +2059,43 @@ def beam2ge(ex, ey, ep, QX, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load [qY].
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2gs : Section forces in the beam.
+    beam2gxe : The same element with the exact solution.
+
+    Examples
+    --------
+    The beam from beam2e with a tensile force. The force makes the beam stiffer in
+    bending:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2ge([0, 2], [0, 0], [8, 1, 1], 60))
+    [[  4.   0.   0.  -4.   0.   0.]
+     [  0.  48.  18.   0. -48.  18.]
+     [  0.  18.  32.   0. -18.   4.]
+     [ -4.   0.   0.   4.   0.   0.]
+     [  0. -48. -18.   0.  48. -18.]
+     [  0.  18.   4.   0. -18.  32.]]
 
     History
     -------
@@ -1674,22 +2106,16 @@ def beam2ge(ex, ey, ep, QX, eq=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
-    K0le = np.array([
+    K0 = np.array([
         [ DEA/L,           0.,          0., -DEA/L,           0.,          0.],
         [    0.,  12*DEI/L**3,  6*DEI/L**2,     0., -12*DEI/L**3,  6*DEI/L**2],
         [    0.,   6*DEI/L**2,     4*DEI/L,     0.,  -6*DEI/L**2,     2*DEI/L],
@@ -1698,7 +2124,7 @@ def beam2ge(ex, ey, ep, QX, eq=None):
         [    0.,   6*DEI/L**2,     2*DEI/L,     0.,  -6*DEI/L**2,     4*DEI/L]
     ])
 
-    Ksle = QX/(30*L)*np.array([
+    Ks = QX/(30*L)*np.array([
         [   0.,   0.,     0.,   0.,   0.,     0.],
         [   0.,  36.,    3*L,   0., -36.,    3*L],
         [   0.,  3*L, 4*L**2,   0., -3*L,  -L**2],
@@ -1706,9 +2132,10 @@ def beam2ge(ex, ey, ep, QX, eq=None):
         [   0., -36.,   -3*L,   0.,  36.,   -3*L],
         [   0.,  3*L,  -L**2,   0., -3*L, 4*L**2]
     ])
-    
-    fle = qY*L*np.array([0, 1/2, L/12, 0, 1/2, -L/12]).reshape(6,1)
 
+    fle = qY*L*np.array([0, 1/2, L/12, 0, 1/2, -L/12]).reshape(6, 1)
+
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1722,19 +2149,20 @@ def beam2ge(ex, ey, ep, QX, eq=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    Kle = K0le+Ksle 
+    Kle = K0 + Ks
     Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     """
-    Calculate section forces in a 2D nonlinear beam element (beam2ge).
+    Compute the section forces in a 2D beam with geometric nonlinearity.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2gs.html
 
     Parameters
     ----------
@@ -1743,26 +2171,52 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load [qY].
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     QX : float
-        Axial force.
+        Axial force to use in the next iteration.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2ge : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with EA = 8 and length 2 that is 1 longer than before, with the
+    load 12 per unit length downwards:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 1, 0, 0]
+    >>> es, QX = cfc.beam2gs([0, 2], [0, 0], [8, 1, 1], ed, 4, -12)
+    >>> print(es)
+    [[  4. -12.  -4.]
+     [  4.  12.  -4.]]
+    >>> print(QX)
+    4.0
 
     History
     -------
@@ -1773,25 +2227,18 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
-    ne = 2
-    if nep != None: 
-       ne = nep
+    ne = 2 if nep is None else nep
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1805,73 +2252,80 @@ def beam2gs(ex, ey, ep, ed, QX, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
-    if DEI != 0:
-       v = v + QX/DEI*np.concatenate((zero, zero, (X**4-2*L*X**3+L**2*X**2)/12, (X**5-3*L**2*X**3+2*L**3*X**2)/20), 1) @ C2a + \
-       (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-       dv = dv + QX/DEI*np.concatenate((zero, zero, (2*X**3-3*L*X**2+L**2*X)/6, (5*X**4-9*L**2*X**2+4*L**3*X)/20), 1) @ C2a + \
-       (2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
-       d2v = d2v + QX/DEI*np.concatenate((zero, zero, (6*X**2-6*L*X+L**2*one)/6, (10*X**3-9*L**2*X+2*L**3*one)/10), 1) @ C2a + \
-       (6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-       d3v = d3v + QX/DEI*np.concatenate((zero, zero, (2*X-L*one), (30*X**2-9*L**2*one)/10), 1) @ C2a + \
-       (2*X - L*one)*qY/(2*DEI)
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
 
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    dv = np.hstack((zero, one, 2*X, 3*X**2)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
+    if DEI != 0:
+        v = (v + qY/(24*DEI)*(X**4 - 2*L*X**3 + L**2*X**2)
+             + QX/DEI*np.hstack((
+                 zero, zero,
+                 (X**4 - 2*L*X**3 + L**2*X**2)/12,
+                 (X**5 - 3*L**2*X**3 + 2*L**3*X**2)/20)) @ C2a)
+        dv = (dv + qY/(12*DEI)*(2*X**3 - 3*L*X**2 + L**2*X)
+              + QX/DEI*np.hstack((
+                  zero, zero,
+                  (2*X**3 - 3*L*X**2 + L**2*X)/6,
+                  (5*X**4 - 9*L**2*X**2 + 4*L**3*X)/20)) @ C2a)
+        d2v = (d2v + qY/(12*DEI)*(6*X**2 - 6*L*X + L**2)
+               + QX/DEI*np.hstack((
+                   zero, zero,
+                   (6*X**2 - 6*L*X + L**2)/6,
+                   (10*X**3 - 9*L**2*X + 2*L**3)/10)) @ C2a)
+        d3v = (d3v + qY/(2*DEI)*(2*X - L)
+               + QX/DEI*np.hstack((
+                   zero, zero,
+                   2*X - L,
+                   (30*X**2 - 9*L**2)/10)) @ C2a)
+
+    # Section forces
     QX = DEA*du.item(0)
     M = DEI*d2v
     V = -DEI*d3v
-    N=QX+dv*V
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    N = QX + dv*V
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
-    
+
     if nep is None:
         return es, QX
-    else:
-        return es, QX, edi, eci
+    return es, QX, edi, eci
 
 
 def beam2gxe(ex, ey, ep, QX, eq=None):
     """
-    Compute the element stiffness matrix (and optionally load vector) for a 2D beam element with geometric nonlinearity (exact solution).
+    Compute the element stiffness matrix for a 2D beam with geometric nonlinearity,
+    using the exact solution of the differential equation.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2gxe.html
 
     Parameters
     ----------
@@ -1880,18 +2334,42 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load.
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2gxs : Section forces in the beam.
+    beam2ge : The same element with an approximate solution.
+
+    Examples
+    --------
+    The rotational stiffness is 4*EI/L = 16 without axial force, and lower in
+    compression:
+
+    >>> import calfem.core as cfc
+    >>> Ke = cfc.beam2gxe([0, 2], [0, 0], [8, 1, 1], 0)
+    >>> print(Ke[2, 2])
+    16.0
+    >>> Ke = cfc.beam2gxe([0, 2], [0, 0], [8, 1, 1], -10)
+    >>> print(Ke[2, 2].round(2))
+    13.14
 
     History
     -------
@@ -1902,24 +2380,18 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
     eps = 1e-12
 
-    if QX < -eps*DEI/L**2: 
+    if QX < -eps*DEI/L**2:
         kL = np.sqrt(-QX/DEI)*L
         f1 = (kL/2)/np.tan(kL/2)
         f2 = kL**2/(12*(1-f1))
@@ -1939,16 +2411,17 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
         f1 = f2 = f3 = f4 = f5 = h = 1
 
     Kle = np.array([
-         [DEA/L,              0.,             0., -DEA/L, 0.,                          0.],
+        [ DEA/L,              0.,             0., -DEA/L,              0.,             0.],
         [    0.,  12*DEI*f5/L**3,  6*DEI*f2/L**2,     0., -12*DEI*f5/L**3,  6*DEI*f2/L**2],
         [    0.,   6*DEI*f2/L**2,     4*DEI*f3/L,     0.,  -6*DEI*f2/L**2,     2*DEI*f4/L],
         [-DEA/L,              0.,             0.,  DEA/L,              0.,             0.],
         [    0., -12*DEI*f5/L**3, -6*DEI*f2/L**2,     0.,  12*DEI*f5/L**3, -6*DEI*f2/L**2],
-            [0.,   6*DEI*f2/L**2,     2*DEI*f4/L,     0.,  -6*DEI*f2/L**2,     4*DEI*f3/L]
+        [    0.,   6*DEI*f2/L**2,     2*DEI*f4/L,     0.,  -6*DEI*f2/L**2,     4*DEI*f3/L]
     ])
 
-    fle = qY*L*np.array([0., 1/2., L*h/12, 0., 1/2., -L*h/12]).reshape(6,1)
+    fle = qY*L*np.array([0., 1/2., L*h/12, 0., 1/2., -L*h/12]).reshape(6, 1)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -1967,14 +2440,15 @@ def beam2gxe(ex, ey, ep, QX, eq=None):
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     """
+    Compute the section forces in a 2D beam with geometric nonlinearity, using the
+    exact solution of the differential equation.
 
-    Calculate section forces in a 2D nonlinear beam element (beam2gxe).
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2gxs.html
 
     Parameters
     ----------
@@ -1983,26 +2457,52 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I], where E is Young's modulus, A is cross-sectional area, and I is moment of inertia.
+        Element properties [E, A, I], where E is Young's modulus, A is the cross-sectional
+        area and I is the moment of inertia.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     QX : float
-        Axial force in the beam.
-    eq : array_like, optional
-        Distributed transverse load.
+        Axial force in the beam. Positive in tension.
+    eq : float or array_like, optional
+        Distributed load qY across the beam, force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 3).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     QX : float
-        Axial force.
+        Axial force to use in the next iteration.
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 2), if nep is given.
+        Local displacements [u, v], one row for each evaluation point, shape (nep, 2), if
+        nep is given.
     eci : ndarray, optional
         Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    Raises
+    ------
+    ValueError
+        If eq has more than one value.
+
+    See Also
+    --------
+    beam2gxe : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with EA = 8 and length 2 that is 1 longer than before, with the
+    load 12 per unit length downwards:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 1, 0, 0]
+    >>> es, QX = cfc.beam2gxs([0, 2], [0, 0], [8, 1, 1], ed, 4, -12)
+    >>> print(es.round(2))
+    [[  4.   -12.    -3.87]
+     [  4.    12.    -3.87]]
+    >>> print(QX)
+    4.0
 
     History
     -------
@@ -2013,25 +2513,18 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
 
-    if eq != None:
-        if np.size(eq) > 1:
-            error("eq should be a scalar !!!")
-            return
-        else:
-            qY = eq[0]
-    else:
-        qY = 0
+    qY = 0.0 if eq is None else _one_value(eq, "eq")
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
-    ne = 2
-    if nep != None: 
-       ne = nep
+    ne = 2 if nep is None else nep
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -2045,34 +2538,31 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
-    C1a = C1 @ a1
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
+        [   1,   0],
+        [-1/L, 1/L]
     ])
+    C1a = C1 @ a1
 
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+
+    a2 = edl[[1, 2, 4, 5]]
+
+    # Deflection v and its derivatives
     eps = 1e-12
 
     if QX < -eps*DEI/L**2:
+        # Compression
         k = np.sqrt(-QX/DEI)
         kL = k*L
         C2 = 1/(k*(-2*(1-np.cos(kL))+kL*np.sin(kL)))*np.array([
@@ -2080,19 +2570,20 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
             [-(k**2)*np.sin(kL), -k*(1-np.cos(kL)), (k**2)*np.sin(kL), -k*(1-np.cos(kL))],
             [-k*(1-np.cos(kL)), kL*np.cos(kL)-np.sin(kL),  k*(1-np.cos(kL)), np.sin(kL)-kL],
             [k*np.sin(kL), (kL*np.sin(kL)+np.cos(kL)-1), -k*np.sin(kL), (1-np.cos(kL))]
-        ]) 
+        ])
 
         C2a = C2 @ a2
-        v = np.concatenate((one,  X, np.cos(k*X), np.sin(k*X)), 1) @ C2a
-        dv = np.concatenate((zero, one, -k*np.sin(k*X), k*np.cos(k*X)), 1) @ C2a
-        d2v = np.concatenate((zero, zero, -k**2*np.cos(k*X), -k**2*np.sin(k*X)), 1) @ C2a
-        d3v = np.concatenate((zero, zero, k**3*np.sin(k*X), -k**3*np.cos(k*X)), 1) @ C2a
+        v = np.hstack((one, X, np.cos(k*X), np.sin(k*X))) @ C2a
+        dv = np.hstack((zero, one, -k*np.sin(k*X), k*np.cos(k*X))) @ C2a
+        d2v = np.hstack((zero, zero, -k**2*np.cos(k*X), -k**2*np.sin(k*X))) @ C2a
+        d3v = np.hstack((zero, zero, k**3*np.sin(k*X), -k**3*np.cos(k*X))) @ C2a
         if DEI != 0:
-          v = v+qY*L**4/(2*DEI)*((1+np.cos(kL))/(kL**3*np.sin(kL))*(-1+np.cos(k*X))+np.sin(k*X)/kL**3+X*(-1+X/L)/(kL**2*L))
-          dv = dv+qY*L**3/(2*DEI)*((1+np.cos(kL))/(kL**2*np.sin(kL))*(-np.sin(k*X))+np.cos(k*X)/kL**2+(-1+2*X/L)/kL**2)
-          d2v = d2v+qY*L**2/(2*DEI)*((1+np.cos(kL))/(kL*np.sin(kL))*(-np.cos(k*X))-np.sin(k*X)/kL+2/(kL**2)) 
-          d3v = d3v+qY*L/(2*DEI)*((1+np.cos(kL))/np.sin(kL)*(np.sin(k*X))-np.cos(k*X))
+            v = v + qY*L**4/(2*DEI)*((1+np.cos(kL))/(kL**3*np.sin(kL))*(-1+np.cos(k*X))+np.sin(k*X)/kL**3+X*(-1+X/L)/(kL**2*L))
+            dv = dv + qY*L**3/(2*DEI)*((1+np.cos(kL))/(kL**2*np.sin(kL))*(-np.sin(k*X))+np.cos(k*X)/kL**2+(-1+2*X/L)/kL**2)
+            d2v = d2v + qY*L**2/(2*DEI)*((1+np.cos(kL))/(kL*np.sin(kL))*(-np.cos(k*X))-np.sin(k*X)/kL+2/(kL**2))
+            d3v = d3v + qY*L/(2*DEI)*((1+np.cos(kL))/np.sin(kL)*(np.sin(k*X))-np.cos(k*X))
     elif QX > eps*DEI/L**2:
+        # Tension
         k = np.sqrt(QX/DEI)
         kL = k*L
         C2 = 1/(k*(-2*(1-np.cosh(kL))-kL*np.sinh(kL)))*np.array([
@@ -2100,52 +2591,56 @@ def beam2gxs(ex, ey, ep, ed, QX, eq=None, nep=None):
             [(k**2)*np.sinh(kL), -k*(1-np.cosh(kL)), -(k**2)*np.sinh(kL), -k*(1-np.cosh(kL))],
             [-k*(1-np.cosh(kL)), kL*np.cosh(kL)-np.sinh(kL),  k*(1-np.cosh(kL)), np.sinh(kL)-kL],
             [-k*np.sinh(kL), (-kL*np.sinh(kL)+np.cosh(kL)-1), k*np.sinh(kL), (1-np.cosh(kL))]
-        ]) 
+        ])
         C2a = C2 @ a2
-        v = np.concatenate((one,  X, np.cosh(k*X), np.sinh(k*X)), 1) @ C2a
-        dv = np.concatenate((zero, one, k*np.sinh(k*X), k*np.cosh(k*X)), 1) @ C2a
-        d2v = np.concatenate((zero, zero, k**2*np.cosh(k*X), k**2*np.sinh(k*X)), 1) @ C2a
-        d3v = np.concatenate((zero, zero, k**3*np.sinh(k*X), k**3*np.cosh(k*X)), 1) @ C2a
+        v = np.hstack((one, X, np.cosh(k*X), np.sinh(k*X))) @ C2a
+        dv = np.hstack((zero, one, k*np.sinh(k*X), k*np.cosh(k*X))) @ C2a
+        d2v = np.hstack((zero, zero, k**2*np.cosh(k*X), k**2*np.sinh(k*X))) @ C2a
+        d3v = np.hstack((zero, zero, k**3*np.sinh(k*X), k**3*np.cosh(k*X))) @ C2a
         if DEI != 0:
-          v = v+qY*L**4/(2*DEI)*((1+np.cosh(kL))/(kL**3*np.sinh(kL))*(-1+np.cosh(k*X))-np.sinh(k*X)/kL**3+X*(1-X/L)/(kL**2*L))
-          dv = dv+qY*L**3/(2*DEI)*((1+np.cosh(kL))/(kL**2*np.sinh(kL))*(np.sinh(k*X))-np.cosh(k*X)/kL**2+(1-2*X/L)/kL**2)
-          d2v = d2v+qY*L**2/(2*DEI)*((1+np.cosh(kL))/(kL*np.sinh(kL))*(np.cosh(k*X))-np.sinh(k*X)/kL-2/(kL**2)) 
-          d3v = d3v+qY*L/(2*DEI)*((1+np.cosh(kL))/np.sinh(kL)*(np.sinh(k*X))-np.cosh(k*X))
+            v = v + qY*L**4/(2*DEI)*((1+np.cosh(kL))/(kL**3*np.sinh(kL))*(-1+np.cosh(k*X))-np.sinh(k*X)/kL**3+X*(1-X/L)/(kL**2*L))
+            dv = dv + qY*L**3/(2*DEI)*((1+np.cosh(kL))/(kL**2*np.sinh(kL))*(np.sinh(k*X))-np.cosh(k*X)/kL**2+(1-2*X/L)/kL**2)
+            d2v = d2v + qY*L**2/(2*DEI)*((1+np.cosh(kL))/(kL*np.sinh(kL))*(np.cosh(k*X))-np.sinh(k*X)/kL-2/(kL**2))
+            d3v = d3v + qY*L/(2*DEI)*((1+np.cosh(kL))/np.sinh(kL)*(np.sinh(k*X))-np.cosh(k*X))
     else:
+        # No axial force, the same as beam2s
         C2 = np.array([
-            [1.,      0.,    0.,     0.],
-            [0.,      1.,    0.,     0.],
-            [-3/L**2, -2/L,  3/L**2, -1/L],
-            [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-        ]) 
+            [      1,       0,       0,       0],
+            [      0,       1,       0,       0],
+            [-3/L**2,    -2/L,  3/L**2,    -1/L],
+            [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+        ])
         C2a = C2 @ a2
-        v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-        dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-        d2v = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-        d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+        v = np.hstack((one, X, X**2, X**3)) @ C2a
+        dv = np.hstack((zero, one, 2*X, 3*X**2)) @ C2a
+        d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+        d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
         if DEI != 0:
-           v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
-           dv = dv+(2*X**3 -3*L*X**2 +L**2*X)*qY/(12*DEI)
-           d2v = d2v +(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEI)
-           d3v = d3v +(2*X - L*one)*qY/(2*DEI)
+            v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)
+            dv = dv + (2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)
+            d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEI)
+            d3v = d3v + (2*X - L)*qY/(2*DEI)
 
+    # Section forces
     QX = DEA*du.item(0)
     M = DEI*d2v
     V = -DEI*d3v
-    N=QX+dv*V
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v), 1)
+    N = QX + dv*V
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v))
     eci = X
-    
+
     if nep is None:
         return es, QX
-    else:
-        return es, QX, edi, eci
+    return es, QX, edi, eci
 
 
 def beam2te(ex, ey, ep, eq=None):
     """
-    Compute the stiffness matrix (and optionally load vector) for a 2D Timoshenko beam element.
+    Compute the element stiffness matrix for a 2D Timoshenko beam, which also deforms in
+    shear.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2te.html
 
     Parameters
     ----------
@@ -2154,17 +2649,37 @@ def beam2te(ex, ey, ep, eq=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, Gm, A, I, ks], where E is Young's modulus, Gm is shear modulus, 
-        A is cross-sectional area, I is moment of inertia, and ks is shear correction factor.
+        Element properties [E, G, A, I, ks], where E is Young's modulus, G is the shear
+        modulus, A is the cross-sectional area, I is the moment of inertia and ks
+        is the shear correction factor.
     eq : array_like, optional
-        Distributed loads in local directions [qX, qY].
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Element load vector, shape (6, 1), if eq is not None.
+        Element load vector, shape (6, 1), if eq is given.
+
+    See Also
+    --------
+    beam2ts : Section forces in the beam.
+
+    Examples
+    --------
+    The beam from beam2e with the shear stiffness G*A*ks = 24. It is softer than
+    in beam2e:
+
+    >>> import calfem.core as cfc
+    >>> print(cfc.beam2te([0, 2], [0, 0], [8, 24, 1, 1, 1]))
+    [[ 4.  0.  0. -4.  0.  0.]
+     [ 0.  6.  6.  0. -6.  6.]
+     [ 0.  6. 10.  0. -6.  2.]
+     [-4.  0.  0.  4.  0.  0.]
+     [ 0. -6. -6.  0.  6. -6.]
+     [ 0.  6.  2.  0. -6. 10.]]
 
     History
     -------
@@ -2175,22 +2690,19 @@ def beam2te(ex, ey, ep, eq=None):
     DEA = E*A
     DEI = E*I
     DGAks = Gm*A*ks
-  
-    qX = 0.
-    qY = 0.
-    if not eq is None:
-        qX, qY = eq
 
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
     m = (12*DEI)/(L**2*DGAks)
-    f1=1/(1+m)
-    f2=f1*(1+m/4)
-    f3=f1*(1-m/2)
-
+    f1 = 1/(1+m)
+    f2 = f1*(1+m/4)
+    f3 = f1*(1-m/2)
 
     Kle = np.array([
         [ DEA/L,              0.,             0., -DEA/L,              0.,              0.],
@@ -2201,8 +2713,9 @@ def beam2te(ex, ey, ep, eq=None):
         [    0.,   6*DEI*f1/L**2,     2*DEI*f3/L,     0.,   -6*DEI*f1/L**2,     4*DEI*f2/L]
     ])
 
-    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6,1)
+    fle = L*np.array([qX/2, qY/2, qY*L/12, qX/2, qY/2, -qY*L/12]).reshape(6, 1)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -2221,13 +2734,14 @@ def beam2te(ex, ey, ep, eq=None):
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
-    
+    return Ke, fe
+
 
 def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     """
-    Compute section forces in a 2D Timoshenko beam element (beam2te).
+    Compute the section forces in a 2D Timoshenko beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ts.html
 
     Parameters
     ----------
@@ -2236,26 +2750,47 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, G, A, I, ks], where E is Young's modulus, G is shear modulus,
-        A is cross-sectional area, I is moment of inertia, and ks is shear correction factor.
+        Element properties [E, G, A, I, ks], where E is Young's modulus, G is the shear
+        modulus, A is the cross-sectional area, I is the moment of inertia and ks
+        is the shear correction factor.
     ed : array_like
-        Element displacement vector [u1, ..., u6].
+        Element displacements [u1, ..., u6], with the x- and y-displacement and the
+        rotation in each node.
     eq : array_like, optional
-        Distributed loads in local directions [qx, qy].
+        Distributed loads [qX, qY] along and across the beam, in local directions,
+        force per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces in local directions at evaluation points, shape (nep, 3).
-        Each row contains [N, V, M] (normal force, shear force, moment).
+        Section forces [N, V, M], one row for each evaluation point, shape (nep, 3).
     edi : ndarray, optional
-        Element displacements in local directions at evaluation points, shape (nep, 3), if nep is given.
-        Each row contains [u, v, theta]. Note: For Timoshenko beam element, the rotation of the 
-        cross section is not equal to dv/dx.
+        Local displacements [u, v] and rotation of the cross-section, one row for
+        each evaluation point, shape (nep, 3), if nep is given. The rotation is not
+        equal to dv/dx, since the beam also deforms in shear.
     eci : ndarray, optional
-        Local x-coordinates of the evaluation points, shape (nep, 1), if nep is given.
+        Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam2te : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A clamped beam with length 2 and the load 12 per unit length downwards. The
+    deflection in the middle is 0.0625 from bending and 0.25 from shear:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 0, 0, 0]
+    >>> es, edi, eci = cfc.beam2ts([0, 2], [0, 0], [8, 24, 1, 1, 1], ed, [0, -12], nep=3)
+    >>> print(es)
+    [[  0. -12.  -4.]
+     [  0.   0.   2.]
+     [  0.  12.  -4.]]
+    >>> print(edi[1, 1])
+    -0.3125
 
     History
     -------
@@ -2266,23 +2801,20 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     DEA = E*A
     DEI = E*I
     DGAks = Gm*A*ks
-    alpha=DEI/DGAks
-  
-    qX = 0.
-    qY = 0.
-    if not eq is None:
-        qX, qY = eq
+    alpha = DEI/DGAks
 
-    ne=2
-    if nep != None: 
-       ne=nep
-    
+    qX, qY = (0.0, 0.0) if eq is None else eq
+
+    ne = 2 if nep is None else nep
+
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
-    dx = x2-x1
-    dy = y2-y1
-    L = np.sqrt(dx*dx+dy*dy)
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
+    # Transformation from global to local directions
     nxX = dx/L
     nyX = dy/L
     nxY = -dy/L
@@ -2296,68 +2828,65 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
         [  0,   0,   0,   0,   0,   1]
     ])
 
-    edl = G @ ed.reshape(6,1)
+    edl = G @ np.reshape(ed, (6, 1))
 
-    a1 = np.array([
-        edl[0],
-        edl[3]
-    ])
+    a1 = edl[[0, 3]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[2],
-        edl[4],
-        edl[5]
-    ])
+    a2 = edl[[1, 2, 4, 5]]
     C2 = 1/(L**2+12*alpha)*np.array([
         [L**2+12*alpha,             0.,         0.,           0.],
         [  -12*alpha/L,   L**2+6*alpha, 12*alpha/L,     -6*alpha],
         [          -3., -2*L-6*alpha/L,         3., -L+6*alpha/L],
         [          2/L,             1.,       -2/L,           1.]
-    ]) 
+    ])
     C2a = C2 @ a2
 
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
     if DEA != 0:
-       u = u -(X**2-L*X)*qX/(2*DEA)
-       du = du -(2*X-L)*qX/(2*DEA)
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    dv = np.concatenate((zero,  one, 2*X, 3*X**2), 1) @ C2a
-    theta = np.concatenate((zero, one, 2*X, 3*X**2+6*alpha), 1) @ C2a
-    dtheta=np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    dv = np.hstack((zero, one, 2*X, 3*X**2)) @ C2a
+    theta = np.hstack((zero, one, 2*X, 3*X**2+6*alpha)) @ C2a
+    dtheta = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
     if DEI != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)+(-X**2/2+L*X/2)*qY/DGAks
-       dv = dv+(2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)+(-X+L/2)*qY/DGAks
-       theta = theta+(2*X**3-3*L*X**2+L**2*X)*qY/(12*DEI)
-       dtheta = dtheta+(6*X**2-6*L*X+L**2)*qY/(12*DEI)
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEI)+(-X**2/2+L*X/2)*qY/DGAks
+        dv = dv + (2*X**3 - 3*L*X**2 + L**2*X)*qY/(12*DEI)+(-X+L/2)*qY/DGAks
+        theta = theta + (2*X**3-3*L*X**2+L**2*X)*qY/(12*DEI)
+        dtheta = dtheta + (6*X**2-6*L*X+L**2)*qY/(12*DEI)
 
+    # Section forces
     N = DEA*du
     M = DEI*dtheta
-    V = DGAks*(dv-theta) 
-    es = np.concatenate((N, V, M), 1)
-    edi = np.concatenate((u, v, theta), 1)
+    V = DGAks*(dv-theta)
+    es = np.hstack((N, V, M))
+    edi = np.hstack((u, v, theta))
     eci = X
 
     if nep is None:
         return es
-    else:
-        return es, edi, eci
-  
+    return es, edi, eci
+
 
 def beam2de(ex, ey, ep):
     """
-    Calculate the stiffness matrix Ke, mass matrix Me, and optionally damping matrix Ce for a 2D elastic Bernoulli beam element.
+    Compute the element stiffness, mass and damping matrices for a 2D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2de.html
 
     Parameters
     ----------
@@ -2366,9 +2895,9 @@ def beam2de(ex, ey, ep):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, m, (a, b)], where E is Young's modulus, A is cross-sectional area,
-        I is moment of inertia, m is mass per unit length, and a, b are optional damping coefficients
-        where Ce = a*Me + b*Ke.
+        Element properties [E, A, I, m] or [E, A, I, m, a, b], where E is Young's modulus,
+        A is the cross-sectional area, I is the moment of inertia, m is the mass
+        per unit length, and a and b give the damping Ce = a*Me + b*Ke.
 
     Returns
     -------
@@ -2377,58 +2906,84 @@ def beam2de(ex, ey, ep):
     Me : ndarray
         Element mass matrix, shape (6, 6).
     Ce : ndarray, optional
-        Element damping matrix, shape (6, 6), if damping coefficients are provided.
+        Element damping matrix, shape (6, 6), if ep has a and b.
+
+    Raises
+    ------
+    ValueError
+        If ep does not have 4 or 6 values.
+
+    See Also
+    --------
+    beam2ds : Forces at the ends of the beam.
+
+    Examples
+    --------
+    The mass matrix of a beam with length 2 and mass 210 per unit length:
+
+    >>> import calfem.core as cfc
+    >>> Ke, Me = cfc.beam2de([0, 2], [0, 0], [8, 1, 1, 210])
+    >>> print(Me)
+    [[140.   0.   0.  70.   0.   0.]
+     [  0. 156.  44.   0.  54. -26.]
+     [  0.  44.  16.   0.  26. -12.]
+     [ 70.   0.   0. 140.   0.   0.]
+     [  0.  54.  26.   0. 156. -44.]
+     [  0. -26. -12.   0. -44.  16.]]
 
     History
     -------
     LAST MODIFIED: K Persson    1995-08-23
                    O Dahlblom   2022-12-08 (Python version)
     """
-    b = np.array([
-        [ex[1]-ex[0]],
-        [ey[1]-ey[0]]
-    ])
-    L = np.sqrt(b.T @ b).item(0)
-    n = np.array(b/L).reshape(2,)
-
-    a = 0
-    b = 0
     if np.size(ep) == 4:
         E, A, I, m = ep
+        a, b = 0.0, 0.0
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
+    else:
+        raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
 
-    print ("E, A, I, m, a, b, L")    
-    print (E, A, I, m, a, b, L) 
-
+    # Length and direction of the element
+    x1, x2 = ex
+    y1, y2 = ey
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
     Kle = np.array([
-        [E*A/L, 0,           0,         -E*A/L, 0,           0],
-        [0,     12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
-        [0,     6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
-        [-E*A/L, 0,           0,          E*A/L, 0,           0],
-        [0,    -12*E*I/L**3, -6*E*I/L**2, 0,     12*E*I/L**3, -6*E*I/L**2],
-        [0,     6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
+        [ E*A/L,            0,           0, -E*A/L,            0,           0],
+        [     0,  12*E*I/L**3,  6*E*I/L**2,      0, -12*E*I/L**3,  6*E*I/L**2],
+        [     0,   6*E*I/L**2,     4*E*I/L,      0,  -6*E*I/L**2,     2*E*I/L],
+        [-E*A/L,            0,           0,  E*A/L,            0,           0],
+        [     0, -12*E*I/L**3, -6*E*I/L**2,      0,  12*E*I/L**3, -6*E*I/L**2],
+        [     0,   6*E*I/L**2,     2*E*I/L,      0,  -6*E*I/L**2,     4*E*I/L]
     ])
 
     Mle = m*L/420*np.array([
-        [140, 0,    0,      70,  0,    0],
-        [0,   156,  22*L,   0,   54,  -13*L],
-        [0,   22*L, 4*L**2, 0,   13*L, -3*L**2],
-        [70,  0,    0,      140, 0,    0],
-        [0,   54,   13*L,   0,   156, -22*L],
-        [0,  -13*L, -3*L**2, 0,  -22*L, 4*L**2]
+        [140,     0,       0,  70,     0,       0],
+        [  0,   156,    22*L,   0,    54,   -13*L],
+        [  0,  22*L,  4*L**2,   0,  13*L, -3*L**2],
+        [ 70,     0,       0, 140,     0,       0],
+        [  0,    54,    13*L,   0,   156,   -22*L],
+        [  0, -13*L, -3*L**2,   0, -22*L,  4*L**2]
     ])
 
-    Cle = a*Mle+b*Kle
+    # Rayleigh damping
+    Cle = a*Mle + b*Kle
 
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
+    nxY = -dy/L
+    nyY = dx/L
     G = np.array([
-        [n[0], n[1], 0, 0,    0,    0],
-        [-n[1], n[0], 0, 0,    0,    0],
-        [0,    0,    1, 0,    0,    0],
-        [0,    0,    0, n[0], n[1], 0],
-        [0,    0,    0, -n[1], n[0], 0],
-        [0,    0,    0, 0,    0,    1]
+        [nxX, nyX,   0,   0,   0,   0],
+        [nxY, nyY,   0,   0,   0,   0],
+        [  0,   0,   1,   0,   0,   0],
+        [  0,   0,   0, nxX, nyX,   0],
+        [  0,   0,   0, nxY, nyY,   0],
+        [  0,   0,   0,   0,   0,   1]
     ])
 
     Ke = G.T @ Kle @ G
@@ -2437,13 +2992,14 @@ def beam2de(ex, ey, ep):
 
     if np.size(ep) == 4:
         return Ke, Me
-    elif np.size(ep) == 6:
-        return Ke, Me, Ce
+    return Ke, Me, Ce
 
 
 def beam2ds(ex, ey, ep, ed, ev, ea):
     """
-    Calculate element forces for multiple identical 2D Bernoulli beam elements in dynamic analysis.
+    Compute the forces at the ends of a 2D beam in dynamic analysis.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam2ds.html
 
     Parameters
     ----------
@@ -2452,91 +3008,113 @@ def beam2ds(ex, ey, ep, ed, ev, ea):
     ey : array_like
         Element node y-coordinates [y1, y2].
     ep : array_like
-        Element properties [E, A, I, m, (a, b)], where E is Young's modulus, A is cross-sectional area,
-        I is moment of inertia, m is mass per unit length, and a, b are optional damping coefficients
-        where Ce = a*Me + b*Ke.
+        Element properties [E, A, I, m] or [E, A, I, m, a, b], where E is Young's modulus,
+        A is the cross-sectional area, I is the moment of inertia, m is the mass
+        per unit length, and a and b give the damping Ce = a*Me + b*Ke.
     ed : array_like
-        Element displacement matrix.
+        Element displacements [u1, ..., u6], or one such row for each time step.
     ev : array_like
-        Element velocity matrix.
+        Element velocities, same shape as ed.
     ea : array_like
-        Element acceleration matrix.
+        Element accelerations, same shape as ed.
 
     Returns
     -------
     es : ndarray
-        Element forces in local directions, shape (nie, 6).
-        Each row contains [-N1, -V1, -M1, N2, V2, M2].
+        Forces [-N1, -V1, -M1, N2, V2, M2] in local directions, one row for each
+        time step, shape (nt, 6).
+
+    Raises
+    ------
+    ValueError
+        If ep does not have 4 or 6 values.
+
+    See Also
+    --------
+    beam2de : Stiffness, mass and damping matrices of the beam.
+
+    Examples
+    --------
+    A beam with length 2 and mass 3 per unit length has the acceleration 1 in the
+    y-direction. The ends share the force 3*2*1:
+
+    >>> import calfem.core as cfc
+    >>> ed = ev = [0, 0, 0, 0, 0, 0]
+    >>> ea = [0, 1, 0, 0, 1, 0]
+    >>> print(cfc.beam2ds([0, 2], [0, 0], [8, 1, 1, 3], ed, ev, ea))
+    [[ 0.  3.  1.  0.  3. -1.]]
 
     History
     -------
     LAST MODIFIED: K Persson    1995-08-23
                    O Dahlblom   2022-12-08 (Python version)
     """
-    b = np.array([
-        [ex[1]-ex[0]],
-        [ey[1]-ey[0]]
-    ])
-    L = np.sqrt(b.T @ b).item(0)
-    n = np.array(b/L).reshape(2,)
-
-    a = 0
-    b = 0
     if np.size(ep) == 4:
         E, A, I, m = ep
+        a, b = 0.0, 0.0
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
+    else:
+        raise ValueError("ep must have 4 or 6 values, but has %d" % np.size(ep))
+
+    # Length and direction of the element
+    x1, x2 = ex
+    y1, y2 = ey
+    dx = x2 - x1
+    dy = y2 - y1
+    L = np.sqrt(dx**2 + dy**2)
 
     Kle = np.array([
-        [E*A/L, 0,           0,         -E*A/L, 0,           0],
-        [0,     12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
-        [0,     6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
-        [-E*A/L, 0,           0,          E*A/L, 0,           0],
-        [0,    -12*E*I/L**3, -6*E*I/L**2, 0,     12*E*I/L**3, -6*E*I/L**2],
-        [0,     6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
+        [ E*A/L,            0,           0, -E*A/L,            0,           0],
+        [     0,  12*E*I/L**3,  6*E*I/L**2,      0, -12*E*I/L**3,  6*E*I/L**2],
+        [     0,   6*E*I/L**2,     4*E*I/L,      0,  -6*E*I/L**2,     2*E*I/L],
+        [-E*A/L,            0,           0,  E*A/L,            0,           0],
+        [     0, -12*E*I/L**3, -6*E*I/L**2,      0,  12*E*I/L**3, -6*E*I/L**2],
+        [     0,   6*E*I/L**2,     2*E*I/L,      0,  -6*E*I/L**2,     4*E*I/L]
     ])
 
     Mle = m*L/420*np.array([
-        [140, 0,    0,      70,  0,    0],
-        [0,   156,  22*L,   0,   54,  -13*L],
-        [0,   22*L, 4*L**2, 0,   13*L, -3*L**2],
-        [70,  0,    0,      140, 0,    0],
-        [0,   54,   13*L,   0,   156, -22*L],
-        [0,  -13*L, -3*L**2, 0,  -22*L, 4*L**2]
+        [140,     0,       0,  70,     0,       0],
+        [  0,   156,    22*L,   0,    54,   -13*L],
+        [  0,  22*L,  4*L**2,   0,  13*L, -3*L**2],
+        [ 70,     0,       0, 140,     0,       0],
+        [  0,    54,    13*L,   0,   156,   -22*L],
+        [  0, -13*L, -3*L**2,   0, -22*L,  4*L**2]
     ])
 
-    Cle = a*Mle+b*Kle
+    # Rayleigh damping
+    Cle = a*Mle + b*Kle
 
+    # Transformation from global to local directions
+    nxX = dx/L
+    nyX = dy/L
+    nxY = -dy/L
+    nyY = dx/L
     G = np.array([
-        [n[0], n[1], 0, 0,    0,    0],
-        [-n[1], n[0], 0, 0,    0,    0],
-        [0,    0,    1, 0,    0,    0],
-        [0,    0,    0, n[0], n[1], 0],
-        [0,    0,    0, -n[1], n[0], 0],
-        [0,    0,    0, 0,    0,    1]
+        [nxX, nyX,   0,   0,   0,   0],
+        [nxY, nyY,   0,   0,   0,   0],
+        [  0,   0,   1,   0,   0,   0],
+        [  0,   0,   0, nxX, nyX,   0],
+        [  0,   0,   0, nxY, nyY,   0],
+        [  0,   0,   0,   0,   0,   1]
     ])
 
-    nie, ned = ed.shape
-    es = np.array(np.zeros((nie, 6)))
-    for i in range(nie):
-       d = ed[i,:].reshape(6,1)
-       v = ev[i,:].reshape(6,1)
-       a = ea[i,:].reshape(6,1)
-       es[i,:] = (Kle @ G @ d + Cle @ G @ v + Mle @ G @ a).T
+    ed = np.atleast_2d(np.asarray(ed, dtype=float))
+    ev = np.atleast_2d(np.asarray(ev, dtype=float))
+    ea = np.atleast_2d(np.asarray(ea, dtype=float))
 
-#   [nie,ned]=size(ed);
-#   for i=1:nie
-#        d=ed(i,:)';
-#        v=ev(i,:)';
-#        a=ea(i,:)';
-#        es(i,:)=(Kle*G*d+Cle*G*v+Mle*G*a)';
+    es = np.zeros((len(ed), 6))
+    for i in range(len(ed)):
+        es[i] = Kle @ G @ ed[i] + Cle @ G @ ev[i] + Mle @ G @ ea[i]
 
     return es
 
 
 def beam3e(ex, ey, ez, eo, ep, eq=None):
     """
-    Calculate the stiffness matrix (and optionally load vector) for a 3D elastic Bernoulli beam element.
+    Compute the element stiffness matrix for a 3D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam3e.html
 
     Parameters
     ----------
@@ -2547,46 +3125,64 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     eo : array_like
-        Orientation of local z-axis [xz, yz, zz].
+        Global vector [xz, yz, zz] in the direction of the local z-axis. Only the
+        part perpendicular to the beam is used.
     ep : array_like
-        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is shear modulus,
-        A is cross-sectional area, Iy is moment of inertia about local y-axis, 
-        Iz is moment of inertia about local z-axis, and Kv is Saint-Venant's torsion constant.
+        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is the
+        shear modulus, A is the cross-sectional area, Iy and Iz are the moments of
+        inertia about the local y- and z-axis, and Kv is Saint-Venant's torsion
+        constant.
     eq : array_like, optional
-        Distributed loads in local directions [qX, qY, qZ, qW].
+        Distributed loads [qX, qY, qZ, qW] in local directions, force per unit
+        length. qW is the torque per unit length.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (12, 12).
     fe : ndarray, optional
-        Element load vector, shape (12, 1), if eq is not None.
+        Element load vector, shape (12, 1), if eq is given.
+
+    See Also
+    --------
+    beam3s : Section forces in the beam.
+
+    Examples
+    --------
+    A beam along the x-axis with length 2. The part for the first node, with
+    stiffness for tension, bending in two directions, and torsion:
+
+    >>> import calfem.core as cfc
+    >>> Ke = cfc.beam3e([0, 2], [0, 0], [0, 0], [0, 0, 1], [8, 4, 1, 1, 2, 1])
+    >>> print(Ke[0:6, 0:6])
+    [[  4.   0.   0.   0.   0.   0.]
+     [  0.  24.   0.   0.   0.  24.]
+     [  0.   0.  12.   0. -12.   0.]
+     [  0.   0.   0.   2.   0.   0.]
+     [  0.   0. -12.   0.  16.   0.]
+     [  0.  24.   0.   0.   0.  32.]]
 
     History
     -------
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-21 (Python version)
     """
-    E, Gs, A, Iy, Iz, Kv = ep
-    DEA = E*A 
+    E, Gm, A, Iy, Iz, Kv = ep
+    DEA = E*A
     DEIz = E*Iz
     DEIy = E*Iy
-    DGK = Gs*Kv
+    DGK = Gm*Kv
 
-    qX = 0.
-    qY = 0.
-    qZ = 0.
-    qW = 0.
-    if not eq is None:
-        qX, qY, qZ, qW = eq
+    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else eq
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
 
     a = DEA/L
     b = 12*DEIz/L**3
@@ -2598,72 +3194,51 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     h = 2*DEIz/L
 
     Kle = np.array([
-        [a, 0, 0, 0, 0,   0,  -a, 0, 0, 0, 0,   0],
-        [0, b, 0, 0, 0,   c,   0, -b, 0, 0, 0,   c],
-        [0, 0, d, 0, -e,   0,   0, 0, -d, 0, -e,   0],
-        [0, 0, 0, f, 0,   0,   0, 0, 0, -f, 0,   0],
-        [0, 0, -e, 0, 2*g, 0,   0, 0, e, 0, g,   0],
-        [0, c, 0, 0, 0,   2*h, 0, -c, 0, 0, 0,   h],
-        [-a, 0, 0, 0, 0,   0,   a, 0, 0, 0, 0,   0],
-        [0, -b, 0, 0, 0,  -c,   0, b, 0, 0, 0,  -c],
-        [0, 0, -d, 0, e,   0,   0, 0, d, 0, e,   0],
-        [0, 0, 0, -f, 0,   0,   0, 0, 0, f, 0,   0],
-        [0, 0, -e, 0, g,   0,   0, 0, e, 0, 2*g, 0],
-        [0, c, 0, 0, 0,   h,   0, -c, 0, 0, 0,   2*h]
+        [  a,   0,   0,   0,   0,   0,  -a,   0,   0,   0,   0,   0],
+        [  0,   b,   0,   0,   0,   c,   0,  -b,   0,   0,   0,   c],
+        [  0,   0,   d,   0,  -e,   0,   0,   0,  -d,   0,  -e,   0],
+        [  0,   0,   0,   f,   0,   0,   0,   0,   0,  -f,   0,   0],
+        [  0,   0,  -e,   0, 2*g,   0,   0,   0,   e,   0,   g,   0],
+        [  0,   c,   0,   0,   0, 2*h,   0,  -c,   0,   0,   0,   h],
+        [ -a,   0,   0,   0,   0,   0,   a,   0,   0,   0,   0,   0],
+        [  0,  -b,   0,   0,   0,  -c,   0,   b,   0,   0,   0,  -c],
+        [  0,   0,  -d,   0,   e,   0,   0,   0,   d,   0,   e,   0],
+        [  0,   0,   0,  -f,   0,   0,   0,   0,   0,   f,   0,   0],
+        [  0,   0,  -e,   0,   g,   0,   0,   0,   e,   0, 2*g,   0],
+        [  0,   c,   0,   0,   0,   h,   0,  -c,   0,   0,   0, 2*h]
     ])
 
     fle = L/2*np.array([qX, qY, qZ, qW, -qZ*L/6, qY*L/6,
-                     qX, qY, qZ, qW, qZ*L/6, -qY*L/6]).reshape(12,1)
+                     qX, qY, qZ, qW, qZ*L/6, -qY*L/6]).reshape(12, 1)
 
+    # Local directions: n1 along the element, n2 perpendicular to n1 and eo
+    eo = np.asarray(eo, dtype=float).reshape(3)
     n1 = np.array([dx, dy, dz])/L
-    
-    lc = np.sqrt(eo @ eo.T)
-    eo1= np.array(eo/lc)
-    n2a = np.cross(eo1,n1)
-    n2al = np.sqrt(n2a @ n2a.T)
-    n2=n2a/n2al
-    
-    n3 = np.cross(n1,n2)
-    
-    G = np.array([
-        [n1[0], n1[1], n1[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n2[0], n2[1], n2[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n3[0], n3[1], n3[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n1[0], n1[1], n1[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n2[0], n2[1], n2[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n3[0], n3[1], n3[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n1[0], n1[1], n1[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n2[0], n2[1], n2[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n3[0], n3[1], n3[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n1[0], n1[1], n1[2]],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n2[0], n2[1], n2[2]],
-        [0,     0,     0,     0,     0,     0,
-            0,     0,     0,     n3[0], n3[1], n3[2]]
-    ])
+    n2 = np.cross(eo, n1)
+    n2 = n2/np.sqrt(n2 @ n2)
+    n3 = np.cross(n1, n2)
+
+    # Transformation from global to local directions, for the displacements and
+    # rotations in each node
+    G = np.zeros((12, 12))
+    for i in (0, 3, 6, 9):
+        G[i, i:i+3] = n1
+        G[i+1, i:i+3] = n2
+        G[i+2, i:i+3] = n3
 
     Ke = G.T @ Kle @ G
     fe = G.T @ fle
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     """
-    Calculate the variation of section forces and displacements along a 3D beam element.
+    Compute the section forces in a 3D beam.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/beam3s.html
 
     Parameters
     ----------
@@ -2674,119 +3249,105 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     ez : array_like
         Element node z-coordinates [z1, z2].
     eo : array_like
-        Orientation of local z-axis [xz, yz, zz].
+        Global vector [xz, yz, zz] in the direction of the local z-axis. Only the
+        part perpendicular to the beam is used.
     ep : array_like
-        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is shear modulus,
-        A is cross-sectional area, Iy is moment of inertia about local y-axis, 
-        Iz is moment of inertia about local z-axis, and Kv is Saint-Venant's torsion constant.
+        Element properties [E, G, A, Iy, Iz, Kv], where E is Young's modulus, G is the
+        shear modulus, A is the cross-sectional area, Iy and Iz are the moments of
+        inertia about the local y- and z-axis, and Kv is Saint-Venant's torsion
+        constant.
     ed : array_like
-        Element displacement vector [u1, ..., u12].
+        Element displacements [u1, ..., u12], with three displacements and three
+        rotations in each node.
     eq : array_like, optional
-        Distributed loads in local directions [qX, qY, qZ, qW].
+        Distributed loads [qX, qY, qZ, qW] in local directions, force per unit
+        length. qW is the torque per unit length.
     nep : int, optional
-        Number of evaluation points (default is 2).
+        Number of evaluation points along the beam. Only the ends if left out.
 
     Returns
     -------
     es : ndarray
-        Section forces at evaluation points, shape (nep, 6).
-        Each row contains [N, Vy, Vz, T, My, Mz] (normal force, shear forces, torque, moments).
+        Section forces [N, Vy, Vz, T, My, Mz], one row for each evaluation point,
+        shape (nep, 6).
     edi : ndarray, optional
-        Element displacements at evaluation points, shape (nep, 4), if nep is given.
-        Each row contains [u, v, w, phi] (displacements and rotation).
+        Local displacements [u, v, w] and rotation around the beam, one row for
+        each evaluation point, shape (nep, 4), if nep is given.
     eci : ndarray, optional
-        Local x-coordinates of the evaluation points, shape (nep, 1), if nep is given.
+        Evaluation points on the local x-axis, shape (nep, 1), if nep is given.
+
+    See Also
+    --------
+    beam3e : Stiffness matrix of the beam.
+
+    Examples
+    --------
+    A beam along the x-axis with length 2, where the second node moves 1 along the
+    beam and rotates 1 around it, so N = EA/L = 4 and T = G*Kv/L = 2. The loads 12
+    per unit length act against the local y- and z-axis:
+
+    >>> import calfem.core as cfc
+    >>> ed = [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0]
+    >>> es = cfc.beam3s([0, 2], [0, 0], [0, 0], [0, 0, 1], [8, 4, 1, 1, 2, 1], ed, [0, -12, -12, 0])
+    >>> print(es)
+    [[  4. -12. -12.   2.   4.  -4.]
+     [  4.  12.  12.   2.   4.  -4.]]
 
     History
     -------
     LAST MODIFIED: O Dahlblom   2015-10-19
                    O Dahlblom   2022-11-23 (Python version)
     """
-    E, Gs, A, Iy, Iz, Kv = ep
-    DEA = E*A 
+    E, Gm, A, Iy, Iz, Kv = ep
+    DEA = E*A
     DEIz = E*Iz
     DEIy = E*Iy
-    DGK = Gs*Kv
+    DGK = Gm*Kv
 
-    qX = 0.
-    qY = 0.
-    qZ = 0.
-    qW = 0.
-    if not eq is None:
-        qX, qY, qZ, qW = eq
+    qX, qY, qZ, qW = (0.0, 0.0, 0.0, 0.0) if eq is None else eq
 
-    ne = 2
-    if nep != None:
-        ne = nep
+    ne = 2 if nep is None else nep
 
+    # Length and direction of the element
     x1, x2 = ex
     y1, y2 = ey
     z1, z2 = ez
-    dx = x2-x1
-    dy = y2-y1
-    dz = z2-z1
-    L = np.sqrt(dx*dx+dy*dy+dz*dz)
+    dx = x2 - x1
+    dy = y2 - y1
+    dz = z2 - z1
+    L = np.sqrt(dx**2 + dy**2 + dz**2)
+
+    # Local directions: n1 along the element, n2 perpendicular to n1 and eo
+    eo = np.asarray(eo, dtype=float).reshape(3)
     n1 = np.array([dx, dy, dz])/L
-    
-    lc = np.sqrt(eo @ eo.T)
-    eo1= np.array(eo/lc)
-    n2a = np.cross(eo1,n1)
-    n2al = np.sqrt(n2a @ n2a.T)
-    n2=n2a/n2al
-    
-    n3 = np.cross(n1,n2)
-        
-    G = np.array([
-        [n1[0], n1[1], n1[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n2[0], n2[1], n2[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [n3[0], n3[1], n3[2], 0,     0,     0,
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n1[0], n1[1], n1[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n2[0], n2[1], n2[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     n3[0], n3[1], n3[2],
-            0,     0,     0,     0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n1[0], n1[1], n1[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n2[0], n2[1], n2[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,
-            n3[0], n3[1], n3[2], 0,     0,     0],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n1[0], n1[1], n1[2]],
-        [0,     0,     0,     0,     0,     0,     0,
-            0,     0,     n2[0], n2[1], n2[2]],
-        [0,     0,     0,     0,     0,     0,
-            0,     0,     0,     n3[0], n3[1], n3[2]]
-    ])
+    n2 = np.cross(eo, n1)
+    n2 = n2/np.sqrt(n2 @ n2)
+    n3 = np.cross(n1, n2)
 
-    edl = G @ ed.reshape(12,1)
+    # Transformation from global to local directions, for the displacements and
+    # rotations in each node
+    G = np.zeros((12, 12))
+    for i in (0, 3, 6, 9):
+        G[i, i:i+3] = n1
+        G[i+1, i:i+3] = n2
+        G[i+2, i:i+3] = n3
 
-    a1 = np.array([
-        edl[0],
-        edl[6]
-    ])
+    edl = G @ np.reshape(ed, (12, 1))
+
+    a1 = edl[[0, 6]]
     C1 = np.array([
-        [1.,      0.],
-        [-1/L,   1/L]
-    ]) 
+        [   1,   0],
+        [-1/L, 1/L]
+    ])
     C1a = C1 @ a1
 
-    a2 = np.array([
-        edl[1],
-        edl[5],
-        edl[7],
-        edl[11]
-    ])
+    a2 = edl[[1, 5, 7, 11]]
     C2 = np.array([
-        [1.,      0.,    0.,     0.],
-        [0.,      1.,    0.,     0.],
-        [-3/L**2, -2/L,  3/L**2, -1/L],
-        [2/L**3,  1/L**2, -2/L**3, 1/L**2]
-    ]) 
+        [      1,       0,       0,       0],
+        [      0,       1,       0,       0],
+        [-3/L**2,    -2/L,  3/L**2,    -1/L],
+        [ 2/L**3,  1/L**2, -2/L**3,  1/L**2]
+    ])
     C2a = C2 @ a2
 
     a3 = np.array([
@@ -2797,1743 +3358,1687 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, nep=None):
     ])
     C3 = C2
     C3a = C3 @ a3
-  
-    a4 = np.array([
-        edl[3],
-        edl[9]
-    ])
+
+    a4 = edl[[3, 9]]
     C4 = C1
     C4a = C4 @ a4
-  
-    X = np.linspace(0., L, ne).reshape(ne,1)
-    zero = np.zeros(ne).reshape(ne,1)    
-    one = np.ones(ne).reshape(ne,1)
-  
-    u = np.concatenate((one,  X), 1) @ C1a
-    du = np.concatenate((zero,  one), 1) @ C1a
-    if DEA != 0:
-       u = u-(X**2-L*X)*qX/(2*DEA)
-       du = du-(2*X-L)*qX/(2*DEA)
 
-    v = np.concatenate((one,  X, X**2, X**3), 1) @ C2a
-    d2v=np.concatenate((zero, zero, 2*one, 6*X), 1) @ C2a
-    d3v = np.concatenate((zero, zero, zero, 6*one), 1) @ C2a
+    # Points along the element
+    X = np.linspace(0, L, ne).reshape(ne, 1)
+    zero = np.zeros((ne, 1))
+    one = np.ones((ne, 1))
+
+    # Axial displacement u and its derivative
+    u = np.hstack((one, X)) @ C1a
+    du = np.hstack((zero, one)) @ C1a
+    if DEA != 0:
+        u = u - (X**2 - L*X)*qX/(2*DEA)
+        du = du - (2*X - L)*qX/(2*DEA)
+
+    # Deflection v and its derivatives
+    v = np.hstack((one, X, X**2, X**3)) @ C2a
+    d2v = np.hstack((zero, zero, 2*one, 6*X)) @ C2a
+    d3v = np.hstack((zero, zero, zero, 6*one)) @ C2a
     if DEIz != 0:
-       v = v+(X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEIz)
-       d2v = d2v+(6*X**2 - 6*L*X + L**2*one)*qY/(12*DEIz)
-       d3v = d3v+(2*X - L*one)*qY/(2*DEIz)
- 
-    w = np.concatenate((one,  X, X**2, X**3), 1) @ C3a
-    d2w = np.concatenate((zero, zero, 2*one, 6*X), 1) @ C3a
-    d3w = np.concatenate((zero, zero, zero, 6*one), 1) @ C3a
+        v = v + (X**4 - 2*L*X**3 + L**2*X**2)*qY/(24*DEIz)
+        d2v = d2v + (6*X**2 - 6*L*X + L**2)*qY/(12*DEIz)
+        d3v = d3v + (2*X - L)*qY/(2*DEIz)
+
+    # Deflection w and its derivatives
+    w = np.hstack((one, X, X**2, X**3)) @ C3a
+    d2w = np.hstack((zero, zero, 2*one, 6*X)) @ C3a
+    d3w = np.hstack((zero, zero, zero, 6*one)) @ C3a
     if DEIy != 0:
-       w = w+(X**4 - 2*L*X**3 + L**2*X**2)*qZ/(24*DEIy)
-       d2w = d2w+(6*X**2 - 6*L*X + L**2*one)*qZ/(12*DEIy)
-       d3w = d3w+(2*X - L*one)*qZ/(2*DEIy)
- 
-    fi = np.concatenate((one,  X), 1) @ C4a
-    dfi = np.concatenate((zero,  one), 1) @ C4a
+        w = w + (X**4 - 2*L*X**3 + L**2*X**2)*qZ/(24*DEIy)
+        d2w = d2w + (6*X**2 - 6*L*X + L**2)*qZ/(12*DEIy)
+        d3w = d3w + (2*X - L)*qZ/(2*DEIy)
+
+    # Rotation fi around the element and its derivative
+    fi = np.hstack((one, X)) @ C4a
+    dfi = np.hstack((zero, one)) @ C4a
     if DGK != 0:
-       fi = fi-(X**2-L*X)*qW/(2*DGK)
-       dfi = dfi-(2*X-L)*qW/(2*DGK)
+        fi = fi - (X**2 - L*X)*qW/(2*DGK)
+        dfi = dfi - (2*X - L)*qW/(2*DGK)
+
+    # Section forces
     N = DEA*du
     Mz = DEIz*d2v
-    Vy = -DEIz*d3v 
+    Vy = -DEIz*d3v
     My = -DEIy*d2w
     Vz = -DEIy*d3w
     T = DGK*dfi
-    es = np.concatenate((N, Vy, Vz, T, My, Mz), 1)
-    edi = np.concatenate((u, v, w, fi), 1)
+    es = np.hstack((N, Vy, Vz, T, My, Mz))
+    edi = np.hstack((u, v, w, fi))
     eci = X
 
     if nep is None:
         return es
+    return es, edi, eci
+
+
+_DETJ_ERROR = ("ex, ey: detJ is not positive. Number the nodes counterclockwise (in 3D: bottom "
+               "face first, then the top face), and check that the element is not too distorted")
+
+
+_AREA_ERROR = ("ex, ey: the area is not positive. Number the nodes counterclockwise, and "
+               "check that the element is not too distorted")
+
+
+def gauss_points(ir, dim):
+    """
+    Return the Gauss points and weights for a line, a square or a cube with side 2.
+
+    The points come in the same order as the rows in es, et and eci from the element
+    functions: xsi varies fastest, then eta, then zet. The exception is a cube with
+    ir = 2, where the points have the same order as the nodes of the 8 node element.
+
+    Parameters
+    ----------
+    ir : int
+        Number of Gauss points in each direction: 1, 2 or 3.
+    dim : int
+        1 for a line, 2 for a square and 3 for a cube.
+
+    Returns
+    -------
+    points : ndarray
+        One row per Gauss point: [xsi, w], [xsi, eta, w] or [xsi, eta, zet, w], where
+        w is the weight.
+
+    Raises
+    ------
+    ValueError
+        If ir or dim is not 1, 2 or 3.
+
+    See Also
+    --------
+    shape2i4 : Shape functions of a 4 node element.
+    shape2i8 : Shape functions of an 8 node element.
+    shape3i8 : Shape functions of an 8 node solid element.
+
+    Examples
+    --------
+    The integral of xsi**2 from -1 to 1 is 2/3:
+
+    >>> import calfem.core as cfc
+    >>> total = 0
+    >>> for xsi, w in cfc.gauss_points(2, dim=1):
+    ...     total += xsi**2 * w
+    >>> print(total.round(3))
+    0.667
+
+    The points of a square:
+
+    >>> print(cfc.gauss_points(2, dim=2).round(3))
+    [[-0.577 -0.577  1.   ]
+     [ 0.577 -0.577  1.   ]
+     [-0.577  0.577  1.   ]
+     [ 0.577  0.577  1.   ]]
+    """
+    if ir == 1:
+        x = [0.0]
+        w = [2.0]
+    elif ir == 2:
+        x = [-1/np.sqrt(3), 1/np.sqrt(3)]
+        w = [1.0, 1.0]
+    elif ir == 3:
+        x = [-np.sqrt(3/5), 0.0, np.sqrt(3/5)]
+        w = [5/9, 8/9, 5/9]
     else:
-        return es, edi, eci
- 
+        raise ValueError("ir must be 1, 2 or 3, but is %s" % ir)
+
+    n = len(x)
+
+    if dim == 1:
+        return np.array([[x[i], w[i]] for i in range(n)])
+
+    if dim == 2:
+        # xsi varies fastest, then eta
+        return np.array([[x[i], x[j], w[i]*w[j]] for j in range(n) for i in range(n)])
+
+    if dim != 3:
+        raise ValueError("dim must be 1, 2 or 3, but is %s" % dim)
+
+    if ir == 2:
+        # The same order as the nodes of the 8 node element
+        g = x[1]
+        return np.array([
+            [-g, -g, -g, 1.0], [g, -g, -g, 1.0], [g, g, -g, 1.0], [-g, g, -g, 1.0],
+            [-g, -g,  g, 1.0], [g, -g,  g, 1.0], [g, g,  g, 1.0], [-g, g,  g, 1.0]
+        ])
+
+    # xsi varies fastest, then eta, then zet
+    return np.array([[x[i], x[j], x[k], w[i]*w[j]*w[k]]
+                     for k in range(n) for j in range(n) for i in range(n)])
+
+
+def shape2i4(xsi, eta):
+    """
+    Return the shape functions of a 4 node isoparametric element in one point.
+
+    The element functions flw2i4e and plani4e use the same shape functions.
+
+    Parameters
+    ----------
+    xsi, eta : float
+        Coordinates of the point, from -1 to 1. The nodes are in (-1, -1), (1, -1),
+        (1, 1) and (-1, 1).
+
+    Returns
+    -------
+    N : ndarray
+        Shape functions [[N1, N2, N3, N4]], shape (1, 4).
+    dNr : ndarray
+        Derivatives of N with respect to xsi in the first row and eta in the second,
+        shape (2, 4).
+
+    See Also
+    --------
+    gauss_points : Points and weights for the integration.
+    flw2i4e : Heat flow element with these shape functions.
+    plani4e : Plane stress and plane strain element with these shape functions.
+
+    Examples
+    --------
+    In the middle of the element all nodes have the same weight:
+
+    >>> import calfem.core as cfc
+    >>> N, dNr = cfc.shape2i4(0, 0)
+    >>> print(N)
+    [[0.25 0.25 0.25 0.25]]
+    >>> print(dNr)
+    [[-0.25  0.25  0.25 -0.25]
+     [-0.25 -0.25  0.25  0.25]]
+
+    The point has the coordinates N @ coords in an element with side 2:
+
+    >>> print(N @ [[0, 0], [2, 0], [2, 2], [0, 2]])
+    [[1. 1.]]
+    """
+    N = np.array([[
+        (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+        (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+    ]])/4
+    dNr = np.array([
+        [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+        [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+    ])/4
+
+    return N, dNr
+
+
+def shape2i8(xsi, eta):
+    """
+    Return the shape functions of an 8 node isoparametric element in one point.
+
+    The element function flw2i8e uses the same shape functions.
+
+    Parameters
+    ----------
+    xsi, eta : float
+        Coordinates of the point, from -1 to 1. Nodes 1-4 are in the corners (-1, -1),
+        (1, -1), (1, 1) and (-1, 1). Nodes 5-8 are in the middle of the sides 1-2, 2-3,
+        3-4 and 4-1.
+
+    Returns
+    -------
+    N : ndarray
+        Shape functions [[N1, N2, ..., N8]], shape (1, 8).
+    dNr : ndarray
+        Derivatives of N with respect to xsi in the first row and eta in the second,
+        shape (2, 8).
+
+    See Also
+    --------
+    gauss_points : Points and weights for the integration.
+    flw2i8e : Heat flow element with these shape functions.
+
+    Examples
+    --------
+    In the middle of the element the shape functions of the corners are negative. The
+    sum is still 1:
+
+    >>> import calfem.core as cfc
+    >>> N, dNr = cfc.shape2i8(0, 0)
+    >>> print(N)
+    [[-0.25 -0.25 -0.25 -0.25  0.5   0.5   0.5   0.5 ]]
+    """
+    N = np.array([[
+        -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
+        -(1+xsi)*(1-eta)*(1-xsi+eta)/4,
+        -(1+xsi)*(1+eta)*(1-xsi-eta)/4,
+        -(1-xsi)*(1+eta)*(1+xsi-eta)/4,
+        (1-xsi**2)*(1-eta)/2,
+        (1+xsi)*(1-eta**2)/2,
+        (1-xsi**2)*(1+eta)/2,
+        (1-xsi)*(1-eta**2)/2
+    ]])
+    dNr = np.array([
+        [(1-eta)*(2*xsi+eta)/4, (1-eta)*(2*xsi-eta)/4,
+         (1+eta)*(2*xsi+eta)/4, (1+eta)*(2*xsi-eta)/4,
+         -xsi*(1-eta), (1-eta**2)/2, -xsi*(1+eta), -(1-eta**2)/2],
+        [(1-xsi)*(2*eta+xsi)/4, (1+xsi)*(2*eta-xsi)/4,
+         (1+xsi)*(2*eta+xsi)/4, (1-xsi)*(2*eta-xsi)/4,
+         -(1-xsi**2)/2, -eta*(1+xsi), (1-xsi**2)/2, -eta*(1-xsi)]
+    ])
+
+    return N, dNr
+
+
+def shape3i8(xsi, eta, zet):
+    """
+    Return the shape functions of an 8 node isoparametric solid element in one point.
+
+    The element functions flw3i8e and soli8e use the same shape functions.
+
+    Parameters
+    ----------
+    xsi, eta, zet : float
+        Coordinates of the point, from -1 to 1. Nodes 1-4 are in the corners (-1, -1),
+        (1, -1), (1, 1) and (-1, 1) of the bottom face, zet = -1. Nodes 5-8 are above
+        them in the top face, zet = 1.
+
+    Returns
+    -------
+    N : ndarray
+        Shape functions [[N1, N2, ..., N8]], shape (1, 8).
+    dNr : ndarray
+        Derivatives of N with respect to xsi, eta and zet, one row each, shape (3, 8).
+
+    See Also
+    --------
+    gauss_points : Points and weights for the integration.
+    flw3i8e : Heat flow element with these shape functions.
+    soli8e : Solid element with these shape functions.
+
+    Examples
+    --------
+    In the middle of the bottom face only its four nodes have a weight:
+
+    >>> import calfem.core as cfc
+    >>> N, dNr = cfc.shape3i8(0, 0, -1)
+    >>> print(N)
+    [[0.25 0.25 0.25 0.25 0.   0.   0.   0.  ]]
+    """
+    N = np.array([[
+        (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+        (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+        (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+        (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+    ]])/8
+    dNr = np.array([
+        [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+         -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+        [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+         -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+        [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+          (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+    ])/8
+
+    return N, dNr
+
+
+def _plane_D(D, ptype):
+    """
+    Return the 3x3 constitutive matrix for sigx, sigy and tauxy.
+
+    A larger D also contains sigz. It is reduced with sigz = 0 for plane stress
+    (ptype=1) and epsz = 0 for plane strain (ptype=2).
+    """
+    if ptype not in (1, 2):
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
+
+    D = np.asarray(D, dtype=float)
+    if len(D) == 3:
+        return D
+
+    xy = np.ix_([0, 1, 3], [0, 1, 3])
+    if ptype == 1:
+        C = np.linalg.inv(D)
+        return np.linalg.inv(C[xy])
+    return D[xy]
+
 
 def flw2te(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for a triangular field element.
+    Compute the element conductivity matrix for a triangular heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2te.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3].
-    ep : array_like
-        Element properties [t], where t is the element thickness.
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    eq : float, optional
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element 'stiffness' matrix, shape (3, 3).
-    fe : ndarray
-        Element load vector, shape (3, 1).
+        Element conductivity matrix, shape (3, 3).
+    fe : ndarray, optional
+        Element load vector, shape (3, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or eq has
+        more than one value.
+
+    See Also
+    --------
+    flw2ts : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    A triangle with area 0.5 and thickness 1. Each node gets a third of the heat 6*0.5:
+
+    >>> import calfem.core as cfc
+    >>> D = [[2, 0], [0, 2]]
+    >>> Ke, fe = cfc.flw2te([0, 1, 0], [0, 0, 1], 1, D, 6)
+    >>> print(Ke)
+    [[ 2. -1. -1.]
+     [-1.  1.  0.]
+     [-1.  0.  1.]]
+    >>> print(fe.T)
+    [[1. 1. 1.]]
     """
-    t = ep[0]
-    if eq is None:
-        eq = 0.
+    t = np.atleast_1d(ep)[0]
+    D = np.asarray(D)
 
-    exm = np.asmatrix(ex)
-    eym = np.asmatrix(ey)
-    C = np.asmatrix(np.hstack([np.ones((3, 1)), exm.T, eym.T]))
-    B = np.matrix([
-        [0., 1., 0.],
-        [0., 0., 1.]
-    ])*C.I
+    x1, x2, x3 = np.asarray(ex).reshape(-1)
+    y1, y2, y3 = np.asarray(ey).reshape(-1)
+
+    # T at the nodes from T = c1 + c2*x + c3*y
+    C = np.array([
+        [1, x1, y1],
+        [1, x2, y2],
+        [1, x3, y3]
+    ])
+
+    # Area of the triangle
     A = 0.5*np.linalg.det(C)
+    if A <= 0:
+        raise ValueError(_AREA_ERROR)
 
-    Ke = B.T*D*B*t*A
-    fe = np.matrix([[1., 1., 1.]]).T*eq*A*t/3
+    # Derivatives with respect to x and y
+    B = np.array([
+        [0, 1, 0],
+        [0, 0, 1]
+    ]) @ np.linalg.inv(C)
 
-    if eq == 0.:
+    Ke = B.T @ D @ B * t*A
+
+    if eq is None:
         return Ke
-    else:
-        return Ke, fe
+
+    q = _one_value(eq, "eq")
+    fe = q*t*A/3 * np.ones((3, 1))
+
+    return Ke, fe
+
+
+def _element_rows(ex, ey, ed, n_nodes, n_dofs):
+    """
+    Return ex, ey and ed as arrays with one row per element.
+
+    The shape of ex decides. If ex is [x1, x2, ...] the input is one element. If
+    ex has one row per element, ey and ed must have the same number of rows.
+
+    Parameters
+    ----------
+    ex, ey : array_like
+        Element node coordinates, shape (n_nodes,) or (nel, n_nodes).
+    ed : array_like
+        Element nodal values, shape (n_dofs,) or (nel, n_dofs).
+    n_nodes : int
+        Number of nodes in the element.
+    n_dofs : int
+        Number of dofs in the element.
+
+    Returns
+    -------
+    ex, ey, ed : ndarray
+        Arrays with shape (nel, n_nodes), (nel, n_nodes) and (nel, n_dofs).
+    """
+    ex = np.atleast_2d(np.asarray(ex, dtype=float))
+    ey = np.asarray(ey, dtype=float)
+    ed = np.asarray(ed, dtype=float)
+
+    if ex.ndim != 2 or ex.shape[1] != n_nodes:
+        raise ValueError(
+            "ex must have shape (%d,) for one element or (nel, %d) for several "
+            "elements, but has shape %s" % (n_nodes, n_nodes, ex.shape))
+
+    nel = ex.shape[0]
+
+    # For one element ey and ed can also be 1D arrays or columns
+
+    if nel == 1 and ey.size == n_nodes:
+        ey = ey.reshape(1, n_nodes)
+    if nel == 1 and ed.size == n_dofs:
+        ed = ed.reshape(1, n_dofs)
+
+    if ey.shape != (nel, n_nodes):
+        raise ValueError(
+            "ex describes %d element(s), so ey must have shape %s, but has shape %s"
+            % (nel, (nel, n_nodes), ey.shape))
+    if ed.shape != (nel, n_dofs):
+        raise ValueError(
+            "ex describes %d element(s), so ed must have shape %s, but has shape %s"
+            % (nel, (nel, n_dofs), ed.shape))
+
+    return ex, ey, ed
 
 
 def flw2ts(ex, ey, D, ed):
     """
-    Compute flows or corresponding quantities in the triangular field element.
+    Compute the heat flow and temperature gradient in a triangular heat flow element.
+
+    The shape of ex decides if the input is one or several elements.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2ts.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], or one such row per element.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3].
+        Element node y-coordinates [y1, y2, y3], or one such row per element.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, u2, u3], one row per element.
+        Temperatures in the nodes [T1, T2, T3], or one such row per element.
 
     Returns
     -------
     es : ndarray
-        Element flows, shape (n_elem, 2) or (2,) for single element.
+        Heat flow [qx, qy] per unit area, one row per element, shape (nel, 2).
     et : ndarray
-        Element gradients, shape (n_elem, 2) or (2,) for single element.
+        Temperature gradient [dT/dx, dT/dy], one row per element, shape (nel, 2).
+
+    See Also
+    --------
+    flw2te : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y and the conductivity is 2:
+
+    >>> import calfem.core as cfc
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et = cfc.flw2ts([0, 1, 0], [0, 0, 1], D, [0, 1, 3])
+    >>> print(et)
+    [[1. 3.]]
+    >>> print(es)
+    [[-2. -6.]]
     """
+    ex, ey, ed = _element_rows(ex, ey, ed, 3, 3)
+    D = np.asarray(D)
 
-    if len(ex.shape) > 1:
-        qs = np.zeros([ex.shape[0], 2])
-        qt = np.zeros([ex.shape[0], 2])
-        row = 0
-        for exr, eyr, edr in zip(ex, ey, ed):
-            exm = np.asarray(exr).reshape(-1)  # Ensure 1D array
-            eym = np.asarray(eyr).reshape(-1)  # Ensure 1D array
-            edm = np.asarray(edr).reshape(-1)  # Ensure 1D array
-            
-            # Create C matrix with consistent dimensions
-            ones_col = np.ones((3, 1))
-            # Reshape column vectors properly
-            ex_col = exm.reshape(-1, 1)
-            ey_col = eym.reshape(-1, 1)
-            
-            # Stack horizontally with consistent 2D shapes
-            C = np.hstack([ones_col, ex_col, ey_col])
-            
-            B = np.array([
-                [0., 1., 0.],
-                [0., 0., 1.]
-            ]) @ np.linalg.inv(C)
+    nel = len(ex)
+    es = np.zeros((nel, 2))
+    et = np.zeros((nel, 2))
 
-            qs[row, :] = (-D @ B @ edm.T).T
-            qt[row, :] = (B @ edm.T).T
-            row += 1
+    for i in range(nel):
+        x1, x2, x3 = ex[i]
+        y1, y2, y3 = ey[i]
 
-        return qs, qt
-    else:
-        exm = np.asarray(ex).reshape(-1)  # Ensure 1D array
-        eym = np.asarray(ey).reshape(-1)  # Ensure 1D array
-        edm = np.asarray(ed).reshape(-1)  # Ensure 1D array
-        
-        # Create C matrix with consistent dimensions
-        ones_col = np.ones((3, 1))
-        # Reshape column vectors properly
-        ex_col = exm.reshape(-1, 1)
-        ey_col = eym.reshape(-1, 1)
-        
-        # Stack horizontally with consistent 2D shapes
-        C = np.hstack([ones_col, ex_col, ey_col])
-        
+        # T at the nodes from T = c1 + c2*x + c3*y
+        C = np.array([
+            [1, x1, y1],
+            [1, x2, y2],
+            [1, x3, y3]
+        ])
+
+        # Derivatives with respect to x and y
         B = np.array([
-            [0., 1., 0.],
-            [0., 0., 1.]
+            [0, 1, 0],
+            [0, 0, 1]
         ]) @ np.linalg.inv(C)
 
-        qs = -D @ B @ edm.T
-        qt = B @ edm.T
+        et[i] = B @ ed[i]
+        es[i] = -D @ B @ ed[i]
 
-        return qs.T, qt.T
-    
+    return es, et
+
+
 def flw2qe(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for a quadrilateral field element.
-    This function calculates the element stiffness matrix and optionally the load vector
-    for a 4-node quadrilateral element used in 2D heat flow analysis. The quadrilateral
-    is divided into 4 triangular sub-elements using the centroid as a common node.
+    Compute the element conductivity matrix for a quadrilateral heat flow element.
+
+    The element is made of four triangles that meet in the middle.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2qe.html
 
     Parameters
     ----------
     ex : array_like
-        Element x-coordinates [x1, x2, x3, x4] for the 4 corner nodes.
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element y-coordinates [y1, y2, y3, y4] for the 4 corner nodes.
-    ep : array_like
-        Element properties [t] where t is the element thickness.
+        Element node y-coordinates [y1, y2, y3, y4].
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix (2x2) for heat conductivity:
-        [[kxx, kxy],
-         [kyx, kyy]]
-        where kxx, kyy are conductivities in x and y directions,
-        and kxy, kyx are cross-conductivities.
-    eq : float, optional
-        Heat supply per unit volume. If None, only stiffness matrix is computed.
-        Default is None.
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
+        Heat supply per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element stiffness matrix (4x4) for the quadrilateral element.
+        Element conductivity matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector (4x1). Only returned when eq is provided.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or eq has
+        more than one value.
+
+    See Also
+    --------
+    flw2qs : Heat flow and gradients in the element.
+    flw2te : The triangles in the element.
+
+    Examples
+    --------
+    A square with side 2 and thickness 1. Each node gets a quarter of the heat 3*4:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[4, 0], [0, 4]]
+    >>> Ke, fe = cfc.flw2qe(ex, ey, 1, D, 3)
+    >>> print(Ke.round(3))
+    [[ 3. -1. -1. -1.]
+     [-1.  3. -1. -1.]
+     [-1. -1.  3. -1.]
+     [-1. -1. -1.  3.]]
+    >>> print(fe.T.round(3))
+    [[3. 3. 3. 3.]]
     """
-    xc = sum(ex)/4.
-    yc = sum(ey)/4.
+    q = 0.0 if eq is None else eq
+
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
 
     K = np.zeros((5, 5))
     f = np.zeros((5, 1))
 
-    if eq is None:
-        k1 = flw2te([ex[0], ex[1], xc], [ey[0], ey[1], yc], ep, D)
-        K = assem(np.array([1, 2, 5]), K, k1)
-        k1 = flw2te([ex[1], ex[2], xc], [ey[1], ey[2], yc], ep, D)
-        K = assem(np.array([2, 3, 5]), K, k1)
-        k1 = flw2te([ex[2], ex[3], xc], [ey[2], ey[3], yc], ep, D)
-        K = assem(np.array([3, 4, 5]), K, k1)
-        k1 = flw2te([ex[3], ex[0], xc], [ey[3], ey[0], yc], ep, D)
-        K = assem(np.array([4, 1, 5]), K, k1)
-    else:
-        k1, f1 = flw2te([ex[0], ex[1], xc], [ey[0], ey[1], yc], ep, D, eq)
-        K, f = assem(np.array([1, 2, 5]), K, k1, f, f1)
-        k1, f1 = flw2te([ex[1], ex[2], xc], [ey[1], ey[2], yc], ep, D, eq)
-        K, f = assem(np.array([2, 3, 5]), K, k1, f, f1)
-        k1, f1 = flw2te([ex[2], ex[3], xc], [ey[2], ey[3], yc], ep, D, eq)
-        K, f = assem(np.array([3, 4, 5]), K, k1, f, f1)
-        k1, f1 = flw2te([ex[3], ex[0], xc], [ey[3], ey[0], yc], ep, D, eq)
-        K, f = assem(np.array([4, 1, 5]), K, k1, f, f1)
-    Ke1, fe1 = statcon(K, f, np.array([5]))
+    for nodes in triangles:
+        i = nodes - 1
+        Kt, ft = flw2te(ex[i], ey[i], ep, D, q)
+        K, f = assem(nodes, K, Kt, f, ft)
 
-    Ke = Ke1
-    fe = fe1
+    # Remove node 5
+    Ke, fe = statcon(K, f, np.array([5]))
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
 
 
 def flw2qs(ex, ey, ep, D, ed, eq=None):
     """
-    Compute flows or corresponding quantities in the quadrilateral field element.
-    
+    Compute the heat flow and temperature gradient in a quadrilateral heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2qs.html
+
     Parameters
     ----------
-
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3, y4].
-    ep : array_like
-        Element properties [t], where t is element thickness.
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [[u1, u2, u3, u4], [.., .., .., ..]], where u1,u2,u3,u4 are nodal values.
-    
+        Temperatures in the nodes [T1, T2, T3, T4].
+    eq : float or array_like, optional
+        Heat supply per unit volume.
+
     Returns
     -------
-
     es : ndarray
-        Element flows [[qx, qy], [.., ..]].
+        Heat flow [qx, qy] per unit area, mean value in the element, shape (1, 2).
     et : ndarray
-        Element gradients [[gx, gy], [.., ..]].
+        Temperature gradient [dT/dx, dT/dy], mean value in the element, shape
+        (1, 2).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or eq has
+        more than one value.
+
+    See Also
+    --------
+    flw2qe : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y and the conductivity is 2:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et = cfc.flw2qs(ex, ey, 1, D, [0, 2, 8, 6])
+    >>> print(et.round(3))
+    [[1. 3.]]
+    >>> print(es.round(3))
+    [[-2. -6.]]
     """
+    q = 0.0 if eq is None else eq
+    ed = np.asarray(ed, dtype=float)
+    if ed.size != 4:
+        raise ValueError(
+            "ed must have 4 values, one element at a time, but has shape %s" % (ed.shape,))
+
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
+
     K = np.zeros((5, 5))
     f = np.zeros((5, 1))
 
-    xm = sum(ex)/4
-    ym = sum(ey)/4
+    for nodes in triangles:
+        i = nodes - 1
+        Kt, ft = flw2te(ex[i], ey[i], ep, D, q)
+        K, f = assem(nodes, K, Kt, f, ft)
 
-    if eq is None:
-        q = 0
-    else:
-        q = eq
+    # The value in node 5 when nodes 1-4 have the values in ed
+    a, r = solveq(K, f, np.array([1, 2, 3, 4]), ed.reshape(4))
 
-    En = np.array([
-        [1, 2, 5],
-        [2, 3, 5],
-        [3, 4, 5],
-        [4, 1, 5]
-    ])
-    ex1 = np.array([ex[0], ex[1], xm])
-    ey1 = np.array([ey[0], ey[1], ym])
-    ex2 = np.array([ex[1], ex[2], xm])
-    ey2 = np.array([ey[1], ey[2], ym])
-    ex3 = np.array([ex[2], ex[3], xm])
-    ey3 = np.array([ey[2], ey[3], ym])
-    ex4 = np.array([ex[3], ex[0], xm])
-    ey4 = np.array([ey[3], ey[0], ym])
+    # Mean value of the four triangles
+    es = np.zeros((1, 2))
+    et = np.zeros((1, 2))
 
-    if eq is None:
-        k1 = flw2te(ex1, ey1, ep, D)
-        K = assem(En[0], K, k1)
-        k1 = flw2te(ex2, ey2, ep, D)
-        K = assem(En[1], K, k1)
-        k1 = flw2te(ex3, ey3, ep, D)
-        K = assem(En[2], K, k1)
-        k1 = flw2te(ex4, ey4, ep, D)
-        K = assem(En[3], K, k1)
-    else:
-        k1, f1 = flw2te(ex1, ey1, ep, D, q)
-        K, f = assem(En[0], K, k1, f, f1)
-        k1, f1 = flw2te(ex2, ey2, ep, D, q)
-        K, f = assem(En[1], K, k1, f, f1)
-        k1, f1 = flw2te(ex3, ey3, ep, D, q)
-        K, f = assem(En[2], K, k1, f, f1)
-        k1, f1 = flw2te(ex4, ey4, ep, D, q)
-        K, f = assem(En[3], K, k1, f, f1)
-
-    if ed.ndim == 1:
-        ed = np.array([ed])
-
-    ni, nj = np.shape(ed)
-
-    a = np.zeros((5, ni))
-    for i in range(ni):
-        a[np.ix_(range(5), [i])], r = np.asarray(
-            solveq(K, f, np.arange(1, 5), ed[i]))
-
-    s1, t1 = flw2ts(ex1, ey1, D, a[np.ix_(En[0, :]-1, np.arange(ni))].T)
-    s2, t2 = flw2ts(ex2, ey2, D, a[np.ix_(En[1, :]-1, np.arange(ni))].T)
-    s3, t3 = flw2ts(ex3, ey3, D, a[np.ix_(En[2, :]-1, np.arange(ni))].T)
-    s4, t4 = flw2ts(ex4, ey4, D, a[np.ix_(En[3, :]-1, np.arange(ni))].T)
-
-    es = (s1+s2+s3+s4)/4.
-    et = (t1+t2+t3+t4)/4.
+    for nodes in triangles:
+        i = nodes - 1
+        est, ett = flw2ts(ex[i], ey[i], D, a[i])
+        es += est/4
+        et += ett/4
 
     return es, et
 
+
 def flw2i4e(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for 4 node isoparametric field element.
+    Compute the element conductivity matrix for a 4 node isoparametric heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i4e.html
 
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    eq : float, optional
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element 'stiffness' matrix, shape (4, 4).
+        Element conductivity matrix, shape (4, 4).
     fe : ndarray, optional
-        Element load vector, shape (4, 1), if eq is not None.
+        Element load vector, shape (4, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, ir is
+        not allowed, or eq has more than one value.
+
+    See Also
+    --------
+    flw2i4s : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    A square with side 2 and thickness 1. Each node gets a quarter of the heat 3*4:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[6, 0], [0, 6]]
+    >>> Ke, fe = cfc.flw2i4e(ex, ey, [1, 2], D, 3)
+    >>> print(Ke.round(3))
+    [[ 4. -1. -2. -1.]
+     [-1.  4. -1. -2.]
+     [-2. -1.  4. -1.]
+     [-1. -2. -1.  4.]]
+    >>> print(fe.T.round(3))
+    [[3. 3. 3. 3.]]
     """
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
+    t, ir = ep
+    D = np.asarray(D)
+    q = 0.0 if eq is None else _one_value(eq, "eq")
+    coords = np.array([ex, ey]).reshape(2, 4).T
+
+    Ke = np.zeros((4, 4))
+    fe = np.zeros((4, 1))
+
+    for xsi, eta, w in gauss_points(ir, 2):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ]])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
+
+        Ke += B.T @ D @ B * t*detJ*w
+        fe += N.T * q * t*detJ*w
 
     if eq is None:
-        q = 0
-    else:
-        q = eq
+        return Ke
+    return Ke, fe
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        info("Used number of integration points not implemented")
-        return
-    
-    # Make sure w is a 2D array
-    w = np.asarray(w)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-        
-    # Compute the weight products - handle both matrix and array cases safely
-    if w.shape[1] >= 2:
-        wp = w[:, 0] * w[:, 1]
-    else:
-        # Handle the case where w might only have one column
-        wp = w[:, 0]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
-
-    # Calculate shape functions and derivatives
-    N = np.multiply((1-xsi), (1-eta))/4.
-    N = np.column_stack((N, np.multiply((1+xsi), (1-eta))/4.))
-    N = np.column_stack((N, np.multiply((1+xsi), (1+eta))/4.))
-    N = np.column_stack((N, np.multiply((1-xsi), (1+eta))/4.))
-
-    dNr = np.zeros((r2, 4))
-    dNr[0:r2:2, 0] = -(1-eta)/4.
-    dNr[0:r2:2, 1] = (1-eta)/4.
-    dNr[0:r2:2, 2] = (1+eta)/4.
-    dNr[0:r2:2, 3] = -(1+eta)/4.
-    dNr[1:r2+1:2, 0] = -(1-xsi)/4.
-    dNr[1:r2+1:2, 1] = -(1+xsi)/4.
-    dNr[1:r2+1:2, 2] = (1+xsi)/4.
-    dNr[1:r2+1:2, 3] = (1-xsi)/4.
-
-    Ke1 = np.zeros((4, 4))
-    fe1 = np.zeros((4, 1))
-    
-    # Convert ex and ey to arrays and combine for JT calculation
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    JT = dNr @ coords
-
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant == 0")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-
-        Ke1 = Ke1 + B.T @ D @ B * detJ * wp[i]
-        fe1 = fe1 + N[i, :].reshape(-1, 1) * detJ * wp[i]
-
-    if eq is None:
-        return Ke1 * t
-    else:
-        return Ke1 * t, fe1 * t * q
 
 def flw2i4s(ex, ey, ep, D, ed):
     """
-    Compute flows or corresponding quantities in the 4 node isoparametric element.
+    Compute the heat flow and temperature gradient in a 4 node isoparametric heat flow
+    element.
+
+    es has ngp rows for each row in ed, where ngp is the number of Gauss points.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i4s.html
 
     Parameters
     ----------
-    
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [u1, u2, u3, u4].
+        Temperatures in the nodes [T1, T2, T3, T4], or one such row for each
+        solution, for example each time step.
 
     Returns
     -------
-
     es : ndarray
-        Element flows [[qx, qy], [.., ..]].
+        Heat flow [qx, qy] per unit area in each Gauss point, shape (ngp, 2).
     et : ndarray
-        Element gradients [[qx, qy], [..., ..]].
+        Temperature gradient [dT/dx, dT/dy] in each Gauss point, same
+        shape as es.
     eci : ndarray
-        Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
+        Coordinates of the Gauss points [x, y], shape (ngp, 2).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    flw2i4e : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y and the conductivity is 2:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et, eci = cfc.flw2i4s(ex, ey, [1, 2], D, [0, 2, 8, 6])
+    >>> print(es.round(3))
+    [[-2. -6.]
+     [-2. -6.]
+     [-2. -6.]
+     [-2. -6.]]
+    >>> print(eci.round(3))
+    [[0.423 0.423]
+     [1.577 0.423]
+     [0.423 1.577]
+     [1.577 1.577]]
     """
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
+    t, ir = ep
+    D = np.asarray(D)
+    coords = np.array([ex, ey]).reshape(2, 4).T
+    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        info("Used number of integration points not implemented")
-    
-    # Make sure w is a 2D array
-    w = np.asarray(w)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-        
-    # We don't need wp for this function, so no need to compute it
+    points = gauss_points(ir, 2)
+    ngp = len(points)
+    es = np.zeros((len(ed)*ngp, 2))
+    et = np.zeros((len(ed)*ngp, 2))
+    eci = np.zeros((ngp, 2))
 
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
+    for i, (xsi, eta, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ]])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
 
-    N = np.multiply((1-xsi), (1-eta))/4.
-    N = np.column_stack((N, np.multiply((1+xsi), (1-eta))/4.))
-    N = np.column_stack((N, np.multiply((1+xsi), (1+eta))/4.))
-    N = np.column_stack((N, np.multiply((1-xsi), (1+eta))/4.))
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    dNr = np.zeros((r2, 4))
-    dNr[0:r2:2, 0] = -(1-eta)/4.
-    dNr[0:r2:2, 1] = (1-eta)/4.
-    dNr[0:r2:2, 2] = (1+eta)/4.
-    dNr[0:r2:2, 3] = -(1+eta)/4.
-    dNr[1:r2+1:2, 0] = -(1-xsi)/4.
-    dNr[1:r2+1:2, 1] = -(1+xsi)/4.
-    dNr[1:r2+1:2, 2] = (1+xsi)/4.
-    dNr[1:r2+1:2, 3] = (1-xsi)/4.
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
 
-    # Calculate Gauss point locations (for output)
-    # Use numpy arrays instead of matrix multiplication
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    eci = N @ coords
-    
-    # Ensure ed is properly shaped for calculations
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    # Get the number of rows in ed
-    red = ed.shape[0]
-    
-    JT = dNr @ coords
-
-    es = np.zeros((ngp*red, 2))
-    et = np.zeros((ngp*red, 2))
-    
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant == 0")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-
-        # Process each row of ed
-        for j in range(red):
-            # Ensure ed row is a column vector for matrix multiplications
-            ed_row = np.asarray(ed[j]).reshape(-1, 1)  # (8,1)
-            # Compute flow (es) and gradient (et)
-            p1 = -D @ B @ ed_row    # (2,1)
-            p2 = B @ ed_row         # (2,1)
-            # Flatten to shape (2,) before assigning to row slices
-            es[i + j*ngp, :] = p1.flatten()
-            et[i + j*ngp, :] = p2.flatten()
+        eci[i] = N @ coords
+        for j, a in enumerate(ed):
+            et[j*ngp + i] = B @ a
+            es[j*ngp + i] = -D @ B @ a
 
     return es, et, eci
+
 
 def flw2i8e(ex, ey, ep, D, eq=None):
     """
-    Compute element stiffness (conductivity) matrix for 8 node isoparametric field element.
+    Compute the element conductivity matrix for an 8 node isoparametric heat flow element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i8e.html
 
     Parameters
     ----------
-
     ex : array_like
-        Element coordinates [x1, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the corners
+        counterclockwise, then the nodes in the middle of the sides 1-2, 2-3, 3-4
+        and 4-1.
     ey : array_like
-        Element coordinates [y1, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    eq : float, optional
+        Conductivity [[kxx, kxy], [kyx, kyy]].
+    eq : float or array_like, optional
         Heat supply per unit volume.
 
     Returns
     -------
-
     Ke : ndarray
-        Element 'stiffness' matrix, shape (8, 8).
+        Element conductivity matrix, shape (8, 8).
     fe : ndarray, optional
-        Element load vector, shape (8, 1), if eq is not None.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, ir is
+        not allowed, or eq has more than one value.
+
+    See Also
+    --------
+    flw2i8s : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    The heat 3*4 in a square with side 2 and thickness 1 is not shared equally. The
+    corners get -1 and the nodes in the middle of the sides 4:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 1, 2, 1, 0], [0, 0, 2, 2, 0, 1, 2, 1]
+    >>> D = [[6, 0], [0, 6]]
+    >>> Ke, fe = cfc.flw2i8e(ex, ey, [1, 2], D, 3)
+    >>> print(fe.T.round(3))
+    [[-1. -1. -1. -1.  4.  4.  4.  4.]]
     """
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
-
-    if eq is None:
-        q = 0
-    else:
-        q = eq
-
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        info("Used number of integration points not implemented")
-        return
-    
-    # Make sure w is a 2D array
-    w = np.asarray(w)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-        
-    # Compute the weight products - handle both matrix and array cases safely
-    if w.shape[1] >= 2:
-        wp = w[:, 0] * w[:, 1]
-    else:
-        # Handle the case where w might only have one column
-        wp = w[:, 0]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
-
-    N = np.multiply(np.multiply(-(1-xsi), (1-eta)), (1+xsi+eta))/4.
-    N = np.column_stack((
-        N, 
-        np.multiply(np.multiply(-(1+xsi), (1-eta)), (1-xsi+eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1+xsi), (1+eta)), (1-xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1-xsi), (1+eta)), (1+xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1-eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1+xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1+eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-
-    dNr = np.zeros((r2, 8))
-    dNr[0:r2:2, 0] = -(-np.multiply((1-eta), (1+xsi+eta)) +
-                       np.multiply((1-xsi), (1-eta)))/4.
-    dNr[0:r2:2, 1] = -(np.multiply((1-eta), (1-xsi+eta)) -
-                       np.multiply((1+xsi), (1-eta)))/4.
-    dNr[0:r2:2, 2] = -(np.multiply((1+eta), (1-xsi-eta)) -
-                       np.multiply((1+xsi), (1+eta)))/4.
-    dNr[0:r2:2, 3] = -(-np.multiply((1+eta), (1+xsi-eta)) +
-                       np.multiply((1-xsi), (1+eta)))/4.
-    dNr[0:r2:2, 4] = -np.multiply(xsi, (1-eta))
-    dNr[0:r2:2, 5] = (1-np.multiply(eta, eta))/2.
-    dNr[0:r2:2, 6] = -np.multiply(xsi, (1+eta))
-    dNr[0:r2:2, 7] = -(1-np.multiply(eta, eta))/2.
-    dNr[1:r2+1:2, 0] = -(-np.multiply((1-xsi), (1+xsi+eta)) +
-                         np.multiply((1-xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 1] = -(-np.multiply((1+xsi), (1-xsi+eta)) +
-                         np.multiply((1+xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 2] = -(np.multiply((1+xsi), (1-xsi-eta)) -
-                         np.multiply((1+xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 3] = -(np.multiply((1-xsi), (1+xsi-eta)) -
-                         np.multiply((1-xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 4] = -(1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 5] = -np.multiply(eta, (1+xsi))
-    dNr[1:r2+1:2, 6] = (1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 7] = -np.multiply(eta, (1-xsi))
-
-    Ke1 = np.zeros((8, 8))
-    fe1 = np.zeros((8, 1))
-    
-    # Convert ex and ey to arrays and combine for JT calculation
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    JT = dNr @ coords
-
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobideterminanten lika med noll!")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-        Ke1 = Ke1 + B.T @ D @ B * detJ * wp[i]
-        fe1 = fe1 + N[i, :].reshape(-1, 1) * detJ * wp[i]
-
-    if eq != None:
-        return Ke1*t, fe1*t*q
-    else:
-        return Ke1*t
-
-def flw2i8s(ex, ey, ep, D, ed):
-    """
-    Compute flows or corresponding quantities in the 8 node isoparametric element.
-    
-    Parameters
-    ----------
-
-    ex : array_like
-        Element coordinates [x1, x2, x3, ..., x8].
-    ey : array_like
-        Element coordinates [y1, y2, y3, ..., y8].
-    ep : array_like
-        Element properties [t, ir], where t is thickness and ir is integration rule.
-    D : array_like
-        Constitutive matrix [[kxx, kxy], [kyx, kyy]].
-    ed : array_like
-        Element nodal values [u1, ..., u8].
-
-    Returns
-    -------
-
-    es : ndarray
-        Element flows [[qx, qy], [.., ..]].
-    et : ndarray
-        Element gradients [[qx, qy], [.., ..]].
-    eci : ndarray
-        Gauss point location vector [[ix1, iy1], [..., ...], [ix(nint), iy(nint)]].
-    """
-    t = ep[0]
-    ir = ep[1]
-    ngp = ir*ir
-
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([[g1, g1]])  # Make this explicitly 2D
-        w = np.array([[w1, w1]])   # Make this explicitly 2D
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]
-        ])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.array([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]
-        ])
-        w = np.array([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]
-        ])
-    else:
-        info("Used number of integration points not implemented")
-        return
-    
-    # We don't need wp for this function, so no need to compute it
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
-
-    N = np.multiply(np.multiply(-(1-xsi), (1-eta)), (1+xsi+eta))/4.
-    N = np.column_stack((
-        N, 
-        np.multiply(np.multiply(-(1+xsi), (1-eta)), (1-xsi+eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1+xsi), (1+eta)), (1-xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply(np.multiply(-(1-xsi), (1+eta)), (1+xsi-eta))/4.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1-eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1+xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-np.multiply(xsi, xsi)), (1+eta))/2.
-    ))
-    N = np.column_stack((
-        N,
-        np.multiply((1-xsi), (1-np.multiply(eta, eta)))/2.
-    ))
-
-    dNr = np.zeros((r2, 8))
-    dNr[0:r2:2, 0] = -(-np.multiply((1-eta), (1+xsi+eta)) +
-                       np.multiply((1-xsi), (1-eta)))/4.
-    dNr[0:r2:2, 1] = -(np.multiply((1-eta), (1-xsi+eta)) -
-                       np.multiply((1+xsi), (1-eta)))/4.
-    dNr[0:r2:2, 2] = -(np.multiply((1+eta), (1-xsi-eta)) -
-                       np.multiply((1+xsi), (1+eta)))/4.
-    dNr[0:r2:2, 3] = -(-np.multiply((1+eta), (1+xsi-eta)) +
-                       np.multiply((1-xsi), (1+eta)))/4.
-    dNr[0:r2:2, 4] = -np.multiply(xsi, (1-eta))
-    dNr[0:r2:2, 5] = (1-np.multiply(eta, eta))/2.
-    dNr[0:r2:2, 6] = -np.multiply(xsi, (1+eta))
-    dNr[0:r2:2, 7] = -(1-np.multiply(eta, eta))/2.
-    dNr[1:r2+1:2, 0] = -(-np.multiply((1-xsi), (1+xsi+eta)) +
-                         np.multiply((1-xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 1] = -(-np.multiply((1+xsi), (1-xsi+eta)) +
-                         np.multiply((1+xsi), (1-eta)))/4.
-    dNr[1:r2+1:2, 2] = -(np.multiply((1+xsi), (1-xsi-eta)) -
-                         np.multiply((1+xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 3] = -(np.multiply((1-xsi), (1+xsi-eta)) -
-                         np.multiply((1-xsi), (1+eta)))/4.
-    dNr[1:r2+1:2, 4] = -(1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 5] = -np.multiply(eta, (1+xsi))
-    dNr[1:r2+1:2, 6] = (1-np.multiply(xsi, xsi))/2.
-    dNr[1:r2+1:2, 7] = -np.multiply(eta, (1-xsi))
-
-    # Calculate Gauss point locations (for output)
-    # Use numpy arrays instead of matrix multiplication
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    coords = np.hstack([ex_array, ey_array])
-    
-    eci = N @ coords
-    
-    # Ensure ed is properly shaped for calculations
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    # Get the number of rows in ed
-    red = ed.shape[0]
-    
-    JT = dNr @ coords
-
-    es = np.zeros((ngp*red, 2))
-    et = np.zeros((ngp*red, 2))
-    
-    for i in range(ngp):
-        indx = np.array([2*(i+1)-1, 2*(i+1)])
-        detJ = np.linalg.det(JT[indx-1, :])
-        if detJ < 10*np.finfo(float).eps:
-            info("Jacobi determinant == 0")
-        JTinv = np.linalg.inv(JT[indx-1, :])
-        B = JTinv @ dNr[indx-1, :]
-
-        # Process each row of ed
-        for j in range(red):
-            # Ensure row vector is column shaped (n,1)
-            ed_row = np.asarray(ed[j]).reshape(-1, 1)
-            # Flow vector (negative conductivity * grad)
-            p1 = -D @ B @ ed_row   # shape (2,1) or MatrixCompat
-            # Gradient vector
-            p2 = B @ ed_row        # shape (2,1) or MatrixCompat
-            # Convert to numpy 1D arrays (handles MatrixCompat or ndarray)
-            p1_arr = np.asarray(p1, dtype=float).flatten()
-            p2_arr = np.asarray(p2, dtype=float).flatten()
-            # Assign first two components (expected size 2)
-            es[i + j*ngp, :] = p1_arr[:2]
-            et[i + j*ngp, :] = p2_arr[:2]
-
-    return es, et, eci
-
-def flw3i8e(ex, ey, ez, ep, D, eq=None):
-    """
-    Compute element stiffness (conductivity) matrix for 8 node isoparametric field element.
-    
-    Parameters
-    ----------
-
-    ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
-    ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
-    ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
-    ep : array_like
-        Element properties [ir], where ir is integration rule.
-    D : array_like
-        Constitutive matrix [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
-    eq : float, optional
-        Heat supply per unit volume.
-
-    Returns
-    -------
-
-    Ke : ndarray
-        Element 'stiffness' matrix, shape (8, 8).
-    fe : ndarray, optional
-        Element load vector, shape (8, 1), if eq is not None.
-    """
-    ir = ep[0]
-    ngp = ir*ir*ir
-
-    if eq is None:
-        q = 0
-    else:
-        q = eq
-
-    if ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-1, -1, -1],
-            [1, -1, -1],
-            [1, 1, -1],
-            [-1, 1, -1],
-            [-1, -1, 1],
-            [1, -1, 1],
-            [1, 1, 1],
-            [-1, 1, 1]
-        ])*g1
-        w = np.ones((8, 3))*w1
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1])
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0])
-        gp[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()
-        I2_tiled = np.tile(I2, 3).reshape(27, 1)
-        gp[:, 0] = gp[:, 0]*g1 + I2_tiled.flatten()*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()*w1
-        w[:, 0] = w[:, 0] + np.tile(I2, 3).reshape(27, 1).flatten()*w2
-        I1 = np.repeat([-1, -1, -1, 0, 0, 0, 1, 1, 1], 3)
-        I2 = np.repeat([0, 0, 0, 1, 1, 1, 0, 0, 0], 3)
-        gp[:, 1] = I1*g1
-        gp[:, 1] = gp[:, 1] + I2*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 1] = I1*w1
-        w[:, 1] = w[:, 1] + I2*w2
-        I1 = np.tile([-1, -1, -1, -1, -1, -1, -1, -1, -1], 3)
-        I2 = np.tile([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)
-        I3 = np.abs(I1)
-        gp[:, 2] = I1*g1
-        gp[:, 2] = gp[:, 2] + I2*g2
-        w[:, 2] = I3*w1
-        w[:, 2] = w[:, 2] + I2*w2
-    else:
-        info("Used number of integration points not implemented")
-        return
-
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
-
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
-
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
+    t, ir = ep
+    D = np.asarray(D)
+    q = 0.0 if eq is None else _one_value(eq, "eq")
+    coords = np.array([ex, ey]).reshape(2, 8).T
 
     Ke = np.zeros((8, 8))
     fe = np.zeros((8, 1))
 
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
-    coords = np.hstack((ex, ey, ez))
+    for xsi, eta, w in gauss_points(ir, 2):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
+            -(1+xsi)*(1-eta)*(1-xsi+eta)/4,
+            -(1+xsi)*(1+eta)*(1-xsi-eta)/4,
+            -(1-xsi)*(1+eta)*(1+xsi-eta)/4,
+            (1-xsi**2)*(1-eta)/2,
+            (1+xsi)*(1-eta**2)/2,
+            (1-xsi**2)*(1+eta)/2,
+            (1-xsi)*(1-eta**2)/2
+        ]])
+        dNr = np.array([
+            [(1-eta)*(2*xsi+eta)/4, (1-eta)*(2*xsi-eta)/4,
+             (1+eta)*(2*xsi+eta)/4, (1+eta)*(2*xsi-eta)/4,
+             -xsi*(1-eta), (1-eta**2)/2, -xsi*(1+eta), -(1-eta**2)/2],
+            [(1-xsi)*(2*eta+xsi)/4, (1+xsi)*(2*eta-xsi)/4,
+             (1+xsi)*(2*eta+xsi)/4, (1-xsi)*(2*eta-xsi)/4,
+             -(1-xsi**2)/2, -eta*(1+xsi), (1-xsi**2)/2, -eta*(1-xsi)]
+        ])
 
-    JT = dNr @ coords
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    eps = np.finfo(float).eps
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
 
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            info("Jacobi determinant equal or less than zero!")
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv @ dNr[indx, :]
+        Ke += B.T @ D @ B * t*detJ*w
+        fe += N.T * q * t*detJ*w
 
-        B = np.zeros((3, 8))
-        B[0, :] = dNx[0, :]
-        B[1, :] = dNx[1, :]
-        B[2, :] = dNx[2, :]
-
-        Ke = Ke + B.T @ D @ B * detJ * wp[i]
-        fe = fe + (N[i, :].reshape(-1, 1) * detJ * wp[i]).reshape(-1, 1)
-
-    if eq is not None:
-        return Ke, fe*q
-    else:
+    if eq is None:
         return Ke
+    return Ke, fe
 
-def flw3i8s(ex, ey, ez, ep, D, ed):
+
+def flw2i8s(ex, ey, ep, D, ed):
     """
-    Compute flows or corresponding quantities in the 8 node (3-dim) isoparametric field element.
-    
+    Compute the heat flow and temperature gradient in an 8 node isoparametric heat flow
+    element.
+
+    es has ngp rows for each row in ed, where ngp is the number of Gauss points.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw2i8s.html
+
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the corners
+        counterclockwise, then the nodes in the middle of the sides 1-2, 2-3, 3-4
+        and 4-1.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
-    ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
+        Element node y-coordinates [y1, ..., y8].
     ep : array_like
-        Element properties [ir], where ir is integration rule.
+        Element properties [t, ir], where t is the thickness and ir is the number of
+        Gauss points in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
+        Conductivity [[kxx, kxy], [kyx, kyy]].
     ed : array_like
-        Element nodal values [[u1, ..., u8], [.., ..., ..]].
+        Temperatures in the nodes [T1, ..., T8], or one such row for each
+        solution, for example each time step.
 
     Returns
     -------
     es : ndarray
-        Element flows [[qx, qy, qz], [.., .., ..]].
+        Heat flow [qx, qy] per unit area in each Gauss point, shape (ngp, 2).
     et : ndarray
-        Element gradients [[qx, qy, qz], [.., .., ..]].
+        Temperature gradient [dT/dx, dT/dy] in each Gauss point, same
+        shape as es.
     eci : ndarray
-        Gauss point location vector [[ix1, iy1, iz1], [..., ..., ...], [ix(nint), iy(nint), iz(nint)]].
+        Coordinates of the Gauss points [x, y], shape (ngp, 2).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    flw2i8e : Conductivity matrix of the element.
+
+    Examples
+    --------
+    With the temperature T = x**2 the gradient dT/dx is 2*x in each Gauss point:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 1, 2, 1, 0], [0, 0, 2, 2, 0, 1, 2, 1]
+    >>> D = [[2, 0], [0, 2]]
+    >>> es, et, eci = cfc.flw2i8s(ex, ey, [1, 2], D, [0, 4, 4, 0, 1, 4, 1, 0])
+    >>> print(eci[:, 0].round(3))
+    [0.423 1.577 0.423 1.577]
+    >>> print(et[:, 0].round(3))
+    [0.845 3.155 0.845 3.155]
     """
-    ir = ep[0]
-    ngp = ir*ir*ir
+    t, ir = ep
+    D = np.asarray(D)
+    coords = np.array([ex, ey]).reshape(2, 8).T
+    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
 
-    if ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.array([
-            [-1, -1, -1],
-            [1, -1, -1],
-            [1, 1, -1],
-            [-1, 1, -1],
-            [-1, -1, 1],
-            [1, -1, 1],
-            [1, 1, 1],
-            [-1, 1, 1]
-        ])*g1
-        w = np.ones((8, 3))*w1
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1])
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0])
-        gp[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()
-        I2_tiled = np.tile(I2, 3).reshape(27, 1)
-        gp[:, 0] = gp[:, 0]*g1 + I2_tiled.flatten()*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 0] = np.repeat(I1, 3).reshape(27, 1).flatten()*w1
-        w[:, 0] = w[:, 0] + np.tile(I2, 3).reshape(27, 1).flatten()*w2
-        I1 = np.repeat([-1, -1, -1, 0, 0, 0, 1, 1, 1], 3)
-        I2 = np.repeat([0, 0, 0, 1, 1, 1, 0, 0, 0], 3)
-        gp[:, 1] = I1*g1
-        gp[:, 1] = gp[:, 1] + I2*g2
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-        w[:, 1] = I1*w1
-        w[:, 1] = w[:, 1] + I2*w2
-        I1 = np.tile([-1, -1, -1, -1, -1, -1, -1, -1, -1], 3)
-        I2 = np.tile([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)
-        I3 = np.abs(I1)
-        gp[:, 2] = I1*g1
-        gp[:, 2] = gp[:, 2] + I2*g2
-        w[:, 2] = I3*w1
-        w[:, 2] = w[:, 2] + I2*w2
-    else:
-        info("Used number of integration points not implemented")
-        return
+    points = gauss_points(ir, 2)
+    ngp = len(points)
+    es = np.zeros((len(ed)*ngp, 2))
+    et = np.zeros((len(ed)*ngp, 2))
+    eci = np.zeros((ngp, 2))
 
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
+    for i, (xsi, eta, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi and eta
+        N = np.array([[
+            -(1-xsi)*(1-eta)*(1+xsi+eta)/4,
+            -(1+xsi)*(1-eta)*(1-xsi+eta)/4,
+            -(1+xsi)*(1+eta)*(1-xsi-eta)/4,
+            -(1-xsi)*(1+eta)*(1+xsi-eta)/4,
+            (1-xsi**2)*(1-eta)/2,
+            (1+xsi)*(1-eta**2)/2,
+            (1-xsi**2)*(1+eta)/2,
+            (1-xsi)*(1-eta**2)/2
+        ]])
+        dNr = np.array([
+            [(1-eta)*(2*xsi+eta)/4, (1-eta)*(2*xsi-eta)/4,
+             (1+eta)*(2*xsi+eta)/4, (1+eta)*(2*xsi-eta)/4,
+             -xsi*(1-eta), (1-eta**2)/2, -xsi*(1+eta), -(1-eta**2)/2],
+            [(1-xsi)*(2*eta+xsi)/4, (1+xsi)*(2*eta-xsi)/4,
+             (1+xsi)*(2*eta+xsi)/4, (1-xsi)*(2*eta-xsi)/4,
+             -(1-xsi**2)/2, -eta*(1+xsi), (1-xsi**2)/2, -eta*(1-xsi)]
+        ])
 
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
+        # Derivatives with respect to x and y
+        B = np.linalg.inv(JT) @ dNr
 
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
-
-    # Calculate Gauss point locations (for output)
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
-    coords = np.hstack((ex, ey, ez))
-    
-    eci = N @ coords
-    
-    # Ensure ed is properly shaped for calculations
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
-
-    # Get the number of rows in ed
-    red = ed.shape[0]
-    
-    JT = dNr @ coords
-
-    es = np.zeros((ngp*red, 3))
-    et = np.zeros((ngp*red, 3))
-    
-    eps = np.finfo(float).eps
-    
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            info("Jacobi determinant equal or less than zero!")
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv @ dNr[indx, :]
-
-        B = np.zeros((3, 8))
-        B[0, :] = dNx[0, :]
-        B[1, :] = dNx[1, :]
-        B[2, :] = dNx[2, :]
-
-        # Process each row of ed
-        for j in range(red):
-            p1 = -D @ B @ ed[j].T
-            p2 = B @ ed[j].T
-            es[i + j*ngp, :] = p1.T
-            et[i + j*ngp, :] = p2.T
+        eci[i] = N @ coords
+        for j, a in enumerate(ed):
+            et[j*ngp + i] = B @ a
+            es[j*ngp + i] = -D @ B @ a
 
     return es, et, eci
+
+
+def flw3i8e(ex, ey, ez, ep, D, eq=None):
+    """
+    Compute the element conductivity matrix for an 8 node isoparametric heat flow element
+    in 3D.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw3i8e.html
+
+    Parameters
+    ----------
+    ex : array_like
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
+    ey : array_like
+        Element node y-coordinates [y1, ..., y8].
+    ez : array_like
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 2 or 3.
+    D : array_like
+        Conductivity [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
+    eq : float or array_like, optional
+        Heat supply per unit volume.
+
+    Returns
+    -------
+    Ke : ndarray
+        Element conductivity matrix, shape (8, 8).
+    fe : ndarray, optional
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, ir is
+        not allowed, or eq has more than one value.
+
+    See Also
+    --------
+    flw3i8s : Heat flow and gradients in the element.
+
+    Examples
+    --------
+    A cube with side 2. Each node gets an eighth of the heat 3*8:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = [[3, 0, 0], [0, 3, 0], [0, 0, 3]]
+    >>> Ke, fe = cfc.flw3i8e(ex, ey, ez, 2, D, 3)
+    >>> print(fe.T.round(3))
+    [[3. 3. 3. 3. 3. 3. 3. 3.]]
+    >>> print(Ke[0, 0].round(3))
+    2.0
+    """
+    ir = np.atleast_1d(ep)[0]
+    if ir == 1:
+        raise ValueError("ir must be 2 or 3, but is 1")
+    D = np.asarray(D)
+    q = 0.0 if eq is None else _one_value(eq, "eq")
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+
+    Ke = np.zeros((8, 8))
+    fe = np.zeros((8, 1))
+
+    for xsi, eta, zet, w in gauss_points(ir, 3):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        N = np.array([[
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ]])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x, y and z
+        B = np.linalg.inv(JT) @ dNr
+
+        Ke += B.T @ D @ B * detJ*w
+        fe += N.T * q * detJ*w
+
+    if eq is None:
+        return Ke
+    return Ke, fe
+
+
+def flw3i8s(ex, ey, ez, ep, D, ed):
+    """
+    Compute the heat flow and temperature gradient in an 8 node isoparametric heat flow
+    element in 3D.
+
+    es has ngp rows for each row in ed, where ngp is the number of Gauss points.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/flw3i8s.html
+
+    Parameters
+    ----------
+    ex : array_like
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
+    ey : array_like
+        Element node y-coordinates [y1, ..., y8].
+    ez : array_like
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 2 or 3.
+    D : array_like
+        Conductivity [[kxx, kxy, kxz], [kyx, kyy, kyz], [kzx, kzy, kzz]].
+    ed : array_like
+        Temperatures in the nodes [T1, ..., T8], or one such row for each
+        solution, for example each time step.
+
+    Returns
+    -------
+    es : ndarray
+        Heat flow [qx, qy, qz] per unit area in each Gauss point, shape (ngp, 3).
+    et : ndarray
+        Temperature gradient [dT/dx, dT/dy, dT/dz] in each Gauss point, same
+        shape as es.
+    eci : ndarray
+        Coordinates of the Gauss points [x, y, z], shape (ngp, 3).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    flw3i8e : Conductivity matrix of the element.
+
+    Examples
+    --------
+    The temperature is T = x + 3*y + 2*z and the conductivity is 2. The flow in the
+    first of the 8 Gauss points:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = [[2, 0, 0], [0, 2, 0], [0, 0, 2]]
+    >>> ed = [0, 2, 8, 6, 4, 6, 12, 10]
+    >>> es, et, eci = cfc.flw3i8s(ex, ey, ez, 2, D, ed)
+    >>> print(es.shape)
+    (8, 3)
+    >>> print(es[0].round(3))
+    [-2. -6. -4.]
+    """
+    ir = np.atleast_1d(ep)[0]
+    if ir == 1:
+        raise ValueError("ir must be 2 or 3, but is 1")
+    D = np.asarray(D)
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+    ed = np.atleast_2d(np.asarray(ed))    # One row for each solution
+
+    points = gauss_points(ir, 3)
+    ngp = len(points)
+    es = np.zeros((len(ed)*ngp, 3))
+    et = np.zeros((len(ed)*ngp, 3))
+    eci = np.zeros((ngp, 3))
+
+    for i, (xsi, eta, zet, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        N = np.array([[
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ]])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x, y and z
+        B = np.linalg.inv(JT) @ dNr
+
+        eci[i] = N @ coords
+        for j, a in enumerate(ed):
+            et[j*ngp + i] = B @ a
+            es[j*ngp + i] = -D @ B @ a
+
+    return es, et, eci
+
 
 def plante(ex, ey, ep, D, eq=None):
     """
     Calculate the stiffness matrix for a triangular plane stress or plane strain element.
-    
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plante.html
+
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3].
+        Element node y-coordinates [y1, y2, y3].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
-              
+        Body force [bx, by], force per unit volume.
+
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (6, 6).
     fe : ndarray, optional
-        Equivalent nodal forces, shape (6, 1), if eq is given.
+        Element load vector, shape (6, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, or ptype is not 1 or 2.
+
+    See Also
+    --------
+    plants : Stresses and strains in the element.
+    plantf : Internal forces from the stresses.
+
+    Examples
+    --------
+    A triangle with area 0.5, thickness 1 and weight 6 per unit volume. Each node
+    carries a third of the total weight 3:
+
+    >>> import calfem.core as cfc
+    >>> ex = [0, 1, 0]
+    >>> ey = [0, 0, 1]
+    >>> D = cfc.hooke(1, 8, 0)
+    >>> Ke, fe = cfc.plante(ex, ey, [1, 1], D, [0, -6])
+    >>> print(Ke)
+    [[ 6.  2. -4. -2. -2.  0.]
+     [ 2.  6.  0. -2. -2. -4.]
+     [-4.  0.  4.  0.  0.  0.]
+     [-2. -2.  0.  2.  2.  0.]
+     [-2. -2.  0.  2.  2.  0.]
+     [ 0. -4.  0.  0.  0.  4.]]
+    >>> print(fe.T)
+    [[ 0. -1.  0. -1.  0. -1.]]
     """
-
     ptype, t = ep
+    D = _plane_D(D, ptype)
 
-    bx = 0.0
-    by = 0.0
+    x1, x2, x3 = np.asarray(ex).reshape(-1)
+    y1, y2, y3 = np.asarray(ey).reshape(-1)
 
-    if not eq is None:
-        bx = eq[0]
-        by = eq[1]
+    # Area of the triangle
+    A = 0.5*np.linalg.det([
+        [1, x1, y1],
+        [1, x2, y2],
+        [1, x3, y3]
+    ])
+    if A <= 0:
+        raise ValueError(_AREA_ERROR)
 
-    # Ensure arrays have correct dimensions for operations
-    ex_array = np.asarray(ex).reshape(-1, 1)
-    ey_array = np.asarray(ey).reshape(-1, 1)
-    ones_col = np.ones((3, 1))
-    
-    # Construct C matrix with proper dimensions
+    # u and v at the nodes from u = c1 + c2*x + c3*y, v = c4 + c5*x + c6*y
     C = np.array([
-        [1, ex[0], ey[0], 0,     0,     0],
-        [0,     0,     0, 1, ex[0], ey[0]],
-        [1, ex[1], ey[1], 0,     0,     0],
-        [0,     0,     0, 1, ex[1], ey[1]],
-        [1, ex[2], ey[2], 0,     0,     0],
-        [0,     0,     0, 1, ex[2], ey[2]]
+        [1, x1, y1, 0,  0,  0],
+        [0,  0,  0, 1, x1, y1],
+        [1, x2, y2, 0,  0,  0],
+        [0,  0,  0, 1, x2, y2],
+        [1, x3, y3, 0,  0,  0],
+        [0,  0,  0, 1, x3, y3]
     ])
 
-    # Calculate area using a properly shaped array
-    A_matrix = np.hstack([ones_col, ex_array, ey_array])
-    A = 0.5 * np.linalg.det(A_matrix)
+    # Strains epsx, epsy and gamxy
+    B = np.array([
+        [0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 1, 0, 1, 0]
+    ]) @ np.linalg.inv(C)
 
-    # --------- plane stress --------------------------------------
+    Ke = B.T @ D @ B * t*A
 
-    if ptype == 1:
-        B = np.array([
-            [0, 1, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 1],
-            [0, 0, 1, 0, 1, 0]
-        ]) @ np.linalg.inv(C)
+    if eq is None:
+        return Ke
 
-        colD = D.shape[1]
+    bx, by = np.asarray(eq).reshape(-1)
+    fe = t*A/3 * np.array([bx, by, bx, by, bx, by]).reshape(6, 1)
 
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_((0, 1, 3), (0, 1, 3))])
-        else:
-            Dm = D
+    return Ke, fe
 
-        Ke = B.T @ Dm @ B * A * t
-        fe = A/3 * np.array([bx, by, bx, by, bx, by]).reshape(-1, 1) * t
-
-        if eq is None:
-            return Ke
-        else:
-            return Ke, fe.T
-
-    #--------- plane strain --------------------------------------
-
-    elif ptype == 2:
-        B = np.array([
-            [0, 1, 0, 0, 0, 0, ],
-            [0, 0, 0, 0, 0, 1, ],
-            [0, 0, 1, 0, 1, 0, ]
-        ]) @ np.linalg.inv(C)
-
-        colD = D.shape[1]
-
-        if colD > 3:
-            Dm = D[np.ix_((0, 1, 3), (0, 1, 3))]
-        else:
-            Dm = D
-
-        Ke = B.T @ Dm @ B * A * t
-        fe = A/3 * np.array([bx, by, bx, by, bx, by]).reshape(-1, 1) * t
-
-        if eq is None:
-            return Ke
-        else:
-            return Ke, fe.T
-
-    else:
-        info("Error ! Check first argument, ptype=1 or 2 allowed")
-        if eq is None:
-            return None
-        else:
-            return None, None
 
 def plants(ex, ey, ep, D, ed):
     """
-    Calculate element normal and shear stress for a triangular plane stress or plane strain element.
+    Calculate stresses and strains in a triangular plane stress or plane strain element.
+
+    The shape of ex decides if the input is one or several elements.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plants.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], or one such row per element.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3].
+        Element node y-coordinates [y1, y2, y3], or one such row per element.
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u6], one row for each element.
+        Displacements [u1, u2, ..., u6], or one such row per element.
 
     Returns
     -------
     es : ndarray
-        Element stress matrix, one row for each element.
-        Each row contains [sigx, sigy, [sigz], tauxy].
+        Stresses, one row per element. A row is [sigx, sigy, tauxy] if D is
+        3x3 and [sigx, sigy, sigz, tauxy] if D is 4x4. A 6x6 D adds two zeros.
     et : ndarray
-        Element strain matrix, one row for each element.
-        Each row contains [epsx, epsy, [epsz], gamxy].
+        Strains, same shape as es. A row is [epsx, epsy, gamxy] or
+        [epsx, epsy, epsz, gamxy].
+
+    Raises
+    ------
+    ValueError
+        If ptype is not 1 or 2, or the arrays do not have the same number of elements.
+
+    See Also
+    --------
+    plante : Stiffness matrix of the element.
+    plantf : Internal forces from the stresses.
+
+    Examples
+    --------
+    Node 2 moves 0.1 in the x-direction, so the strain epsx is 0.1. In plane strain the
+    4x4 D also gives the stress sigz:
+
+    >>> import calfem.core as cfc
+    >>> D = cfc.hooke(2, 10, 0.25)
+    >>> es, et = cfc.plants([0, 1, 0], [0, 0, 1], [2, 1], D, [0, 0, 0.1, 0, 0, 0])
+    >>> print(et.round(3))
+    [[0.1 0.  0.  0. ]]
+    >>> print(es.round(3))
+    [[1.2 0.4 0.4 0. ]]
     """
-
     ptype = ep[0]
+    D = np.asarray(D, dtype=float)
+    Dm = _plane_D(D, ptype)
+    ex, ey, ed = _element_rows(ex, ey, ed, 3, 6)
 
-    # Ensure all inputs are proper arrays
-    ex = np.asarray(ex)
-    ey = np.asarray(ey)
-    ed = np.asarray(ed)
+    nel = len(ex)
+    es = np.zeros((nel, len(D)))
+    et = np.zeros((nel, len(D)))
 
-    if np.ndim(ex) == 1:
-        ex = np.array([ex])
-    if np.ndim(ey) == 1:
-        ey = np.array([ey])
-    if np.ndim(ed) == 1:
-        ed = np.array([ed])
+    for i in range(nel):
+        x1, x2, x3 = ex[i]
+        y1, y2, y3 = ey[i]
 
-    rowed = ed.shape[0]
-    rowex = ex.shape[0]
+        # u and v at the nodes from u = c1 + c2*x + c3*y, v = c4 + c5*x + c6*y
+        C = np.array([
+            [1, x1, y1, 0,  0,  0],
+            [0,  0,  0, 1, x1, y1],
+            [1, x2, y2, 0,  0,  0],
+            [0,  0,  0, 1, x2, y2],
+            [1, x3, y3, 0,  0,  0],
+            [0,  0,  0, 1, x3, y3]
+        ])
 
-    # --------- plane stress --------------------------------------
+        # Strains epsx, epsy and gamxy
+        B = np.array([
+            [0, 1, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 1],
+            [0, 0, 1, 0, 1, 0]
+        ]) @ np.linalg.inv(C)
 
-    if ptype == 1:
+        strain = B @ ed[i]
+        stress = Dm @ B @ ed[i]
 
-        colD = D.shape[1]
-
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_((0, 1, 3), (0, 1, 3))])
+        if len(D) == 3:
+            et[i] = strain
+            es[i] = stress
+        elif ptype == 1:
+            # Plane stress: sigz = 0, and epsz follows from the stresses
+            es[i, [0, 1, 3]] = stress
+            et[i] = np.linalg.inv(D) @ es[i]
         else:
-            Dm = D
+            # Plane strain: epsz = 0, and sigz follows from the strains
+            et[i, [0, 1, 3]] = strain
+            es[i] = D @ et[i]
 
-        incie = 0
+    return es, et
 
-        if rowex == 1:
-            incie = 0
-        else:
-            incie = 1
 
-        et = np.zeros([rowed, colD])
-        es = np.zeros([rowed, colD])
-
-        ie = 0
-
-        for i in range(rowed):
-            # Create C matrix for element
-            ex1 = ex[ie, :].flatten()
-            ey1 = ey[ie, :].flatten()
-            
-            # Construct the C matrix properly
-            C = np.array([
-                [1, ex1[0], ey1[0], 0, 0, 0],
-                [0, 0, 0, 1, ex1[0], ey1[0]],
-                [1, ex1[1], ey1[1], 0, 0, 0],
-                [0, 0, 0, 1, ex1[1], ey1[1]],
-                [1, ex1[2], ey1[2], 0, 0, 0],
-                [0, 0, 0, 1, ex1[2], ey1[2]]
-            ])
-            
-            # Create the element B matrix
-            B = np.array([
-                [0, 1, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 1],
-                [0, 0, 1, 0, 1, 0]]) @ np.linalg.inv(C)
-
-            # Make sure element displacements are the right shape
-            element_disp = ed[ie, :].flatten()
-            
-            # Calculate strains
-            ee = B @ element_disp.reshape(-1, 1)
-
-            if colD > 3:
-                ss = np.zeros([colD, 1])
-                ss[[0, 1, 3]] = Dm @ ee
-                ee = Cm @ ss
-            else:
-                ss = Dm @ ee
-
-            et[ie, :] = ee.T.flatten()
-            es[ie, :] = ss.T.flatten()
-
-            ie = ie + incie
-
-        return es, et
-
-    # --------- plane strain --------------------------------------
-    elif ptype == 2:  # Implementation by LAPM
-        colD = D.shape[1]
-        incie = 0
-
-        if rowex == 1:
-            incie = 0
-        else:
-            incie = 1
-
-        et = np.zeros([rowed, colD])
-        es = np.zeros([rowed, colD])
-
-        ie = 0
-
-        ee = np.zeros([colD, 1])
-
-        for i in range(rowed):
-            # Create C matrix for element
-            ex1 = ex[ie, :].flatten()
-            ey1 = ey[ie, :].flatten()
-            
-            # Construct the C matrix properly
-            C = np.array([
-                [1, ex1[0], ey1[0], 0, 0, 0],
-                [0, 0, 0, 1, ex1[0], ey1[0]],
-                [1, ex1[1], ey1[1], 0, 0, 0],
-                [0, 0, 0, 1, ex1[1], ey1[1]],
-                [1, ex1[2], ey1[2], 0, 0, 0],
-                [0, 0, 0, 1, ex1[2], ey1[2]]
-            ])
-
-            # Create the element B matrix
-            B = np.array([
-                [0, 1, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 1],
-                [0, 0, 1, 0, 1, 0]]) @ np.linalg.inv(C)
-
-            # Make sure element displacements are the right shape
-            element_disp = ed[ie, :].flatten()
-            
-            # Calculate strains
-            e = B @ element_disp.reshape(-1, 1)
-
-            if colD > 3:
-                ee[[0, 1, 3]] = e
-            else:
-                ee = e
-
-            et[ie, :] = ee.T.flatten()
-            es[ie, :] = (D @ ee).T.flatten()
-
-            ie = ie + incie
-
-        return es, et
-
-    else:
-        print("Error ! Check first argument, ptype=1 or 2 allowed")
-        return None
-    
 def plantf(ex, ey, ep, es):
     """
-    Compute internal element force vector in a triangular element in plane stress or plane strain.
+    Compute the internal forces in a triangular plane stress or plane strain element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plantf.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3].
+        Element node x-coordinates [x1, x2, x3], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     es : array_like
-        Element stress matrix [[sigx, sigy, [sigz], tauxy], [...]], one row for each element.
+        Stresses from plants, [sigx, sigy, tauxy] or [sigx, sigy, sigz, tauxy].
 
     Returns
     -------
     fe : ndarray
-        Internal force vector [[f1], [f2], ..., [f8]].
-    """
+        Internal forces [[f1], [f2], ..., [f6]], shape (6, 1).
 
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, ptype is not 1 or 2, or es does
+        not have 3 or 4 values.
+
+    See Also
+    --------
+    plants : Stresses and strains in the element.
+    plante : Stiffness matrix of the element.
+
+    Examples
+    --------
+    The stress sigx = 4 on the vertical side with length 1 and thickness 1 gives the
+    force -4, shared by nodes 1 and 3. Node 2 balances them:
+
+    >>> import calfem.core as cfc
+    >>> fe = cfc.plantf([0, 1, 0], [0, 0, 1], [1, 1], [4, 0, 0])
+    >>> print(fe[0::2].T)
+    [[-2.  2.  0.]]
+    """
     ptype, t = ep
+    if ptype not in (1, 2):
+        raise ValueError("ptype must be 1 (plane stress) or 2 (plane strain), but is %s" % ptype)
 
     stress = np.asarray(es, dtype=float).reshape(-1)
-
     if stress.size == 4:
-        stress = stress[[0, 1, 3]]
+        stress = stress[[0, 1, 3]]    # sigz does no work in the plane
     elif stress.size != 3:
         raise ValueError("es must contain 3 or 4 stress components")
 
-    stress = stress.reshape(3, 1)
+    x1, x2, x3 = np.asarray(ex).reshape(-1)
+    y1, y2, y3 = np.asarray(ey).reshape(-1)
 
-    #--------- plane stress --------------------------------------
+    # Area of the triangle
+    A = 0.5*np.linalg.det([
+        [1, x1, y1],
+        [1, x2, y2],
+        [1, x3, y3]
+    ])
+    if A <= 0:
+        raise ValueError(_AREA_ERROR)
 
-    if ptype == 1:
+    # u and v at the nodes from u = c1 + c2*x + c3*y, v = c4 + c5*x + c6*y
+    C = np.array([
+        [1, x1, y1, 0,  0,  0],
+        [0,  0,  0, 1, x1, y1],
+        [1, x2, y2, 0,  0,  0],
+        [0,  0,  0, 1, x2, y2],
+        [1, x3, y3, 0,  0,  0],
+        [0,  0,  0, 1, x3, y3]
+    ])
 
-        C = np.matrix([
-            [1, ex[0], ey[0], 0, 0,     0],
-            [0, 0,     0,     1, ex[0], ey[0]],
-            [1, ex[1], ey[1], 0, 0,     0],
-            [0, 0,     0,     1, ex[1], ey[1]],
-            [1, ex[2], ey[2], 0, 0,     0],
-            [0, 0,     0,     1, ex[2], ey[2]]
-        ])
+    # Strains epsx, epsy and gamxy
+    B = np.array([
+        [0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 1, 0, 1, 0]
+    ]) @ np.linalg.inv(C)
 
-        A = 0.5*np.linalg.det(np.matrix([
-            [1, ex[0], ey[0]],
-            [1, ex[1], ey[1]],
-            [1, ex[2], ey[2]]
-        ]))
-
-        B = np.matrix([
-            [0, 1, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 1],
-            [0, 0, 1, 0, 1, 0]
-        ])*np.linalg.inv(C)
-
-        ef = A*t*(B.T @ stress)
-
-        return np.reshape(np.asarray(ef), 6)
-
-    #--------- plane strain --------------------------------------
-
-    elif ptype == 2:
-
-        C = np.matrix([
-            [1, ex[0], ey[0], 0, 0,     0],
-            [0, 0,     0,     1, ex[0], ey[0]],
-            [1, ex[1], ey[1], 0, 0,     0],
-            [0, 0,     0,     1, ex[1], ey[1]],
-            [1, ex[2], ey[2], 0, 0,     0],
-            [0, 0,     0,     1, ex[2], ey[2]]
-        ])
-
-        A = 0.5*np.linalg.det(np.matrix([
-            [1, ex[0], ey[0]],
-            [1, ex[1], ey[1]],
-            [1, ex[2], ey[2]]
-        ]))
-
-        B = np.matrix([
-            [0, 1, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 1],
-            [0, 0, 1, 0, 1, 0]
-        ])*np.linalg.inv(C)
-
-        ef = A*t*(B.T @ stress)
-
-        return np.reshape(np.asarray(ef), (6,1))
-
-    else:
-        info("Error ! Check first argument, ptype=1 or 2 allowed")
-        return None
+    return B.T @ stress.reshape(3, 1) * t*A
 
 
 def platre(ex, ey, ep, D, eq=None):
     """
     Calculate the stiffness matrix for a rectangular plate element.
 
-    NOTE! Element sides must be parallel to the coordinate axis.
+    The sides of the element must be parallel to the x- and y-axis. The degrees of freedom
+    in each node are the deflection and the rotations about the x- and y-axis.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/platre.html
 
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise from the lower
+        left corner.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
-    ep : array_like
-        Element properties [t], where t is thickness.
+        Element node y-coordinates [y1, y2, y3, y4].
+    ep : float or array_like
+        Thickness t.
     D : array_like
-        Constitutive matrix for plane stress.
-    eq : array_like, optional
-        Load per unit area [qz].
+        Constitutive matrix for plane stress from hooke, 3x3, with D13 = D23 = 0.
+    eq : float or array_like, optional
+        Load qz per unit area.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (12, 12).
     fe : ndarray, optional
-        Equivalent nodal forces, shape (12, 1), if eq is not None.
+        Element load vector, shape (12, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the element is not a rectangle with sides parallel to the axes, the nodes
+        are in the wrong order, D13 or D23 is not zero, or eq has more than one
+        value.
+
+    See Also
+    --------
+    hooke : Constitutive matrix D.
+
+    Examples
+    --------
+    A square with side 2 and the load 3. Each node carries a quarter of the total load 12
+    and two moments:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(1, 12, 0)
+    >>> Ke, fe = cfc.platre(ex, ey, 1, D, 3)
+    >>> print(Ke.shape)
+    (12, 12)
+    >>> print(fe.reshape(4, 3))
+    [[ 3.  1. -1.]
+     [ 3.  1.  1.]
+     [ 3. -1.  1.]
+     [ 3. -1. -1.]]
     """
-    Lx = (ex[2]-ex[0]).astype(float)
-    Ly = (ey[2]-ey[0]).astype(float)
-    t = ep[0]
+    x1, x2, x3, x4 = np.asarray(ex, dtype=float).reshape(-1)
+    y1, y2, y3, y4 = np.asarray(ey, dtype=float).reshape(-1)
+    t = np.atleast_1d(ep)[0]
 
-    D = t**3/12.*D
+    # Length of the sides
+    Lx = x3 - x1
+    Ly = y3 - y1
 
+    tol = 1e-6*max(abs(Lx), abs(Ly))
+    if not np.allclose([x4 - x1, x3 - x2, y2 - y1, y4 - y3], 0, atol=tol) or Lx*Ly <= 0:
+        raise ValueError("ex, ey: the element must be a rectangle with sides parallel to the x- and "
+                         "y-axis. Number the nodes counterclockwise from the lower left corner")
+
+    # Bending stiffness of the plate
+    D = t**3/12*np.asarray(D)
+    D11, D22, D12, D33 = D[0, 0], D[1, 1], D[0, 1], D[2, 2]
+
+    if np.abs(D[[0, 1, 2, 2], [2, 2, 0, 1]]).max() > 1e-9*np.abs(D).max():
+        raise ValueError("D must have D13 = D23 = 0, which the closed formula assumes")
+
+    # The integral of B.T @ D @ B in the manual, calculated by hand, has only these
+    # 21 different terms. tests/test_platre.py compares it with Gauss points
     A1 = Ly/(Lx**3)
     A2 = Lx/(Ly**3)
     A3 = 1/Lx/Ly
@@ -4544,905 +5049,901 @@ def platre(ex, ey, ep, D, eq=None):
     A8 = Ly/Lx
     A9 = Lx/Ly
 
-    C1 = 4*A1*D[0, 0]+4*A2*D[1, 1]+2*A3*D[0, 1]+5.6*A3*D[2, 2]
-    C2 = -4*A1*D[0, 0]+2*A2*D[1, 1]-2*A3*D[0, 1]-5.6*A3*D[2, 2]
-    C3 = 2*A1*D[0, 0]-4*A2*D[1, 1]-2*A3*D[0, 1]-5.6*A3*D[2, 2]
-    C4 = -2*A1*D[0, 0]-2*A2*D[1, 1]+2*A3*D[0, 1]+5.6*A3*D[2, 2]
-    C5 = 2*A5*D[1, 1]+A6*D[0, 1]+0.4*A6*D[2, 2]
-    C6 = 2*A4*D[0, 0]+A7*D[0, 1]+0.4*A7*D[2, 2]
+    C1 = 4*A1*D11 + 4*A2*D22 + 2*A3*D12 + 5.6*A3*D33
+    C2 = -4*A1*D11 + 2*A2*D22 - 2*A3*D12 - 5.6*A3*D33
+    C3 = 2*A1*D11 - 4*A2*D22 - 2*A3*D12 - 5.6*A3*D33
+    C4 = -2*A1*D11 - 2*A2*D22 + 2*A3*D12 + 5.6*A3*D33
+    C5 = 2*A5*D22 + A6*D12 + 0.4*A6*D33
+    C6 = 2*A4*D11 + A7*D12 + 0.4*A7*D33
 
-    C7 = 2*A5*D[1, 1]+0.4*A6*D[2, 2]
-    C8 = 2*A4*D[0, 0]+0.4*A7*D[2, 2]
-    C9 = A5*D[1, 1]-A6*D[0, 1]-0.4*A6*D[2, 2]
-    C10 = A4*D[0, 0]-A7*D[0, 1]-0.4*A7*D[2, 2]
-    C11 = A5*D[1, 1]-0.4*A6*D[2, 2]
-    C12 = A4*D[0, 0]-0.4*A7*D[2, 2]
+    C7 = 2*A5*D22 + 0.4*A6*D33
+    C8 = 2*A4*D11 + 0.4*A7*D33
+    C9 = A5*D22 - A6*D12 - 0.4*A6*D33
+    C10 = A4*D11 - A7*D12 - 0.4*A7*D33
+    C11 = A5*D22 - 0.4*A6*D33
+    C12 = A4*D11 - 0.4*A7*D33
 
-    C13 = 4/3.*A9*D[1, 1]+8/15.*A8*D[2, 2]
-    C14 = 4/3.*A8*D[0, 0]+8/15.*A9*D[2, 2]
-    C15 = 2/3.*A9*D[1, 1]-8/15.*A8*D[2, 2]
-    C16 = 2/3.*A8*D[0, 0]-8/15.*A9*D[2, 2]
-    C17 = 2/3.*A9*D[1, 1]-2/15.*A8*D[2, 2]
-    C18 = 2/3.*A8*D[0, 0]-2/15.*A9*D[2, 2]
-    C19 = 1/3.*A9*D[1, 1]+2/15.*A8*D[2, 2]
-    C20 = 1/3.*A8*D[0, 0]+2/15.*A9*D[2, 2]
-    C21 = D[0, 1]
+    C13 = 4/3.*A9*D22 + 8/15.*A8*D33
+    C14 = 4/3.*A8*D11 + 8/15.*A9*D33
+    C15 = 2/3.*A9*D22 - 8/15.*A8*D33
+    C16 = 2/3.*A8*D11 - 8/15.*A9*D33
+    C17 = 2/3.*A9*D22 - 2/15.*A8*D33
+    C18 = 2/3.*A8*D11 - 2/15.*A9*D33
+    C19 = 1/3.*A9*D22 + 2/15.*A8*D33
+    C20 = 1/3.*A8*D11 + 2/15.*A9*D33
+    C21 = D12
 
-    Keq = np.matrix(np.zeros((12, 12)))
-    Keq[0, 0:13] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
-    Keq[1, 1:13] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
-    Keq[2, 2:13] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
-    Keq[3, 3:13] = C1, C5, C6, C3, C7, C10, C4, C11, C12
-    Keq[4, 4:13] = C13, C21, -C7, C17, 0, -C11, C19, 0
-    Keq[5, 5:13] = C14, C10, 0, C16, -C12, 0, C20
-    Keq[6, 6:13] = C1, -C5, C6, C2, -C9, C8
-    Keq[7, 7:13] = C13, -C21, -C9, C15, 0
-    Keq[8, 8:13] = C14, -C8, 0, C18
-    Keq[9, 9:13] = C1, -C5, -C6
-    Keq[10, 10:13] = C13, C21
+    # Upper half of the matrix
+    Keq = np.zeros((12, 12))
+    Keq[0, 0:] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
+    Keq[1, 1:] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
+    Keq[2, 2:] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
+    Keq[3, 3:] = C1, C5, C6, C3, C7, C10, C4, C11, C12
+    Keq[4, 4:] = C13, C21, -C7, C17, 0, -C11, C19, 0
+    Keq[5, 5:] = C14, C10, 0, C16, -C12, 0, C20
+    Keq[6, 6:] = C1, -C5, C6, C2, -C9, C8
+    Keq[7, 7:] = C13, -C21, -C9, C15, 0
+    Keq[8, 8:] = C14, -C8, 0, C18
+    Keq[9, 9:] = C1, -C5, -C6
+    Keq[10, 10:] = C13, C21
     Keq[11, 11] = C14
-    Keq = Keq.T+Keq-np.diag(np.diag(Keq))
 
-    if eq != None:
-        q = eq
-        R1 = q*Lx*Ly/4
-        R2 = q*Lx*Ly**2/24
-        R3 = q*Ly*Lx**2/24
+    # The matrix is symmetric
+    Keq = Keq + Keq.T - np.diag(np.diag(Keq))
 
-        feq = np.matrix([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3])
-
-    if eq != None:
-        return Keq, feq
-    else:
+    if eq is None:
         return Keq
+
+    q = _one_value(eq, "eq")
+
+    # Each node carries a quarter of the load, and moments from the clamped edges
+    R1 = q*Lx*Ly/4
+    R2 = q*Lx*Ly**2/24
+    R3 = q*Ly*Lx**2/24
+
+    feq = np.array([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3]).reshape(12, 1)
+
+    return Keq, feq
 
 
 def planqe(ex, ey, ep, D, eq=None):
     """
     Calculate the stiffness matrix for a quadrilateral plane stress or plane strain element.
 
+    The element is made of four triangles that meet in the middle.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/planqe.html
+
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is element thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
+        Body force [bx, by], force per unit volume.
 
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (8, 8).
     fe : ndarray, optional
-        Equivalent nodal forces, if eq is provided.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, or ptype is not 1 or 2.
+
+    See Also
+    --------
+    planqs : Stresses and strains in the element.
+    plante : The triangles in the element.
+
+    Examples
+    --------
+    A square with side 2, thickness 1 and weight 3 per unit volume. Each node carries a
+    quarter of the total weight 12. The small horizontal forces add up to zero:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(1, 8, 0)
+    >>> Ke, fe = cfc.planqe(ex, ey, [1, 1], D, [0, -3])
+    >>> print(Ke[0].round(3))
+    [ 4.333  1.    -2.333 -1.    -1.667 -1.    -0.333  1.   ]
+    >>> print(fe.T.round(3))
+    [[-0.333 -3.     0.333 -3.    -0.333 -3.     0.333 -3.   ]]
     """
+    b = [0.0, 0.0] if eq is None else eq
+
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
+    edof = np.array([
+        [1, 2, 3, 4, 9, 10],
+        [3, 4, 5, 6, 9, 10],
+        [5, 6, 7, 8, 9, 10],
+        [7, 8, 1, 2, 9, 10]
+    ])
+
     K = np.zeros((10, 10))
     f = np.zeros((10, 1))
 
-    xm = sum(ex)/4.
-    ym = sum(ey)/4.
+    for nodes, dofs in zip(triangles, edof):
+        i = nodes - 1
+        Kt, ft = plante(ex[i], ey[i], ep, D, b)
+        K, f = assem(dofs, K, Kt, f, ft)
 
-    b1 = eq if eq is not None else np.array([[0], [0]])
-
-    # Make sure b1 is properly shaped for plante
-    b1 = np.asarray(b1).flatten()
-
-    # Create element coordinates for triangular subelements
-    ex1 = np.array([ex[0], ex[1], xm])
-    ey1 = np.array([ey[0], ey[1], ym])
-    ex2 = np.array([ex[1], ex[2], xm])
-    ey2 = np.array([ey[1], ey[2], ym])
-    ex3 = np.array([ex[2], ex[3], xm])
-    ey3 = np.array([ey[2], ey[3], ym])
-    ex4 = np.array([ex[3], ex[0], xm])
-    ey4 = np.array([ey[3], ey[0], ym])
-
-    # Create element matrices for each subelement
-    ke1, fe1 = plante(ex1, ey1, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([1, 2, 3, 4, 9, 10]), K, ke1, f, fe1)
-
-    ke1, fe1 = plante(ex2, ey2, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([3, 4, 5, 6, 9, 10]), K, ke1, f, fe1)
-
-    ke1, fe1 = plante(ex3, ey3, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([5, 6, 7, 8, 9, 10]), K, ke1, f, fe1)
-
-    ke1, fe1 = plante(ex4, ey4, ep, D, b1)
-    # Convert fe1 to column vector if needed
-    fe1 = np.asarray(fe1).reshape(-1, 1)
-    K, f = assem(np.array([7, 8, 1, 2, 9, 10]), K, ke1, f, fe1)
-
-    # Static condensation
-    Ke, fe = statcon(K, f, np.array([[9], [10]]))
+    # Remove node 5
+    Ke, fe = statcon(K, f, np.array([9, 10]))
 
     if eq is None:
         return Ke
-    else:
-        return Ke, fe
+    return Ke, fe
+
 
 def planqs(ex, ey, ep, D, ed, eq=None):
     """
-    Calculate element normal and shear stress for a quadrilateral plane stress or plane strain element.
+    Calculate stresses and strains in a quadrilateral plane stress or plane strain element.
+
+    The result is the mean value of the four triangles in the element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/planqs.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
         Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t], where ptype is analysis type and t is thickness.
+        Element properties [ptype, t], where ptype is 1 for plane stress and
+        2 for plane strain, and t is the thickness.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u8].
+        Displacements [u1, u2, ..., u8].
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
+        Body force [bx, by], force per unit volume.
 
     Returns
     -------
     es : ndarray
-        Element stress array [sigx, sigy, (sigz), tauxy].
+        Stresses, one row. A row is [sigx, sigy, tauxy] if D is
+        3x3 and [sigx, sigy, sigz, tauxy] if D is 4x4. A 6x6 D adds two zeros.
     et : ndarray
-        Element strain array [epsx, epsy, (epsz), gamxy].
+        Strains, same shape as es. A row is [epsx, epsy, gamxy] or
+        [epsx, epsy, epsz, gamxy].
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, ptype is not 1 or 2, or ex, ey or
+        ed has the wrong number of values.
+
+    See Also
+    --------
+    planqe : Stiffness matrix of the element.
+
+    Examples
+    --------
+    A square with side 2 is stretched 0.2 in the x-direction, so epsx is 0.1.
+    The stresses are sigx, sigy and sigz:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(2, 10, 0.25)
+    >>> ed = [0, 0, 0.2, 0, 0.2, 0, 0, 0]
+    >>> es, et = cfc.planqs(ex, ey, [2, 1], D, ed)
+    >>> print(et[0, 0].round(3))
+    0.1
+    >>> print(es[0, :3].round(3))
+    [1.2 0.4 0.4]
     """
+    b = [0.0, 0.0] if eq is None else eq
+    if np.size(ex) != 4 or np.size(ey) != 4 or np.size(ed) != 8:
+        raise ValueError("ex, ey and ed must have 4, 4 and 8 values, one element at a time")
 
-    # Convert inputs to arrays for consistency
-    ex = np.asarray(ex).flatten()
-    ey = np.asarray(ey).flatten()
-    ed = np.asarray(ed).flatten()
-
-    if len(ex) != 4 or len(ey) != 4 or len(ed) != 8:
-        raise ValueError(
-            'Error ! PLANQS: only one element at the time (ex, ey, ed must be arrays with 4, 4, and 8 elements)')
+    # Four triangles that meet in an extra node 5 in the middle
+    ex = np.append(ex, np.mean(ex))
+    ey = np.append(ey, np.mean(ey))
+    triangles = np.array([[1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 1, 5]])
+    edof = np.array([
+        [1, 2, 3, 4, 9, 10],
+        [3, 4, 5, 6, 9, 10],
+        [5, 6, 7, 8, 9, 10],
+        [7, 8, 1, 2, 9, 10]
+    ])
 
     K = np.zeros((10, 10))
     f = np.zeros((10, 1))
 
-    xm = sum(ex)/4.
-    ym = sum(ey)/4.
+    for nodes, dofs in zip(triangles, edof):
+        i = nodes - 1
+        Kt, ft = plante(ex[i], ey[i], ep, D, b)
+        K, f = assem(dofs, K, Kt, f, ft)
 
-    b1 = eq if eq is not None else np.array([[0], [0]])
+    # The displacements in node 5 when nodes 1-4 have the displacements in ed
+    a, r = solveq(K, f, np.arange(1, 9), np.asarray(ed).reshape(8))
 
-    ex1 = np.array([ex[0], ex[1], xm])
-    ey1 = np.array([ey[0], ey[1], ym])
-    ex2 = np.array([ex[1], ex[2], xm])
-    ey2 = np.array([ey[1], ey[2], ym])
-    ex3 = np.array([ex[2], ex[3], xm])
-    ey3 = np.array([ey[2], ey[3], ym])
-    ex4 = np.array([ex[3], ex[0], xm])
-    ey4 = np.array([ey[3], ey[0], ym])
+    # Mean value of the four triangles, weighted with their areas
+    es = np.zeros((1, len(D)))
+    et = np.zeros((1, len(D)))
+    A = 0.0
 
-    ke1, fe1 = plante(ex1, ey1, ep, D, b1)
-    K, f = assem(np.array([1, 2, 3, 4, 9, 10]), K, ke1, f, fe1)
-    ke1, fe1 = plante(ex2, ey2, ep, D, b1)
-    K, f = assem(np.array([3, 4, 5, 6, 9, 10]), K, ke1, f, fe1)
-    ke1, fe1 = plante(ex3, ey3, ep, D, b1)
-    K, f = assem(np.array([5, 6, 7, 8, 9, 10]), K, ke1, f, fe1)
-    ke1, fe1 = plante(ex4, ey4, ep, D, b1)
-    K, f = assem(np.array([7, 8, 1, 2, 9, 10]), K, ke1, f, fe1)
+    for nodes, dofs in zip(triangles, edof):
+        i = nodes - 1
+        At = 0.5*np.linalg.det(np.column_stack((np.ones(3), ex[i], ey[i])))
+        est, ett = plants(ex[i], ey[i], ep, D, a[dofs - 1])
+        es += est*At
+        et += ett*At
+        A += At
 
-    A1 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex1,
-        ey1
-    ]).T)
-    
-    A2 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex2,
-        ey2
-    ]).T)
-    
-    A3 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex3,
-        ey3
-    ]).T)
-    
-    A4 = 0.5 * np.linalg.det(np.vstack([
-        np.ones(3),
-        ex4,
-        ey4
-    ]).T)
-    
-    Atot = A1+A2+A3+A4
+    return es/A, et/A
 
-    a, _ = solveq(K, f, np.array(range(1, 9)), ed)
-
-    # Create proper element displacement arrays for each triangular sub-element
-    ed1 = np.array([a[0,0], a[1,0], a[2,0], a[3,0], a[8,0], a[9,0]])
-    ed2 = np.array([a[2,0], a[3,0], a[4,0], a[5,0], a[8,0], a[9,0]])
-    ed3 = np.array([a[4,0], a[5,0], a[6,0], a[7,0], a[8,0], a[9,0]])
-    ed4 = np.array([a[6,0], a[7,0], a[0,0], a[1,0], a[8,0], a[9,0]])
-
-    s1, t1 = plants(ex1, ey1, ep, D, ed1)
-    s2, t2 = plants(ex2, ey2, ep, D, ed2)
-    s3, t3 = plants(ex3, ey3, ep, D, ed3)
-    s4, t4 = plants(ex4, ey4, ep, D, ed4)
-
-    es = (s1*A1+s2*A2+s3*A3+s4*A4)/Atot
-    et = (t1*A1+t2*A2+t3*A3+t4*A4)/Atot
-
-    return es[0], et[0]
 
 def plani4e(ex, ey, ep, D, eq=None):
     """
-    Calculate the stiffness matrix for a 4 node isoparametric element in plane strain or plane stress.
-    
+    Calculate the stiffness matrix for a 4 node isoparametric plane stress or plane strain
+    element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plani4e.html
+
     Parameters
     ----------
     ex : array_like
-        Element coordinates [x1, x2, x3, x4].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element coordinates [y1, y2, y3, y4].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ptype, t, ir], where ptype is analysis type, t is thickness, and ir is integration rule.
+        Element properties [ptype, t, ir], where ptype is 1 for plane stress and
+        2 for plane strain, t is the thickness and ir is the number of Gauss points
+        in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
     eq : array_like, optional
-        Body force vector [bx, by], where bx, by are body forces in x, y directions.
-    
+        Body force [bx, by], force per unit volume.
+
     Returns
     -------
     Ke : ndarray
         Element stiffness matrix, shape (8, 8).
     fe : ndarray, optional
-        Equivalent nodal forces, shape (8, 1), if eq is provided.
+        Element load vector, shape (8, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ptype or
+        ir is not allowed.
+
+    See Also
+    --------
+    plani4s : Stresses and strains in the element.
+
+    Examples
+    --------
+    A square with side 2, thickness 1 and weight 3 per unit volume. Each node carries a
+    quarter of the total weight 12:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(2, 21.6, 0.2)
+    >>> Ke, fe = cfc.plani4e(ex, ey, [2, 1, 2], D, [0, -3])
+    >>> print(Ke[0].round(3))
+    [11.    3.75 -6.5  -0.75 -5.5  -3.75  1.    0.75]
+    >>> print(fe.T.round(3))
+    [[ 0. -3.  0. -3.  0. -3.  0. -3.]]
     """
-    ptype = ep[0]
-    t = ep[1]
-    ir = ep[2]
-    ngp = ir*ir
+    ptype, t, ir = ep
+    D = _plane_D(D, ptype)
+    b = np.zeros((2, 1)) if eq is None else np.asarray(eq).reshape(2, 1)
+    coords = np.array([ex, ey]).reshape(2, 4).T
+
+    Ke = np.zeros((8, 8))
+    fe = np.zeros((8, 1))
+
+    for xsi, eta, w in gauss_points(ir, 2):
+        # Shape functions and their derivatives with respect to xsi and eta
+        Ni = np.array([
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x and y
+        dNx = np.linalg.inv(JT) @ dNr
+
+        # Strains epsx, epsy and gamxy
+        B = np.zeros((3, 8))
+        B[0, 0::2] = dNx[0]
+        B[1, 1::2] = dNx[1]
+        B[2, 0::2] = dNx[1]
+        B[2, 1::2] = dNx[0]
+
+        # Displacements in x and y
+        N = np.zeros((2, 8))
+        N[0, 0::2] = Ni
+        N[1, 1::2] = Ni
+
+        Ke += B.T @ D @ B * t*detJ*w
+        fe += N.T @ b * t*detJ*w
+
     if eq is None:
-        q = np.zeros((2, 1))
-    else:
-        q = np.reshape(eq, (2, 1))
-#--------- gauss points --------------------------------------
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.matrix([g1, g1])
-        w = np.matrix([w1, w1])
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.matrix([
-            [-g1, -g1],
-            [g1, -g1],
-            [-g1, g1],
-            [g1, g1]])
-        w = np.matrix([
-            [w1, w1],
-            [w1, w1],
-            [w1, w1],
-            [w1, w1]])
-    elif ir == 3:
-        g1 = 0.774596669241483
-        g2 = 0.
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-        gp = np.matrix([
-            [-g1, -g1],
-            [-g2, -g1],
-            [g1, -g1],
-            [-g1, g2],
-            [g2, g2],
-            [g1, g2],
-            [-g1, g1],
-            [g2, g1],
-            [g1, g1]])
-        w = np.matrix([
-            [w1, w1],
-            [w2, w1],
-            [w1, w1],
-            [w1, w2],
-            [w2, w2],
-            [w1, w2],
-            [w1, w1],
-            [w2, w1],
-            [w1, w1]])
-    else:
-        info("Used number of integrat     ion points not implemented")
-    wp = np.multiply(w[:, 0], w[:, 1])
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    r2 = ngp*2
-    # Shape Functions
-    N = np.multiply((1-xsi), (1-eta))/4.
-    N = np.append(N, np.multiply((1+xsi), (1-eta))/4., axis=1)
-    N = np.append(N, np.multiply((1+xsi), (1+eta))/4., axis=1)
-    N = np.append(N, np.multiply((1-xsi), (1+eta))/4., axis=1)
-
-    dNr = np.matrix(np.zeros((r2, 4)))
-    dNr[0:r2:2, 0] = -(1-eta)/4.
-    dNr[0:r2:2, 1] = (1-eta)/4.
-    dNr[0:r2:2, 2] = (1+eta)/4.
-    dNr[0:r2:2, 3] = -(1+eta)/4.
-    dNr[1:r2+1:2, 0] = -(1-xsi)/4.
-    dNr[1:r2+1:2, 1] = -(1+xsi)/4.
-    dNr[1:r2+1:2, 2] = (1+xsi)/4.
-    dNr[1:r2+1:2, 3] = (1-xsi)/4.
-
-#
-    Ke1 = np.matrix(np.zeros((8, 8)))
-    fe1 = np.matrix(np.zeros((8, 1)))
-    JT = dNr*np.matrix([ex, ey]).T
-    # --------- plane stress --------------------------------------
-    if ptype == 1:
-        colD = np.shape(D)[0]
-        if colD > 3:
-            Cm = np.linalg.inv(D)
-            Dm = np.linalg.inv(Cm[np.ix_([0, 1, 3], [0, 1, 3])])
-        else:
-            Dm = D
-#
-        B = np.matrix(np.zeros((3, 8)))
-        N2 = np.matrix(np.zeros((2, 8)))
-        for i in range(ngp):
-            indx = np.array([2*(i+1)-1, 2*(i+1)])
-            detJ = np.linalg.det(JT[indx-1, :])
-            if detJ < 10*np.finfo(float).eps:
-                info("Jacobi determinant equal or less than zero!")
-            JTinv = np.linalg.inv(JT[indx-1, :])
-            dNx = JTinv*dNr[indx-1, :]
-#
-            index_array_even = np.array([0, 2, 4, 6])
-            index_array_odd = np.array([1, 3, 5, 7])
-#
-            counter = 0
-            for index in index_array_even:
-                B[0, index] = dNx[0, counter]
-                B[2, index] = dNx[1, counter]
-                N2[0, index] = N[i, counter]
-                counter = counter+1
-#
-            counter = 0
-            for index in index_array_odd:
-                B[1, index] = dNx[1, counter]
-                B[2, index] = dNx[0, counter]
-                N2[1, index] = N[i, counter]
-                counter = counter+1
-#
-            Ke1 = Ke1+B.T*Dm*B*detJ*wp[i].item()*t
-            fe1 = fe1 + N2.T * q * detJ * wp[i].item() * t
-
-        return Ke1, fe1
-#--------- plane strain --------------------------------------
-    elif ptype == 2:
-        #
-        colD = np.shape(D)[0]
-        if colD > 3:
-            Dm = D[np.ix_([0, 1, 3], [0, 1, 3])]
-        else:
-            Dm = D
-#
-        B = np.matrix(np.zeros((3, 8)))
-        N2 = np.matrix(np.zeros((2, 8)))
-        for i in range(ngp):
-            indx = np.array([2*(i+1)-1, 2*(i+1)])
-            detJ = np.linalg.det(JT[indx-1, :])
-            if detJ < 10*np.finfo(float).eps:
-                info("Jacobideterminant equal or less than zero!")
-            JTinv = np.linalg.inv(JT[indx-1, :])
-            dNx = JTinv*dNr[indx-1, :]
-#
-            index_array_even = np.array([0, 2, 4, 6])
-            index_array_odd = np.array([1, 3, 5, 7])
-#
-            counter = 0
-            for index in index_array_even:
-                #
-                B[0, index] = dNx[0, counter]
-                B[2, index] = dNx[1, counter]
-                N2[0, index] = N[i, counter]
-#
-                counter = counter+1
-#
-            counter = 0
-            for index in index_array_odd:
-                B[1, index] = dNx[1, counter]
-                B[2, index] = dNx[0, counter]
-                N2[1, index] = N[i, counter]
-                counter = counter+1
-#
-            Ke1 = Ke1 + B.T * Dm * B * detJ * wp[i].item() * t
-            fe1 = fe1+N2.T*q*detJ*wp[i].item()*t
-        return Ke1, fe1
-    else:
-        info("Error ! Check first argument, ptype=1 or 2 allowed")
+        return Ke
+    return Ke, fe
 
 
-def soli8e(ex, ey, ez, ep, D, eqp=None):
+def plani4s(ex, ey, ep, D, ed):
     """
-    Calculate the stiffness matrix (and optionally load vector) for an 8-node (brick) isoparametric element.
+    Calculate stresses and strains in a 4 node isoparametric plane stress or plane strain
+    element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/plani4s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, x2, x3, x4], counterclockwise.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
-    ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
+        Element node y-coordinates [y1, y2, y3, y4].
     ep : array_like
-        Element properties [ir], where ir is the integration rule.
+        Element properties [ptype, t, ir], where ptype is 1 for plane stress and
+        2 for plane strain, t is the thickness and ir is the number of Gauss points
+        in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix.
-    eqp : array_like, optional
-        Body force vector [bx, by, bz], where bx, by, bz are body forces in x, y, z directions.
+        Constitutive matrix from hooke, 3x3, or 4x4 or 6x6 with sigz included.
+    ed : array_like
+        Displacements [u1, u2, ..., u8].
+
+    Returns
+    -------
+    es : ndarray
+        Stresses, one row per Gauss point. A row is [sigx, sigy, tauxy] if D is
+        3x3 and [sigx, sigy, sigz, tauxy] if D is 4x4. A 6x6 D adds two zeros.
+    et : ndarray
+        Strains, same shape as es. A row is [epsx, epsy, gamxy] or
+        [epsx, epsy, epsz, gamxy].
+    eci : ndarray
+        Coordinates of the Gauss points [x, y], shape (ngp, 2), where ngp is the
+        number of Gauss points.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ptype or
+        ir is not allowed.
+
+    See Also
+    --------
+    plani4e : Stiffness matrix of the element.
+
+    Examples
+    --------
+    Bending of a square with side 2. The strain epsx varies with y and is zero in the
+    middle, y = 1:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0], [0, 0, 2, 2]
+    >>> D = cfc.hooke(1, 10, 0)
+    >>> ed = [0.1, 0, -0.1, 0, 0.1, 0, -0.1, 0]
+    >>> es, et, eci = cfc.plani4s(ex, ey, [1, 1, 2], D, ed)
+    >>> print(eci[:, 1].round(3))
+    [0.423 0.423 1.577 1.577]
+    >>> print(et[:, 0].round(3))
+    [-0.058 -0.058  0.058  0.058]
+    >>> print(es[:, 0].round(3))
+    [-0.577 -0.577  0.577  0.577]
+    """
+    ptype, t, ir = ep
+    D = np.asarray(D, dtype=float)
+    Dm = _plane_D(D, ptype)
+    coords = np.array([ex, ey]).reshape(2, 4).T
+    a = np.asarray(ed).reshape(8)
+
+    points = gauss_points(ir, 2)
+    ngp = len(points)
+    es = np.zeros((ngp, 3))
+    et = np.zeros((ngp, 3))
+    eci = np.zeros((ngp, 2))
+
+    for i, (xsi, eta, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi and eta
+        Ni = np.array([
+            (1-xsi)*(1-eta), (1+xsi)*(1-eta),
+            (1+xsi)*(1+eta), (1-xsi)*(1+eta)
+        ])/4
+        dNr = np.array([
+            [-(1-eta),   1-eta,  1+eta, -(1+eta)],
+            [-(1-xsi), -(1+xsi), 1+xsi,   1-xsi ]
+        ])/4
+
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
+
+        # Derivatives with respect to x and y
+        dNx = np.linalg.inv(JT) @ dNr
+
+        # Strains epsx, epsy and gamxy
+        B = np.zeros((3, 8))
+        B[0, 0::2] = dNx[0]
+        B[1, 1::2] = dNx[1]
+        B[2, 0::2] = dNx[1]
+        B[2, 1::2] = dNx[0]
+
+        eci[i] = Ni @ coords
+        et[i] = B @ a
+        es[i] = Dm @ B @ a
+
+    if len(D) == 3:
+        return es, et, eci
+
+    # A larger D also gives sigz and epsz
+    es_all = np.zeros((ngp, len(D)))
+    et_all = np.zeros((ngp, len(D)))
+
+    if ptype == 1:
+        # Plane stress: sigz = 0, and the strains follow from the stresses
+        es_all[:, [0, 1, 3]] = es
+        et_all = es_all @ np.linalg.inv(D).T
+    else:
+        # Plane strain: epsz = 0, and the stresses follow from the strains
+        et_all[:, [0, 1, 3]] = et
+        es_all = et_all @ D.T
+
+    return es_all, et_all, eci
+
+
+def soli8e(ex, ey, ez, ep, D, eq=None):
+    """
+    Calculate the stiffness matrix for an 8 node isoparametric solid element.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/soli8e.html
+
+    Parameters
+    ----------
+    ex : array_like
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
+    ey : array_like
+        Element node y-coordinates [y1, ..., y8].
+    ez : array_like
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 1, 2 or 3.
+    D : array_like
+        Constitutive matrix from hooke, 6x6.
+    eq : array_like, optional
+        Body force [bx, by, bz], force per unit volume.
 
     Returns
     -------
     Ke : ndarray
-        Element stiffness matrix.
+        Element stiffness matrix, shape (24, 24).
     fe : ndarray, optional
-        Equivalent nodal forces, if eqp is not None.
+        Element load vector, shape (24, 1), if eq is given.
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    soli8s : Stresses and strains in the element.
+
+    Examples
+    --------
+    A cube with side 2 and weight 3 per unit volume. Each node carries an eighth of the
+    total weight 24. The forces in the first two nodes:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = cfc.hooke(4, 10, 0.25)
+    >>> Ke, fe = cfc.soli8e(ex, ey, ez, 2, D, [0, 0, -3])
+    >>> print(Ke.shape)
+    (24, 24)
+    >>> print(fe[:6].T.round(3))
+    [[ 0.  0. -3.  0.  0. -3.]]
 
     History
     -------
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-01-24 (Python version)
     """
-    ir = ep[0]
-    ngp = ir*ir*ir
-
-    if eqp is None:
-        eq = np.zeros((3, 1))
-    else:
-        eq = eqp
-
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([g1, g1, g1]).reshape(1, 3)
-        w = np.array([w1, w1, w1]).reshape(1, 3)
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.zeros((8, 3))
-        w = np.zeros((8, 3))
-        gp[:, 0] = np.array([-1, 1, 1, -1, -1, 1, 1, -1])*g1
-        w[:, 0] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 1] = np.array([-1, -1, 1, 1, -1, -1, 1, 1])*g1
-        w[:, 1] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 2] = np.array([-1, -1, -1, -1, 1, 1, 1, 1])*g1
-        w[:, 2] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-    else:
-        g1 = 0.774596669241483,
-        g2 = 0.0
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1]).reshape(1, 9)
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0]).reshape(1, 9)
-
-        gp[:, 0] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 0] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 0]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 0] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 0] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 0]
-
-        I1 = np.array([-1, -1, -1, 0, 0, 0, 1, 1, 1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 1, 1, 1, 0, 0, 0]).reshape(1, 9)
-
-        gp[:, 1] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 1] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 1]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 1] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 1] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 1]
-
-        I1 = np.array([-1, -1, -1, -1, -1, -1, -1, -1, -1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]).reshape(1, 9)
-        I3 = np.abs(I1)
-
-        gp[:, 2] = np.concatenate((I1, I2, I3), axis=1)*g1
-        gp[:, 2] = np.concatenate((I2, I3, I2), axis=1)*g2 + gp[:, 2]
-
-        w[:, 2] = np.concatenate((I3, I2, I3), axis=1)*w1
-        w[:, 2] = np.concatenate((I2, I3, I2), axis=1)*w2 + w[:, 2]
-
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
-
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
-
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
+    ir = np.atleast_1d(ep)[0]
+    D = np.asarray(D)
+    b = np.zeros((3, 1)) if eq is None else np.asarray(eq).reshape(3, 1)
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
 
     Ke = np.zeros((24, 24))
     fe = np.zeros((24, 1))
 
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
+    for xsi, eta, zet, w in gauss_points(ir, 3):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        Ni = np.array([
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
 
-    JT = dNr@np.concatenate((ex, ey, ez), axis=1)
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
-    eps = np.finfo(float).eps
+        # Derivatives with respect to x, y and z
+        dNx = np.linalg.inv(JT) @ dNr
 
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            print('Jacobideterminant equal or less than zero!')
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv@dNr[indx, :]
-
+        # Strains epsx, epsy, epsz, gamxy, gamxz and gamyz
         B = np.zeros((6, 24))
-        N2 = np.zeros((3, 24))
+        B[0, 0::3] = dNx[0]
+        B[1, 1::3] = dNx[1]
+        B[2, 2::3] = dNx[2]
+        B[3, 0::3] = dNx[1]
+        B[3, 1::3] = dNx[0]
+        B[4, 0::3] = dNx[2]
+        B[4, 2::3] = dNx[0]
+        B[5, 1::3] = dNx[2]
+        B[5, 2::3] = dNx[1]
 
-        B[0, 0:24:3] = dNx[0, :]
-        B[1, 1:25:3] = dNx[1, :]
-        B[2, 2:26:3] = dNx[2, :]
-        B[3, 0:24:3] = dNx[1, :]
-        B[3, 1:25:3] = dNx[0, :]
-        B[4, 0:24:3] = dNx[2, :]
-        B[4, 2:26:3] = dNx[0, :]
-        B[5, 1:25:3] = dNx[2, :]
-        B[5, 2:26:3] = dNx[1, :]
+        # Displacements in x, y and z
+        N = np.zeros((3, 24))
+        N[0, 0::3] = Ni
+        N[1, 1::3] = Ni
+        N[2, 2::3] = Ni
 
-        N2[0, 0:24:3] = N[i, :]
-        N2[1, 1:25:3] = N[i, :]
-        N2[2, 2:26:3] = N[i, :]
+        Ke += B.T @ D @ B * detJ*w
+        fe += N.T @ b * detJ*w
 
-        Ke = Ke + (np.transpose(B)@D@B)*detJ*wp[i]
-        fe = fe + (np.transpose(N2)@eq)*detJ*wp[i]
-
-    if eqp != None:
-        return Ke, fe
-    else:
+    if eq is None:
         return Ke
+    return Ke, fe
 
 
 def soli8s(ex, ey, ez, ep, D, ed):
     """
-    Calculate element normal and shear stress for an 8-node (brick) isoparametric element.
+    Calculate stresses and strains in an 8 node isoparametric solid element.
+
+    The return order was (et, es, eci) before version 4.0.
+
+    Theory: https://calfem-python-manual.readthedocs.io/en/latest/soli8s.html
 
     Parameters
     ----------
     ex : array_like
-        Element node x-coordinates [x1, x2, x3, ..., x8].
+        Element node x-coordinates [x1, ..., x8]. First the bottom face
+        counterclockwise, then the nodes above them in the top face.
     ey : array_like
-        Element node y-coordinates [y1, y2, y3, ..., y8].
+        Element node y-coordinates [y1, ..., y8].
     ez : array_like
-        Element node z-coordinates [z1, z2, z3, ..., z8].
-    ep : array_like
-        Element properties [Ir], where Ir is the integration rule.
+        Element node z-coordinates [z1, ..., z8].
+    ep : int or array_like
+        Number of Gauss points ir in each direction: 1, 2 or 3.
     D : array_like
-        Constitutive matrix.
+        Constitutive matrix from hooke, 6x6.
     ed : array_like
-        Element displacement vector [u1, u2, ..., u24].
+        Displacements [u1, u2, ..., u24].
 
     Returns
     -------
     es : ndarray
-        Element stress matrix, one row for each integration point.
-        Each row contains [sigx, sigy, sigz, sigxy, sigyz, sigxz].
+        Stresses [sigx, sigy, sigz, tauxy, tauxz, tauyz] in each Gauss point, shape
+        (ngp, 6), where ngp is the number of Gauss points.
     et : ndarray
-        Element strain matrix, one row for each integration point.
-        Each row contains [epsx, epsy, epsz, epsxy, epsyz, epsxz].
+        Strains [epsx, epsy, epsz, gamxy, gamxz, gamyz], same shape as es.
+    eci : ndarray
+        Coordinates of the Gauss points [x, y, z], shape (ngp, 3).
+
+    Raises
+    ------
+    ValueError
+        If the nodes are numbered clockwise, the element is too distorted, or ir is
+        not allowed.
+
+    See Also
+    --------
+    soli8e : Stiffness matrix of the element.
+
+    Examples
+    --------
+    A cube with side 2, where the top face moves up 0.2, so epsz is 0.1 everywhere.
+    The strain epsz and the stresses sigx, sigy and sigz in the first of the 8 Gauss
+    points:
+
+    >>> import calfem.core as cfc
+    >>> ex, ey = [0, 2, 2, 0, 0, 2, 2, 0], [0, 0, 2, 2, 0, 0, 2, 2]
+    >>> ez = [0, 0, 0, 0, 2, 2, 2, 2]
+    >>> D = cfc.hooke(4, 10, 0.25)
+    >>> ed = [0, 0, 0]*4 + [0, 0, 0.2]*4
+    >>> es, et, eci = cfc.soli8s(ex, ey, ez, 2, D, ed)
+    >>> print(es.shape)
+    (8, 6)
+    >>> print(et[0, 2].round(3))
+    0.1
+    >>> print(es[0, :3].round(3))
+    [0.4 0.4 1.2]
 
     History
     -------
     LAST MODIFIED: M Ristinmaa   1995-10-25
                    J Lindemann   2022-02-23 (Python version)
     """
+    ir = np.atleast_1d(ep)[0]
+    D = np.asarray(D)
+    coords = np.array([ex, ey, ez]).reshape(3, 8).T
+    a = np.asarray(ed).reshape(24)
 
-    ir = ep[0]
-    ngp = ir*ir*ir
-
-    ir = ep[0]
-    ngp = ir*ir*ir
-
-    if ir == 1:
-        g1 = 0.0
-        w1 = 2.0
-        gp = np.array([g1, g1, g1]).reshape(1, 3)
-        w = np.array([w1, w1, w1]).reshape(1, 3)
-    elif ir == 2:
-        g1 = 0.577350269189626
-        w1 = 1
-        gp = np.zeros((8, 3))
-        w = np.zeros((8, 3))
-        gp[:, 0] = np.array([-1, 1, 1, -1, -1, 1, 1, -1])*g1
-        w[:, 0] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 1] = np.array([-1, -1, 1, 1, -1, -1, 1, 1])*g1
-        w[:, 1] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-        gp[:, 2] = np.array([-1, -1, -1, -1, 1, 1, 1, 1])*g1
-        w[:, 2] = np.array([1, 1, 1, 1, 1, 1, 1, 1])*w1
-    else:
-        g1 = 0.774596669241483,
-        g2 = 0.0
-        w1 = 0.555555555555555
-        w2 = 0.888888888888888
-
-        gp = np.zeros((27, 3))
-        w = np.zeros((27, 3))
-
-        I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1]).reshape(1, 9)
-        I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0]).reshape(1, 9)
-
-        gp[:, 0] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 0] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 0]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 0] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 0] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 0]
-
-        I1 = np.array([-1, -1, -1, 0, 0, 0, 1, 1, 1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 1, 1, 1, 0, 0, 0]).reshape(1, 9)
-
-        gp[:, 1] = np.concatenate((I1, I1, I1), axis=1)*g1
-        gp[:, 1] = np.concatenate((I2, I2, I2), axis=1)*g2 + gp[:, 1]
-
-        I1 = np.abs(I1)
-        I2 = np.abs(I2)
-
-        w[:, 1] = np.concatenate((I1, I1, I1), axis=1)*w1
-        w[:, 1] = np.concatenate((I2, I2, I2), axis=1)*w2 + w[:, 1]
-
-        I1 = np.array([-1, -1, -1, -1, -1, -1, -1, -1, -1]).reshape(1, 9)
-        I2 = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0]).reshape(1, 9)
-        I3 = np.abs(I1)
-
-        gp[:, 2] = np.concatenate((I1, I2, I3), axis=1)*g1
-        gp[:, 2] = np.concatenate((I2, I3, I2), axis=1)*g2 + gp[:, 2]
-
-        w[:, 2] = np.concatenate((I3, I2, I3), axis=1)*w1
-        w[:, 2] = np.concatenate((I2, I3, I2), axis=1)*w2 + w[:, 2]
-
-    wp = w[:, 0]*w[:, 1]*w[:, 2]
-
-    xsi = gp[:, 0]
-    eta = gp[:, 1]
-    zet = gp[:, 2]
-    r2 = ngp*3
-
-    N = np.zeros((ngp, 8))
-    dNr = np.zeros((r2, 8))
-
-    N[:, 0] = (1-xsi)*(1-eta)*(1-zet)/8
-    N[:, 1] = (1+xsi)*(1-eta)*(1-zet)/8
-    N[:, 2] = (1+xsi)*(1+eta)*(1-zet)/8
-    N[:, 3] = (1-xsi)*(1+eta)*(1-zet)/8
-    N[:, 4] = (1-xsi)*(1-eta)*(1+zet)/8
-    N[:, 5] = (1+xsi)*(1-eta)*(1+zet)/8
-    N[:, 6] = (1+xsi)*(1+eta)*(1+zet)/8
-    N[:, 7] = (1-xsi)*(1+eta)*(1+zet)/8
-
-    dNr[0:r2+1:3, 0] = -(1-eta)*(1-zet)
-    dNr[0:r2+1:3, 1] = (1-eta)*(1-zet)
-    dNr[0:r2+1:3, 2] = (1+eta)*(1-zet)
-    dNr[0:r2+1:3, 3] = -(1+eta)*(1-zet)
-    dNr[0:r2+1:3, 4] = -(1-eta)*(1+zet)
-    dNr[0:r2+1:3, 5] = (1-eta)*(1+zet)
-    dNr[0:r2+1:3, 6] = (1+eta)*(1+zet)
-    dNr[0:r2+1:3, 7] = -(1+eta)*(1+zet)
-    dNr[1:r2+2:3, 0] = -(1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 1] = -(1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 2] = (1+xsi)*(1-zet)
-    dNr[1:r2+2:3, 3] = (1-xsi)*(1-zet)
-    dNr[1:r2+2:3, 4] = -(1-xsi)*(1+zet)
-    dNr[1:r2+2:3, 5] = -(1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 6] = (1+xsi)*(1+zet)
-    dNr[1:r2+2:3, 7] = (1-xsi)*(1+zet)
-    dNr[2:r2+3:3, 0] = -(1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 1] = -(1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 2] = -(1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 3] = -(1-xsi)*(1+eta)
-    dNr[2:r2+3:3, 4] = (1-xsi)*(1-eta)
-    dNr[2:r2+3:3, 5] = (1+xsi)*(1-eta)
-    dNr[2:r2+3:3, 6] = (1+xsi)*(1+eta)
-    dNr[2:r2+3:3, 7] = (1-xsi)*(1+eta)
-
-    dNr = dNr/8.0
-
-    ex = np.asarray(ex).reshape((8, 1))
-    ey = np.asarray(ey).reshape((8, 1))
-    ez = np.asarray(ez).reshape((8, 1))
-
-    JT = dNr@np.concatenate((ex, ey, ez), axis=1)
-
-    eps = np.finfo(float).eps
-    
-    eci = N@np.concatenate((ex, ey, ez), axis=1)
-    et = np.zeros((ngp, 6))
+    points = gauss_points(ir, 3)
+    ngp = len(points)
     es = np.zeros((ngp, 6))
+    et = np.zeros((ngp, 6))
+    eci = np.zeros((ngp, 3))
 
-    ed = ed.reshape(1, 24)
+    for i, (xsi, eta, zet, w) in enumerate(points):
+        # Shape functions and their derivatives with respect to xsi, eta and zet
+        Ni = np.array([
+            (1-xsi)*(1-eta)*(1-zet), (1+xsi)*(1-eta)*(1-zet),
+            (1+xsi)*(1+eta)*(1-zet), (1-xsi)*(1+eta)*(1-zet),
+            (1-xsi)*(1-eta)*(1+zet), (1+xsi)*(1-eta)*(1+zet),
+            (1+xsi)*(1+eta)*(1+zet), (1-xsi)*(1+eta)*(1+zet)
+        ])/8
+        dNr = np.array([
+            [-(1-eta)*(1-zet),  (1-eta)*(1-zet),  (1+eta)*(1-zet), -(1+eta)*(1-zet),
+             -(1-eta)*(1+zet),  (1-eta)*(1+zet),  (1+eta)*(1+zet), -(1+eta)*(1+zet)],
+            [-(1-xsi)*(1-zet), -(1+xsi)*(1-zet),  (1+xsi)*(1-zet),  (1-xsi)*(1-zet),
+             -(1-xsi)*(1+zet), -(1+xsi)*(1+zet),  (1+xsi)*(1+zet),  (1-xsi)*(1+zet)],
+            [-(1-xsi)*(1-eta), -(1+xsi)*(1-eta), -(1+xsi)*(1+eta), -(1-xsi)*(1+eta),
+              (1-xsi)*(1-eta),  (1+xsi)*(1-eta),  (1+xsi)*(1+eta),  (1-xsi)*(1+eta)]
+        ])/8
 
-    for i in range(ngp):
-        indx = [i*3, i*3+1, i*3+2]
-        detJ = np.linalg.det(JT[indx, :])
-        if detJ < 10*eps:
-            print('Jacobideterminant equal or less than zero!')
-        JTinv = np.linalg.inv(JT[indx, :])
-        dNx = JTinv@dNr[indx, :]
+        JT = dNr @ coords
+        detJ = np.linalg.det(JT)
+        if detJ <= 0:
+            raise ValueError(_DETJ_ERROR)
 
+        # Derivatives with respect to x, y and z
+        dNx = np.linalg.inv(JT) @ dNr
+
+        # Strains epsx, epsy, epsz, gamxy, gamxz and gamyz
         B = np.zeros((6, 24))
-        N2 = np.zeros((3, 24))
+        B[0, 0::3] = dNx[0]
+        B[1, 1::3] = dNx[1]
+        B[2, 2::3] = dNx[2]
+        B[3, 0::3] = dNx[1]
+        B[3, 1::3] = dNx[0]
+        B[4, 0::3] = dNx[2]
+        B[4, 2::3] = dNx[0]
+        B[5, 1::3] = dNx[2]
+        B[5, 2::3] = dNx[1]
 
-        B[0, 0:24:3] = dNx[0, :]
-        B[1, 1:25:3] = dNx[1, :]
-        B[2, 2:26:3] = dNx[2, :]
-        B[3, 0:24:3] = dNx[1, :]
-        B[3, 1:25:3] = dNx[0, :]
-        B[4, 0:24:3] = dNx[2, :]
-        B[4, 2:26:3] = dNx[0, :]
-        B[5, 1:25:3] = dNx[2, :]
-        B[5, 2:26:3] = dNx[1, :]
+        eci[i] = Ni @ coords
+        et[i] = B @ a
+        es[i] = D @ B @ a
 
-        N2[0, 0:24:3] = N[i, :]
-        N2[1, 1:25:3] = N[i, :]
-        N2[2, 2:26:3] = N[i, :]
+    return es, et, eci
 
-        # [6x24] x [24,1]
-        ee = B@np.transpose(ed)
 
-        et[i, :] = ee.reshape(6,)
-        es[i, :] = (D@ee).reshape(6,)
+def edge2f(ex, ey, q):
+    """
+    Compute the element load vector for an evenly distributed load along an element side.
 
-    return et, es, eci
+    The side has 2 nodes in the 3 and 4 node elements, and 3 nodes in the 6 and 8 node
+    elements.
+
+    Parameters
+    ----------
+    ex : array_like
+        x-coordinates of the nodes on the side, [x1, x2] or [x1, x2, x3], where node 3 is
+        between node 1 and 2.
+    ey : array_like
+        y-coordinates of the nodes, [y1, y2] or [y1, y2, y3].
+    q : float or array_like
+        Load per unit length, with one value for each dof in a node: [qx, qy] for plane
+        stress and plane strain, and the supplied heat for heat flow. For a load per unit
+        area, multiply by the thickness.
+
+    Returns
+    -------
+    fe : ndarray
+        Element load vector, shape (n, 1), where n is the number of dofs on the side.
+
+    Raises
+    ------
+    ValueError
+        If the side does not have 2 or 3 nodes.
+
+    See Also
+    --------
+    calfem.utils.boundary_edof : Dofs of the element sides on a boundary.
+    calfem.utils.apply_edge_load : The same load on a whole boundary, in one call.
+
+    Examples
+    --------
+    A side with length 2 and the load 6 in the x-direction. The nodes get half each:
+
+    >>> import calfem.core as cfc
+    >>> fe = cfc.edge2f([1, 1], [0, 2], [6, 0])
+    >>> print(fe.T.round(3))
+    [[6. 0. 6. 0.]]
+
+    In a side with 3 nodes, the node in the middle gets 4/6 of the load:
+
+    >>> fe = cfc.edge2f([1, 1, 1], [0, 2, 1], [6, 0])
+    >>> print(fe.T.round(3))
+    [[2. 0. 2. 0. 8. 0.]]
+
+    With one dof per node, the load is a number:
+
+    >>> print(cfc.edge2f([1, 1], [0, 2], 6).T.round(3))
+    [[6. 6.]]
+    """
+    q = np.array(q, dtype=float).reshape(-1, 1)
+    coords = np.array([ex, ey], dtype=float).reshape(2, -1).T
+
+    n_nodes = len(coords)
+    n_dofs = len(q)         # dofs per node
+
+    if n_nodes not in [2, 3]:
+        raise ValueError("ex and ey must have 2 or 3 nodes, but have %d" % n_nodes)
+
+    fe = np.zeros((n_nodes*n_dofs, 1))
+
+    for xsi, w in gauss_points(n_nodes, 1):
+        # Shape functions and their derivatives with respect to xsi
+        if n_nodes == 2:
+            Ni = np.array([1-xsi, 1+xsi])/2
+            dNr = np.array([-1, 1])/2
+        else:
+            Ni = np.array([xsi*(xsi-1)/2, xsi*(xsi+1)/2, 1-xsi**2])
+            dNr = np.array([xsi-1/2, xsi+1/2, -2*xsi])
+
+        # Length along the side for a step in xsi
+        detJ = np.linalg.norm(dNr @ coords)
+
+        # One row for each dof in a node
+        N = np.zeros((n_dofs, n_nodes*n_dofs))
+        for i in range(n_dofs):
+            N[i, i::n_dofs] = Ni
+
+        fe += N.T @ q * detJ*w
+
+    return fe
 
 
 def assem(edof: ArrayLike, K: Union[NDArray[np.floating], csr_matrix, csc_matrix, lil_matrix], Ke: ArrayLike, f: Optional[ArrayLike] = None, fe: Optional[ArrayLike] = None) -> Union[NDArray[np.floating], Tuple[NDArray[np.floating], NDArray[np.floating]]]:
     """
     Assemble element matrices Ke (and fe) into the global stiffness matrix K (and global force vector f).
 
+    The number in row i and column j in Ke is added to K in the row and the column given by
+    dofs i and j in edof.
+
+    K and f are changed. The exceptions are lists and the sparse types csr_matrix and
+    csc_matrix, where only the returned K is changed. Writing K = assem(edof, K, Ke) works
+    for all types. Use lil_matrix for a sparse K.
+
     Parameters
     ----------
     edof : array_like
-        DOF topology array.
-    K : array_like
-        The global stiffness matrix.
+        Dof numbers of the element, where the first dof is 1. With several rows, Ke and fe
+        are added for the element in each row.
+    K : array_like or sparse matrix
+        The global stiffness matrix, with decimal numbers, for example np.zeros((8, 8)).
     Ke : array_like
-        Element stiffness matrix.
+        Element stiffness matrix, with one row and one column for each dof in the element.
     f : array_like, optional
-        The global force vector.
+        The global force vector, as a column or with one dimension.
     fe : array_like, optional
-        Element force vector.
+        Element force vector, with one number for each dof in the element.
 
     Returns
     -------
-    K : ndarray
+    K : ndarray or sparse matrix
         The updated global stiffness matrix.
     f : ndarray, optional
-        The updated global force vector, if f and fe are provided.
-    """
+        The updated global force vector, if f is provided.
 
-    import scipy.sparse as sp
-    import numpy as np
-    
-    # Handle sparse matrices case
-    if isinstance(K, sp.lil_matrix) or isinstance(K, sp.csr_matrix) or isinstance(K, sp.csc_matrix):
-        if edof.ndim == 1:
-            idx = edof-1
-            # Convert to COO format for efficient modification
-            if not isinstance(K, sp.lil_matrix):
-                K = K.tolil()
-                
-            # Manually update each element
-            for i in range(len(idx)):
-                for j in range(len(idx)):
-                    K[idx[i], idx[j]] += Ke[i, j]
-            
-            if (not f is None) and (not fe is None):
-                fe_array = np.asarray(fe)
-                if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                    fe_shaped = fe_array.reshape(-1, 1)
-                else:
-                    fe_shaped = fe_array
-                f[idx] += fe_shaped.flatten()
-        else:
-            for row in edof:
-                idx = row-1
-                # Convert to LIL format for efficient modification
-                if not isinstance(K, sp.lil_matrix):
-                    K = K.tolil()
-                    
-                # Manually update each element    
-                for i in range(len(idx)):
-                    for j in range(len(idx)):
-                        K[idx[i], idx[j]] += Ke[i, j]
-                
-                if (not f is None) and (not fe is None):
-                    fe_array = np.asarray(fe)
-                    if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                        fe_shaped = fe_array.reshape(-1, 1)
-                    else:
-                        fe_shaped = fe_array
-                    f[idx] += fe_shaped.flatten()
-    else:
-        # Original code for dense matrices
-        if edof.ndim == 1:
-            idx = edof-1
-            K[np.ix_(idx, idx)] = K[np.ix_(idx, idx)] + Ke
-            
-            if (not f is None) and (not fe is None):
-                fe_array = np.asarray(fe)
-                if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                    fe_shaped = fe_array.reshape(-1, 1)
-                else:
-                    fe_shaped = fe_array
-                f[np.ix_(idx)] = f[np.ix_(idx)] + fe_shaped
-        else:
-            for row in edof:
-                idx = row-1
-                K[np.ix_(idx, idx)] = K[np.ix_(idx, idx)] + Ke
-                if (not f is None) and (not fe is None):
-                    fe_array = np.asarray(fe)
-                    if fe_array.ndim == 2 and fe_array.shape[1] > 1:
-                        fe_shaped = fe_array.reshape(-1, 1)
-                    else:
-                        fe_shaped = fe_array
-                    f[np.ix_(idx)] = f[np.ix_(idx)] + fe_shaped
+    Raises
+    ------
+    ValueError
+        If edof has a dof that is not in K, Ke or fe does not have the size given by edof,
+        K or f has integers, or fe is given without f.
+
+    See Also
+    --------
+    calfem.utils.disp_matrix : Display K, with the numbers that the element is added to.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import calfem.core as cfc
+    >>> K = np.zeros((3, 3))
+    >>> K = cfc.assem([1, 2], K, cfc.spring1e(10.0))
+    >>> K = cfc.assem([2, 3], K, cfc.spring1e(20.0))
+    >>> print(K)
+    [[ 10. -10.   0.]
+     [-10.  30. -20.]
+     [  0. -20.  20.]]
+    """
+    edof = np.atleast_2d(edof)
+    Ke = np.atleast_2d(Ke)
+    n = edof.shape[1]           # number of dofs in the element
+
+    if not issparse(K):
+        K = np.asanyarray(K)
+    elif K.format not in ("lil", "dok"):
+        K = K.tolil()           # a type where single numbers can be changed
+
+    if K.ndim != 2 or K.shape[0] != K.shape[1]:
+        raise ValueError("K must be a square matrix, but has the shape %s" % (K.shape,))
+    if K.dtype.kind not in "fc":
+        raise ValueError("K has integers, so decimals would be lost. Create it with "
+                         "np.zeros((%d, %d))" % K.shape)
+    if edof.dtype.kind not in "iu":
+        raise ValueError("edof must have integers")
+    if edof.size > 0 and edof.min() < 1:
+        raise ValueError("edof has dof %d, but the first dof is 1" % edof.min())
+    if edof.size > 0 and edof.max() > K.shape[0]:
+        raise ValueError("edof has dof %d, but K has only %d rows" % (edof.max(), K.shape[0]))
+    if Ke.shape != (n, n):
+        raise ValueError("Ke must have the shape (%d, %d), since edof has %d dofs for the element, "
+                         "but has the shape %s" % (n, n, n, Ke.shape))
+
+    if fe is not None:
+        if f is None:
+            raise ValueError("f must be given together with fe")
+        f = np.asanyarray(f)
+        fe = np.asarray(fe).flatten()
+        if f.shape not in [(K.shape[0], 1), (K.shape[0],)]:
+            raise ValueError("f must be a column with %d rows, as K, but has the shape %s"
+                             % (K.shape[0], f.shape))
+        if f.dtype.kind not in "fc":
+            raise ValueError("f has integers, so decimals would be lost. Create it with "
+                             "np.zeros((%d, 1))" % K.shape[0])
+        if len(fe) != n:
+            raise ValueError("fe must have %d numbers, since edof has %d dofs for the element, but "
+                             "has %d" % (n, n, len(fe)))
+
+    # Dof 1 is in row 0 of K and f
+    for dofs in edof - 1:
+        for i in range(n):
+            for j in range(n):
+                K[dofs[i], dofs[j]] += Ke[i, j]
+            if fe is not None:
+                f[dofs[i]] += fe[i]
 
     if f is None:
         return K
     else:
         return K, f
-    
+
 def red(A: ArrayLike, b: ArrayLike) -> NDArray[np.floating]:
     """
     Reduce the size of a square matrix by omitting rows and columns.
@@ -5602,7 +6103,7 @@ def spsolveq(K, f, bcPrescr, bcVal=None):
     info("done...")
 
     info("Solving system...")
-    asys = dsolve.spsolve(Ksys, fsys)
+    asys = spsolve(Ksys, fsys)
 
     info("Reconstructing full a...")
     a = np.zeros([nDofs, 1])
@@ -6378,27 +6879,27 @@ def hooke(ptype, E, v):
     """
 
     if ptype == 1:
-        D = E*np.matrix(
+        D = E*np.array(
             [[1, v, 0],
              [v, 1, 0],
              [0, 0, (1-v)/2]]
         )/(1-v**2)
     elif ptype == 2:
-        D = E/(1+v)*np.matrix(
+        D = E/(1+v)*np.array(
             [[1-v, v, v, 0],
              [v, 1-v, v, 0],
              [v, v, 1-v, 0],
              [0, 0, 0, (1-2*v)/2]]
         )/(1-2*v)
     elif ptype == 3:
-        D = E/(1+v)*np.matrix(
+        D = E/(1+v)*np.array(
             [[1-v, v, v, 0],
              [v, 1-v, v, 0],
              [v, v, 1-v, 0],
              [0, 0, 0, (1-2*v)/2]]
         )/(1-2*v)
     elif ptype == 4:
-        D = E*np.matrix(
+        D = E*np.array(
             [[1-v, v, v, 0, 0, 0],
              [v, 1-v, v, 0, 0, 0],
              [v, v, 1-v, 0, 0, 0],
@@ -6407,7 +6908,7 @@ def hooke(ptype, E, v):
              [0, 0, 0, 0, 0, (1-2*v)/2]]
         )/(1+v)/(1-2*v)
     else:
-        info("ptype not supported.")
+        raise ValueError("ptype must be 1, 2, 3 or 4, but is %s" % ptype)
 
     return D
 
@@ -6419,7 +6920,12 @@ def effmises(es, ptype):
     Parameters
     ----------
     es : array_like
-        Element stress matrix [[sigx, sigy, [sigz], tauxy], [...]], one row for each element.
+        Element stress matrix, one row for each element:
+
+        - ptype 1: [sigx, sigy, tauxy] or [sigx, sigy, sigz, tauxy]
+        - ptype 2: [sigx, sigy, sigz, tauxy]
+        - ptype 3: [sigr, sigz, sigtheta, taurz]
+        - ptype 4: [sigx, sigy, sigz, tauxy, tauxz, tauyz]
     ptype : int
         Analysis type:
         1 : plane stress
@@ -6433,17 +6939,36 @@ def effmises(es, ptype):
         Effective stress array [eseff_0, ..., eseff_nel-1].
     """
 
-    nel = np.size(es, 0)
+    es = np.asarray(es, dtype=float)
+    if es.ndim == 1:
+        es = es.reshape(1, -1)
     escomps = np.size(es, 1)
 
-    eseff = np.zeros([nel])
-
     if ptype == 1:
-        sigxx = es[:, 0]
-        sigyy = es[:, 1]
-        sigxy = es[:, 2]
-        eseff = np.sqrt(sigxx*sigxx+sigyy*sigyy-sigxx*sigyy+3*sigxy*sigxy)
-        return eseff
+        if escomps == 3:
+            sigxx, sigyy, sigxy = es[:, 0], es[:, 1], es[:, 2]
+        elif escomps == 4:
+            # sigz is zero in plane stress
+            sigxx, sigyy, sigxy = es[:, 0], es[:, 1], es[:, 3]
+        else:
+            raise ValueError("effmises: es must have 3 or 4 columns for plane stress (ptype=1)")
+        return np.sqrt(sigxx*sigxx+sigyy*sigyy-sigxx*sigyy+3*sigxy*sigxy)
+
+    elif ptype == 2 or ptype == 3:
+        if escomps != 4:
+            raise ValueError("effmises: es must have 4 columns for plane strain and axisymmetry (ptype=2, 3)")
+        s1, s2, s3, t12 = es[:, 0], es[:, 1], es[:, 2], es[:, 3]
+        return np.sqrt(s1*s1+s2*s2+s3*s3-s1*s2-s2*s3-s3*s1+3*t12*t12)
+
+    elif ptype == 4:
+        if escomps != 6:
+            raise ValueError("effmises: es must have 6 columns for three dimensional analysis (ptype=4)")
+        sx, sy, sz = es[:, 0], es[:, 1], es[:, 2]
+        txy, txz, tyz = es[:, 3], es[:, 4], es[:, 5]
+        return np.sqrt(sx*sx+sy*sy+sz*sz-sx*sy-sy*sz-sz*sx+3*(txy*txy+txz*txz+tyz*tyz))
+
+    else:
+        raise ValueError(f"effmises: ptype must be 1, 2, 3 or 4, got {ptype}")
 
 
 def stress2nodal(eseff, edof):

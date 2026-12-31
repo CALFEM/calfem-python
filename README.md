@@ -1,7 +1,7 @@
 # CALFEM para Python
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Documentación](https://img.shields.io/badge/Docs-ReadTheDocs-green.svg)](https://calfem-for-python.readthedocs.io/en/latest/)
 [![PyPI](https://img.shields.io/pypi/v/calfem-python)](https://pypi.org/project/calfem-python/)
 
@@ -38,7 +38,7 @@ CALFEM para Python es una adaptación de la versión original de MATLAB, diseña
 
 ### Requisitos previos
 
-- **Python 3.9 o superior**
+- **Python 3.10 o superior**
 - **pip** (gestor de paquetes de Python)
 
 ### Instalación mediante pip
@@ -68,23 +68,35 @@ pip install -e .
 
 ### Dependencias obligatorias
 
-El paquete requiere las siguientes librerías de Python:
+Se instalan solas con el paquete:
 
 - `numpy` - Cálculos numéricos
 - `scipy` - Funciones científicas avanzadas
 - `matplotlib` - Visualización 2D
 - `tabulate` - Formateo de tablas
+- `gmsh` - Generación de mallas. No hace falta instalar el programa GMSH aparte
+
+En Linux, GMSH puede necesitar además la librería del sistema `libglu1-mesa`.
 
 ### Dependencias opcionales
 
-Para funcionalidades avanzadas de visualización y generación de mallas:
+| Grupo | Instala | Para qué |
+|---|---|---|
+| `notebook` | plotly, nbformat, ipython, ipywidgets, anywidget | Figuras interactivas en cuadernos |
+| `3d` | vedo, vtk | Visualización 3D |
+| `qt` | qtpy, PySide6 | Editor de geometría y ventanas Qt |
+| `export` | meshio, h5py, pyvtk | Exportar a ParaView y otros formatos |
+| `all` | Todo lo anterior | |
 
-- **GMSH** - Generador de mallas de código abierto ([Descargar GMSH](http://gmsh.info/))
-  - Añadir al PATH del sistema o copiar los archivos en el directorio del proyecto
-- `visvis` - Visualización 3D (opcional)
-- `vedo` - Visualización 3D avanzada (opcional)
-- `pyvtk` - Soporte para VTK (opcional)
-- `qtpy` - Integración con Qt (opcional)
+Por ejemplo, desde la carpeta del repositorio:
+
+```bash
+pip install -e ".[notebook,3d]"
+```
+
+### Si vienes de la versión 3.6
+
+La 4.0 elimina `core_compat`, `solver`, `vis_visvis` y `vis_vtk`, y cambia lo que devuelven algunas funciones. **Algunos scripts antiguos pueden ejecutarse sin error y dar otro resultado**, sobre todo si usan `*` con la matriz de `hooke`, `soli8s`, o el vector de cargas de `plante`. Consulta la [guía de migración](docs/docs/migration_4.md) (en inglés).
 
 ---
 
@@ -97,7 +109,7 @@ calfem-python/
 │       ├── core.py          # Funciones principales de MEF
 │       ├── plates.py        # Losas y losas de cimentación
 │       ├── mesh.py          # Generación y manejo de mallas
-│       ├── solver.py        # Solvers para sistemas de ecuaciones
+│       ├── utils.py         # Condiciones de contorno, cargas y tablas
 │       ├── editor.py        # Editor de geometría interactivo
 │       ├── vis_*.py         # Módulos de visualización
 │       └── __init__.py
@@ -340,9 +352,9 @@ Si utiliza CALFEM en sus investigaciones, considere citar las siguientes publica
 
 | Propiedad | Valor |
 |-----------|-------|
-| **Versión actual** | 3.6.15 |
+| **Versión actual** | 4.0.0.dev0 (en desarrollo) |
 | **Licencia** | MIT |
-| **Lenguaje** | Python 3.9+ |
+| **Lenguaje** | Python 3.10+ |
 | **Estado** | Beta (Desarrollo activo) |
 | **Audiencia** | Desarrolladores, Estudiantes, Investigadores |
 | **Palabras clave** | elementos finitos, MEF, análisis estructural, simulación numérica |

@@ -35,6 +35,18 @@ class Geometry:
         self._volumeIDspecified = False
         self._nextvolumeID = 0
 
+    def __repr__(self):
+        """For example: Geometry with 4 points, 4 curves and 1 surface"""
+        parts = ["%d %s%s" % (len(items), name, "" if len(items) == 1 else "s")
+                 for name, items in [("point", self.points), ("curve", self.curves),
+                                     ("surface", self.surfaces), ("volume", self.volumes)]
+                 if items]
+        if not parts:
+            return "Geometry without points"
+        if len(parts) == 1:
+            return "Geometry with " + parts[0]
+        return "Geometry with " + ", ".join(parts[:-1]) + " and " + parts[-1]
+
     def removePoint(self, ID):
         '''Removes the point with this ID'''
         self.points.pop(ID)
@@ -124,18 +136,51 @@ class Geometry:
                 theSet.update(hole)
         return theSet
 
-    def points(self, points, markers=None, ids=None, elSizes=None):
-        '''
-        Add points from a numpy-array
-        '''
-        nPoints, dims = points.shape
+    def add_points(self, points, markers=None, ids=None, elSizes=None):
+        """
+        Adds several points.
 
-        if dims == 2:
-            for row in points:
-                self.addPoint(row.tolist())
-        elif dims == 3:
-            for row in points:
-                self.addPoint(row.tolist())
+        Parameters
+        ----------
+        points : array_like
+            One row [x, y] or [x, y, z] for each point.
+        markers : list, optional
+            Marker of each point. Default 0.
+        ids : list, optional
+            ID of each point. If left unspecified the points are numbered
+            in the same way as in point().
+        elSizes : list, optional
+            Size of the elements at each point. Default 1.
+
+        Raises
+        ------
+        ValueError
+            If a row does not have 2 or 3 coordinates, or if markers, ids or
+            elSizes does not have one value for each point.
+
+        Examples
+        --------
+        >>> import calfem.geometry as cfg
+        >>> g = cfg.Geometry()
+        >>> g.add_points([[0, 0], [2, 0], [0, 1]])
+        >>> g.splines([[0, 1], [1, 2], [2, 0]])
+        >>> g.surface([0, 1, 2])
+        """
+        rows = [np.asarray(row).tolist() for row in points]
+
+        for row in rows:
+            if not isinstance(row, list) or len(row) not in (2, 3):
+                raise ValueError("points must have rows with [x, y] or [x, y, z], but one row is %s" % row)
+
+        for name, values in [("markers", markers), ("ids", ids), ("elSizes", elSizes)]:
+            if values is not None and len(values) != len(rows):
+                raise ValueError("%s has %d values, but there are %d points" % (name, len(values), len(rows)))
+
+        for i, row in enumerate(rows):
+            self.point(row,
+                       ID=None if ids is None else ids[i],
+                       marker=0 if markers is None else markers[i],
+                       el_size=1 if elSizes is None else elSizes[i])
 
     def point(self, coord, ID=None, marker=0, el_size=1):
         """
@@ -195,18 +240,38 @@ class Geometry:
         return min_x, max_x, min_y, max_y
 
     def splines(self, points):
-        '''
-        Add splines from numpy array
-        '''
-        nPoints, dims = points.shape
+        """
+        Adds several straight lines.
 
-        if dims == 2:
-            for row in points:
-                self.addSpline(row.tolist())
-        elif dims == 3:
-            for row in points:
-                splineDef = row.tolist()
-                self.addSpline(splineDef[:-1], marker=splineDef[2])
+        Parameters
+        ----------
+        points : array_like
+            One row [p1, p2] or [p1, p2, marker] for each line, where p1 and p2
+            are the IDs of its points. Use spline() for a curve with more points.
+
+        Raises
+        ------
+        ValueError
+            If a row does not have 2 or 3 values.
+
+        Examples
+        --------
+        >>> import calfem.geometry as cfg
+        >>> g = cfg.Geometry()
+        >>> g.add_points([[0, 0], [2, 0], [0, 1]])
+        >>> g.splines([[0, 1, 10], [1, 2], [2, 0]])
+        >>> g.curves[0]
+        ['Spline', [0, 1], 10, None, None, None]
+        """
+        rows = [row.tolist() if isinstance(row, np.ndarray) else row for row in points]
+
+        for row in rows:
+            if not isinstance(row, (list, tuple)) or len(row) not in (2, 3):
+                raise ValueError("points must have rows with [p1, p2] or [p1, p2, marker], but one row is %s"
+                                 % (row,))
+
+        for row in rows:
+            self.spline(list(row[:2]), marker=row[2] if len(row) == 3 else 0)
 
     def spline(self, points, ID=None, marker=0, el_on_curve=None, el_distrib_type=None, el_distrib_val=None):
         """
@@ -559,6 +624,84 @@ class Geometry:
             self._volumeIDspecified = True
         self.volumes[ID] = [outer_surfaces, holes, ID, marker, is_structured]
 
+    def to_script(self, name="g"):
+        """
+        Write the geometry as Python code, with one line for each point, curve, surface and volume.
+
+        Running the code gives the same geometry. It can be used to see how a geometry from the
+        geometry editor is written, and to continue with it in a script.
+
+        Parameters
+        ----------
+        name : str, optional
+            Name of the geometry in the code.
+
+        Returns
+        -------
+        str
+            The code. It needs "import calfem.geometry as cfg".
+
+        Examples
+        --------
+        >>> import calfem.geometry as cfg
+        >>> g = cfg.Geometry()
+        >>> for point in [[0, 0], [2, 0], [0, 1]]:
+        ...     g.point(point)
+        >>> for line in [[0, 1], [1, 2], [2, 0]]:
+        ...     g.line(line)
+        >>> g.surface([0, 1, 2], marker=5)
+        >>> print(g.to_script())
+        g = cfg.Geometry()
+        <BLANKLINE>
+        g.point([0, 0])
+        g.point([2, 0])
+        g.point([0, 1])
+        <BLANKLINE>
+        g.line([0, 1])
+        g.line([1, 2])
+        g.line([2, 0])
+        <BLANKLINE>
+        g.surface([0, 1, 2], marker=5)
+        <BLANKLINE>
+        """
+        def plain(value):
+            # Lists and numbers instead of NumPy types
+            if isinstance(value, (list, tuple)):
+                return [plain(v) for v in value]
+            return value.tolist() if hasattr(value, "tolist") else value
+
+        def call(items, ID, method, *args, **options):
+            # The IDs are only written if they are not 0, 1, 2, ...
+            if list(items) != list(range(len(items))):
+                options["ID"] = ID
+            code = [repr(plain(arg)) for arg in args]
+            code += ["%s=%r" % (key, plain(value)) for key, value in options.items() if value is not None]
+            return "%s.%s(%s)" % (name, method, ", ".join(code))
+
+        points = []
+        for ID, (coord, el_size, marker) in self.points.items():
+            points.append(call(self.points, ID, "point", coord if self.is3D else coord[:2],
+                               marker=marker or None, el_size=el_size if el_size != 1 else None))
+
+        curves = []
+        for ID, (curve, ids, marker, el_on_curve, distrib_type, distrib_val) in self.curves.items():
+            method = "line" if curve == "Spline" and len(ids) == 2 else curve.lower()
+            curves.append(call(self.curves, ID, method, ids, marker=marker or None, el_on_curve=el_on_curve,
+                               el_distrib_type=distrib_type, el_distrib_val=distrib_val))
+
+        surfaces = []
+        for ID, (surface, ids, holes, _, marker, is_structured) in self.surfaces.items():
+            method = "struct_surface" if is_structured else "surface" if surface == "Plane Surface" else "ruled_surface"
+            surfaces.append(call(self.surfaces, ID, method, ids, holes=holes or None, marker=marker or None))
+
+        volumes = []
+        for ID, (ids, holes, _, marker, is_structured) in self.volumes.items():
+            method = "struct_volume" if is_structured else "volume"
+            volumes.append(call(self.volumes, ID, method, ids, holes=holes or None, marker=marker or None))
+
+        parts = [["%s = cfg.Geometry()" % name], points, curves, surfaces, volumes]
+        return "\n\n".join("\n".join(lines) for lines in parts if lines) + "\n"
+
     def pointMarker(self, ID, marker):
         self.setPointMarker(ID, marker)
 
@@ -644,8 +787,9 @@ class Geometry:
         for i in range(len(dictionary)):
             if sortedkeys[i] != i:
                 return i
+        return len(dictionary)
 
-    addPoints = points
+    addPoints = add_points
     addPoint = point
     addSpline = spline
     line = spline

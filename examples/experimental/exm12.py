@@ -10,9 +10,9 @@ import calfem.core as cfc
 import calfem.vis as cfv
 import calfem.utils as cfu
 import calfem.shapes as cfs
-import calfem.solver as cfslv
 
 import numpy as np
+from scipy.sparse import lil_matrix
 
 cfu.enableLogging()
   
@@ -33,16 +33,24 @@ cfu.info("Creating mesh...")
 
 mesh = cfs.ShapeMesh(rect)    
 
-# ---- Solve problem --------------------------------------------------------
+# ---- Assemble and solve ---------------------------------------------------
 
-solver = cfslv.Flow2DSolver(mesh)
+n_dofs = np.size(mesh.dofs)
+K = lil_matrix((n_dofs, n_dofs))
+f = np.zeros((n_dofs, 1))
 
-solver.addBC(rect.left_id, 0.0)
-solver.addBC(rect.right_id, 120.0)
-#solver.addForceTotal(rect.topId, -10e5, dimension=2)
+for eltopo, elx, ely in zip(mesh.edof, mesh.ex, mesh.ey):
+    Ke = cfc.flw2i4e(elx, ely, rect.ep, rect.D)
+    cfc.assem(eltopo, K, Ke)
 
-results = solver.execute()       
-       
+bc = np.array([], 'i')
+bc_val = np.array([], 'f')
+
+bc, bc_val = cfu.apply_bc(mesh.bdofs, bc, bc_val, rect.left_id, 0.0)
+bc, bc_val = cfu.apply_bc(mesh.bdofs, bc, bc_val, rect.right_id, 120.0)
+
+a, r = cfc.spsolveq(K, f, bc, bc_val)
+
 # ---- Visualise results ----------------------------------------------------
 
 cfu.info("Drawing results...")
@@ -55,6 +63,6 @@ cfv.drawMesh(mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type,
              filled=True, title="Mesh") #Draws the mesh.
 
 cfv.figure() 
-cfv.drawNodalValues(results.a, mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type)
+cfv.drawNodalValues(a, mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type)
 
 cfv.showAndWait()

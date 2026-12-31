@@ -102,7 +102,7 @@ plotpar = [1, 2, 1]
 cfv.eldisp2(ex1, ey1, Ed[0, :], plotpar, sfac)
 cfv.eldisp2(ex2, ey2, Ed[1, :], plotpar, sfac)
 cfv.eldisp2(ex3, ey3, Ed[2, :], plotpar, sfac)
-cfv.plt.axis([-1.5, 7.5, -0.5, 5.5])
+cfv.axis([-1.5, 7.5, -0.5, 5.5])
 cfv.title("Shape at instability")
 cfv.show_and_wait()
 

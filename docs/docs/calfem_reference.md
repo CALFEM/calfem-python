@@ -16,17 +16,33 @@ installed package.
 
 ::: calfem.core
 
+## Checks for own elements
+
+::: calfem.check
+
 ## Geometry functions
 
 ::: calfem.geometry
+
+## Meshes of rectangles and boxes
+
+::: calfem.structured
 
 ## Mesh functions
 
 ::: calfem.mesh
 
+## Import and export
+
+::: calfem.io
+
 ## Utility functions
 
 ::: calfem.utils
+
+## Widgets for notebooks
+
+::: calfem.widgets
 
 ## Visualisation functions (Matplotlib)
 

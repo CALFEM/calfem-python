@@ -62,11 +62,11 @@ Ke2 = cfc.bar2e(ex2, ey2, ep2)
 Ke3 = cfc.bar2e(ex3, ey3, ep3)
 
 cfu.disp_h2("Ke1")
-cfu.disp_array(Ke1, tablefmt='plain')
+cfu.disp_matrix(Ke1, dofs=edof[0, :])
 cfu.disp_h2("Ke2")
-cfu.disp_array(Ke2, tablefmt='plain')
+cfu.disp_matrix(Ke2, dofs=edof[1, :])
 cfu.disp_h2("Ke3")
-cfu.disp_array(Ke3, tablefmt='plain')
+cfu.disp_matrix(Ke3, dofs=edof[2, :])
 
 # ----- Assemble Ke into K ---------------------------------------
 
@@ -75,7 +75,7 @@ K = cfc.assem(edof[1, :], K, Ke2)
 K = cfc.assem(edof[2, :], K, Ke3)
 
 cfu.disp_h2("Stiffness matrix K (N/m):")
-cfu.disp_array(K, tablefmt='plain')
+cfu.disp_matrix(K)
 
 # ----- Boundary conditions and nodal loads ----------------------
 
@@ -87,10 +87,10 @@ bc_vals = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 a, r = cfc.solveq(K, f, bc_dofs, bc_vals)
 
 cfu.disp_h2("Displacements a (m):")
-cfu.disp_array(a)
+cfu.disp_array(a, ["a"], number="dof")
 
 cfu.disp_h2("Reaction forces r (N):")
-cfu.disp_array(r)
+cfu.disp_array(r, ["r"], number="dof")
 
 # ----- Element forces -------------------------------------------
 

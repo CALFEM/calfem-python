@@ -153,7 +153,7 @@ sigv_el = np.zeros((ed.shape[0], n_ip))
 i = 0
 
 for elx, ely, elz, eld in zip(ex, ey, ez, ed):
-    et, es, eci = cfc.soli8s(elx, ely, elz, ep, D, eld)
+    es, et, eci = cfc.soli8s(elx, ely, elz, ep, D, eld)
     sigv[i] = np.mean(cfvu.von_mises_3d(es))
     sigv_hex[i] = cfvu.sigv_to_hex(cfvu.von_mises_3d(es))
     sigv_el[i] = cfvu.von_mises_3d(es)
@@ -188,21 +188,21 @@ print("Max deflection = ", max_deflection)
 
 new_coords = nodes + node_displ*0.01*l/max_deflection
 
-ug_cell = UGrid([nodes, topo, celltypes])
-ug_cell.points(new_coords)
+ug_cell = UnstructuredGrid([nodes, topo, celltypes])
+ug_cell.vertices = new_coords
 ug_cell.celldata["cell_stress"] = sigv
 
-ug_point = UGrid([nodes, topo, celltypes])
-ug_point.points(new_coords)
+ug_point = UnstructuredGrid([nodes, topo, celltypes])
+ug_point.vertices = new_coords
 ug_point.pointdata["node_stress"] = node_scalars
 
 msh_cell = ug_cell.tomesh()
 msh_cell.cmap("jet", "cell_stress", on="cells")
-msh_cell.addScalarBar()
+msh_cell.add_scalarbar()
 
 msh_point = ug_point.tomesh()
 msh_point.cmap("jet", "node_stress", on="points")
-msh_point.addScalarBar()
+msh_point.add_scalarbar()
 
 plt = Plotter(shape=(1, 2))
 plt.show([msh_cell], at=0)

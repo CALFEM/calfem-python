@@ -8,8 +8,8 @@ Contains functions and classes for generating meshes from geometries.
 import os
 import sys
 import tempfile
-import shutil
-import subprocess
+import warnings
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -18,7 +18,15 @@ from calfem.utils import which
 import calfem.core as cfc
 import logging as cflog
 
-import gmsh
+try:
+    import gmsh
+except ModuleNotFoundError as err:
+    if sys.platform != "emscripten":
+        raise
+    raise ImportError(
+        "calfem.mesh needs Gmsh, which does not work in the web browser. "
+        "Use calfem.structured for rectangular meshes, or run the notebook in Jupyter or Colab."
+    ) from err
 
 
 def error(msg):
@@ -93,6 +101,57 @@ def _insertBoundaryElement(boundaryElements, elementType, marker, nodes):
         {'elm-type': elementType, 'node-number-list': nodes})
 
 
+@contextmanager
+def _gmsh_session(options=(), keep_model=False, remove_signal_handler=True):
+    """
+    Use Gmsh in a with statement. The value is True if Gmsh was already open.
+
+    Gmsh is closed afterwards, also after an error. A session that was open from the start
+    stays open. It gets back its verbosity, the options with the names in options, and its
+    current model, unless keep_model is True.
+    """
+    if not gmsh.isInitialized():
+
+        # Only pass the program name, gmsh would otherwise try to
+        # open other command line arguments as files, e.g. the
+        # connection file of a Jupyter kernel.
+
+        gmsh.initialize(sys.argv[:1], interruptible=False)
+
+        # This is a hack to enable the use of gmsh in
+        # a separate thread.
+
+        if remove_signal_handler:
+            gmsh.oldsig = None
+
+        try:
+            yield False
+        finally:
+            gmsh.finalize()
+        return
+
+    values = {name: gmsh.option.getNumber(name) for name in ["General.Verbosity", *options]}
+    models = gmsh.model.list()
+    model = gmsh.model.getCurrent()
+
+    try:
+        yield True
+    finally:
+        for name, value in values.items():
+            gmsh.option.setNumber(name, value)
+
+        if not keep_model:
+            if gmsh.model.list() != models:
+                gmsh.model.remove()
+
+            # Gmsh replaces the current model if it is empty
+
+            if model in gmsh.model.list():
+                gmsh.model.setCurrent(model)
+            else:
+                gmsh.model.add(model)
+
+
 def create_mesh(geometry, el_type=2, el_size_factor=1, dofs_per_node=1,gmsh_exec_path=None,    
                 clcurv=False, min_size=None, max_size=None, meshing_algorithm=None,             additional_options=''):
     """
@@ -110,7 +169,7 @@ def create_mesh(geometry, el_type=2, el_size_factor=1, dofs_per_node=1,gmsh_exec
     dofs_per_node : int, optional
         Number of degrees of freedom per node. Default is 1.
     gmsh_exec_path : str, optional
-        Path to the GMSH executable. If None, uses system default. Default is None.
+        Not used. The Python module for Gmsh is always used.
     clcurv : bool, optional
         Enable/disable curved element generation. Default is False.
     min_size : float, optional
@@ -120,15 +179,14 @@ def create_mesh(geometry, el_type=2, el_size_factor=1, dofs_per_node=1,gmsh_exec
     meshing_algorithm : int, optional
         GMSH meshing algorithm identifier. Default is None.
     additional_options : str, optional
-        Additional GMSH options as a string. Default is ''.
+        Not used. Use GmshMeshGenerator and its gmsh_options instead.
     Returns
     -------
-    mesh : object
-        The generated mesh object containing nodes, elements, and connectivity information.
+    coords, edof, dofs, bdofs, element_markers : tuple
+        The arrays that describe the mesh, see GmshMeshGenerator.create.
     Examples
     --------
-    >>> mesh = create_mesh(geometry, el_type=3, el_size_factor=0.5)
-    >>> mesh = create_mesh(geometry, min_size=0.1, max_size=1.0)
+    >>> coords, edof, dofs, bdofs, element_markers = create_mesh(geometry, el_type=3, el_size_factor=0.5)
     """
 
     meshGen = GmshMeshGenerator(geometry, el_type, el_size_factor, dofs_per_node,
@@ -144,7 +202,7 @@ mesh = create_mesh
 
 class GmshMeshGenerator:
     """
-    Meshes geometry in GeoData objects or geo-files by calling the Gmsh executable.
+    Meshes geometry in GeoData objects or geo-files with the Python module for Gmsh.
     This is done when the function create() is called.
     """
 
@@ -164,7 +222,23 @@ class GmshMeshGenerator:
         "front3d": 4,
         "mmg3d": 7,
         "hxt": 10,
-    }    
+    }
+
+    # Options that a mesh can change, with the default values in Gmsh 4
+
+    _GMSH_DEFAULTS = {
+        "Mesh.ElementOrder": 1,
+        "Mesh.SecondOrderIncomplete": 0,
+        "Mesh.RecombineAll": 0,
+        "Mesh.RecombinationAlgorithm": 1,
+        "Mesh.Algorithm": 6,
+        "Mesh.Algorithm3D": 1,
+        "Mesh.MeshSizeFactor": 1,
+        "Mesh.MeshSizeFromCurvature": 0,
+        "Mesh.MeshSizeMin": 0,
+        "Mesh.MeshSizeMax": 1e22,
+        "Mesh.MshFileVersion": 4.1,
+    }
 
     def __init__(self, geometry, el_type=2, el_size_factor=1, dofs_per_node=1,
                  gmsh_exec_path=None, clcurv=False,
@@ -186,7 +260,7 @@ class GmshMeshGenerator:
             Number of degrees of freedom per node.
 
         gmsh_exec_path : str, optional
-            File path to where the gmsh executable is located.
+            Not used. The Python module for Gmsh is always used.
 
         clcurv : bool
             Set to true to make elements smaller at high curvatures. 
@@ -208,10 +282,8 @@ class GmshMeshGenerator:
             information. Useful for applying loads on boundary.
 
         additional_options : str
-            String containing additional command line args for gmsh.
-            Use this if a gmsh option is not covered by the above 
-            parameters (See section 3.3 in the gmsh manual for a 
-            list of options)):
+            Not used. Set options in the dictionary gmsh_options instead, for example
+            mesh.gmsh_options["Mesh.Smoothing"] = 5. The names are in the Gmsh manual.
         """
         self.geometry = geometry
         self.el_type = el_type
@@ -238,9 +310,18 @@ class GmshMeshGenerator:
         # Apart from 16 the 2nd orders are totally untested. Only 16 (8-node quad)
         # is implemented in pycalfem though, so it does not matter.
 
-        self.use_gmsh_module = True
         self.remove_gmsh_signal_handler = True
+
+        # Set to False to keep the mesh as the current model in a Gmsh session that is
+        # already open, for example to look at it in the Gmsh window.
+
         self.initialize_gmsh = True
+
+    def __repr__(self):
+        geometry = repr(self.geometry)
+        return ("GmshMesh of %s%s, with el_type=%s, el_size_factor=%s and dofs_per_node=%s"
+                % (geometry[0].lower(), geometry[1:], self.el_type, self.el_size_factor,
+                   self.dofs_per_node))
 
     def create(self, is3D=False, dim=3):
         """
@@ -277,21 +358,30 @@ class GmshMeshGenerator:
             [nn_dof1, ..., nn_dofn]]
 
         bdofs : dict
-            Boundary dofs. Dictionary containing lists of dofs for
-            each boundary marker. Dictionary key = marker id.
+            Boundary dofs. Dictionary containing sorted lists of dofs
+            for each boundary marker. Dictionary key = marker id.
 
-        elementmarkers : list
-            List of integer markers. Row i contains the marker of
-            element i. Markers are similar to boundary markers and
-            can be used to identify in which region an element lies.
+        elementmarkers : ndarray
+            Integer markers. Row i contains the marker of element i.
+            Markers are similar to boundary markers and can be used
+            to identify in which region an element lies.
 
         boundaryElements : dict, optional
             Returned if self.return_boundary_elements is true.
             Contains dictionary with boundary elements. The keys are markers
             and the values are lists of elements for that marker.
 
+        Raises
+        ------
+        ValueError
+            If the geometry has no elements of type el_type, or can not be
+            covered by them, or if meshing_algorithm is unknown.
+
         Notes
         -----
+        If a Gmsh session is already open, it is used and stays open, with the same
+        options and current model as before.
+
         Running this function also creates object variables:
 
         nodesOnCurve : dict
@@ -320,45 +410,27 @@ class GmshMeshGenerator:
                            31: 56, 92: 64, 93: 125}
         nodesPerElement = nodesPerElmDict[self.el_type]
 
-        # Check for GMSH executable
-        #
-        # Consider using the gmsh_extension module
+        if self.gmsh_exec_path is not None:
+            warnings.warn("gmsh_exec_path is not used. The Python module for Gmsh makes the mesh",
+                          stacklevel=2)
+        if self.additional_options:
+            warnings.warn("additional_options is not used. Set the options in gmsh_options, for "
+                          "example mesh.gmsh_options['Mesh.Smoothing'] = 5", stacklevel=2)
 
-        if not self.use_gmsh_module:
-            gmshExe = self.gmsh_exec_path
-            if gmshExe == None:
-                gmshExe = None
-                if sys.platform == "win32":
-                    gmshExe = which("gmsh.bat")
-                    if gmshExe == None:
-                        gmshExe = which("gmsh.exe")
-                else:
-                    gmshExe = which("gmsh")
-            else:
-                if not os.path.exists(gmshExe):
-                    gmshExe = os.path.join(
-                        os.getcwd(), self.gmsh_exec_path)  # Try relative path
-                    if not os.path.exists(gmshExe):
-                        gmshExe = None  # Relative path didnt work either
-
-            if gmshExe == None:
-                raise IOError(
-                    "Error: Could not find GMSH. Please make sure that the \\GMSH executable is available on the search path (PATH).")
-            else:
-                cflog.info(" GMSH -> %s" % gmshExe)
-        else:
-            cflog.info(" GMSH -> Python-module")
-
-        # Create a temporary directory for GMSH
-
-        oldStyleTempDir = False
+        # Gmsh writes the mesh to a file. The directory is removed also after an error
 
         if self.mesh_dir != "":
-            tempMeshDir = self.mesh_dir
-            if not os.path.exists(tempMeshDir):
-                os.mkdir(tempMeshDir)
-        else:
-            tempMeshDir = tempfile.mkdtemp()
+            os.makedirs(self.mesh_dir, exist_ok=True)
+            return self._create(self.mesh_dir, nodesPerElement, is3D)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tempMeshDir:
+            return self._create(tempMeshDir, nodesPerElement, is3D)
+
+    def _create(self, meshDir, nodesPerElement, is3D):
+        """
+        Write the geometry to a file in meshDir, make the mesh and read it from the
+        file that Gmsh writes. Returns the same as create.
+        """
 
         # If geometry data is given as a .geo file we will just pass it on to gmsh later.
 
@@ -380,128 +452,16 @@ class GmshMeshGenerator:
 
             dim = 3 if self.geometry.is3D else 2
 
-            if oldStyleTempDir:
-                if not os.path.exists("./gmshMeshTemp"):
-                    os.mkdir("./gmshMeshTemp")
-                geoFilePath = os.path.normpath(os.path.join(
-                    os.getcwd(), "gmshMeshTemp/tempGeometry.geo"))  # "gmshMeshTemp/tempGeometry.geo"
-            else:
-                geoFilePath = os.path.normpath(
-                    os.path.join(tempMeshDir, 'tempGeometry.geo'))
+            geoFilePath = os.path.normpath(
+                os.path.join(meshDir, 'tempGeometry.geo'))
 
             with open(geoFilePath, "w") as self.geofile:
                 self._writeGeoFile()  # Write geoData to file
 
-        if oldStyleTempDir:
+            self.geofile = None  # A mesh with an open file can not be saved
 
-            # Filepath to the msh-file that will be generated.
-
-            mshFileName = os.path.normpath(os.path.join(
-                os.getcwd(), 'gmshMeshTemp/meshFile.msh'))
-        else:
-            mshFileName = os.path.normpath(
-                os.path.join(tempMeshDir, 'meshFile.msh'))
-
-        # construct options string:
-
-        options = ""
-        options += ' -' + str(dim)
-        options += ' -clscale ' + str(self.el_size_factor)  # scale factor
-        options += ' -o \"%s\"' % mshFileName
-        options += ' -clcurv' if self.clcurv else ''
-        options += ' -clmin ' + \
-            str(self.min_size) if self.min_size is not None else ''
-        options += ' -clmax ' + \
-            str(self.max_size) if self.max_size is not None else ''
-        options += ' -algo ' + self.meshing_algorithm if self.meshing_algorithm is not None else ''
-        options += ' -order 2' if self.el_type in self._2ndOrderElms else ''
-        options += ' -format msh22'
-        options += ' -v 5'
-        options += ' ' + self.additional_options
-
-        # Execute gmsh
-
-        if self.use_gmsh_module:
-
-            # Meshing using gmsh extension module
-
-            if self.initialize_gmsh:
-                gmsh.initialize(sys.argv, interruptible=False)
-
-            gmsh.option.setNumber("General.Verbosity", self.gmsh_verbosity)
-
-            # This is a hack to enable the use of gmsh in
-            # a separate thread.
-
-            if self.remove_gmsh_signal_handler:
-                gmsh.oldsig = None
-
-            # Load .geo file
-
-            gmsh.open(geoFilePath)
-            gmsh.model.geo.synchronize()
-
-            # Set meshing options
-
-            if self.el_type in self._2ndOrderElms:
-                gmsh.option.setNumber("Mesh.ElementOrder", 2)
-
-            if self.meshing_algorithm is not None:
-                algorithm = str(self.meshing_algorithm).lower()
-
-                if algorithm in self._GMSH_ALGORITHMS_3D:
-                    gmsh.option.setNumber(
-                        "Mesh.Algorithm3D",
-                        self._GMSH_ALGORITHMS_3D[algorithm],
-                    )
-                elif algorithm in self._GMSH_ALGORITHMS_2D:
-                    gmsh.option.setNumber(
-                        "Mesh.Algorithm",
-                        self._GMSH_ALGORITHMS_2D[algorithm],
-                    )
-                else:
-                    valid = sorted(
-                        list(self._GMSH_ALGORITHMS_2D.keys())
-                        + list(self._GMSH_ALGORITHMS_3D.keys())
-                    )
-                    raise ValueError(
-                        f"Unknown meshing_algorithm '{self.meshing_algorithm}'. "
-                        f"Valid values are: {', '.join(valid)}"
-                    )
-                
-            gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)
-            gmsh.option.setNumber("Mesh.MeshSizeFactor", self.el_size_factor)
-
-            if self.clcurv is not None:
-                gmsh.option.setNumber(
-                    "Mesh.MeshSizeFromCurvature", self.clcurv)
-
-            if self.min_size is not None:
-                gmsh.option.setNumber('Mesh.MeshSizeMin', self.min_size)
-            if self.max_size is not None:
-                gmsh.option.setNumber('Mesh.MeshSizeMax', self.max_size)
-
-            for mesh_option in self.gmsh_options.keys():
-                gmsh.option.setNumber(mesh_option, self.gmsh_options[mesh_option])
-
-            # Generate mesh
-
-            gmsh.model.mesh.generate(dim)
-
-            # Write .msh file
-
-            gmsh.write(mshFileName)
-
-            # Close extension module
-
-            if self.initialize_gmsh:
-                gmsh.finalize()
-        else:
-            gmshExe = os.path.normpath(gmshExe)
-            info("GMSH binary: "+gmshExe)
-
-            output = subprocess.Popen(r'"%s" "%s" %s' % (
-                gmshExe, geoFilePath, options), shell=True, stdout=subprocess.PIPE).stdout.read()
+        mshFileName = os.path.normpath(os.path.join(meshDir, 'meshFile.msh'))
+        self._run_gmsh(geoFilePath, mshFileName, dim)
 
         # Read generated msh file:
         # print("Opening msh file " + mshFileName)#TEMP
@@ -532,6 +492,7 @@ class GmshMeshGenerator:
             nbrElements = int(mshFile.readline())
             elements = []
             elementmarkers = []
+            otherElements = 0  # nbr of elements that would leave holes in the mesh
 
             # temp dictionary of sets. Key:MarkerID. Value:Set. The sets will be converted to lists.
 
@@ -573,6 +534,8 @@ class GmshMeshGenerator:
                     # Add element marker. It is used for keeping track of elements (thickness, heat-production and such)
 
                     elementmarkers.append(marker)
+                elif self._dimension(eType) == self._dimension(self.el_type):
+                    otherElements += 1
                 else:  # If the element is not a "real" element we store its node at marker in bdof instead:
                     _insertInSetDict(bdofs, marker, nodes)
 
@@ -603,9 +566,24 @@ class GmshMeshGenerator:
                     _insertInSetDict(self.nodesOnVolume, entityID -
                                      1, _offsetIndices(nodes, -1))
 
-            elements = np.array(elements)
-            for key in bdofs.keys():  # Convert the sets of boundary nodes to lists.
-                bdofs[key] = list(bdofs[key])
+            if otherElements > 0:
+                if self._dimension(self.el_type) == 3:
+                    advice = "Hexahedra need structured volumes. Tetrahedra (el_type=4) fit all volumes"
+                else:
+                    advice = "Try another el_size_factor, or triangles (el_type=2)"
+                raise ValueError(
+                    "Gmsh could not mesh the whole geometry with el_type=%d. The mesh would have "
+                    "holes, since %d elements are of another type. %s"
+                    % (self.el_type, otherElements, advice))
+
+            if len(elements) == 0:
+                raise ValueError(
+                    "el_type=%d gives no elements in this %dD geometry" % (self.el_type, dim))
+
+            elements = np.array(elements, dtype=np.int64)
+            elementmarkers = np.array(elementmarkers, dtype=np.int64)
+            for key in bdofs.keys():  # Convert the sets of boundary nodes to sorted lists.
+                bdofs[key] = sorted(bdofs[key])
             for key in self.nodesOnCurve.keys():  # Convert set to list
                 self.nodesOnCurve[key] = list(self.nodesOnCurve[key])
             for key in self.nodesOnSurface.keys():  # Convert set to list
@@ -613,17 +591,12 @@ class GmshMeshGenerator:
             for key in self.nodesOnVolume.keys():  # Convert set to list
                 self.nodesOnVolume[key] = list(self.nodesOnVolume[key])
 
-        # Remove temporary mesh directory if not explicetly specified.
-
-        if self.mesh_dir == "":
-            shutil.rmtree(tempMeshDir)
-
         dofs = createdofs(np.size(allNodes, 0), self.dofs_per_node)
 
         if self.dofs_per_node > 1:  # This if-chunk copied from pycalfem_utils.py
             self.topo = elements
             expandedElements = np.zeros(
-                (np.size(elements, 0), nodesPerElement*self.dofs_per_node), 'i')
+                (np.size(elements, 0), nodesPerElement*self.dofs_per_node), dtype=np.int64)
             elIdx = 0
             for elementTopo in elements:
                 for i in range(nodesPerElement):
@@ -636,7 +609,7 @@ class GmshMeshGenerator:
                 bVertsNew = []
                 for i in range(len(bVerts)):
                     for j in range(self.dofs_per_node):
-                        bVertsNew.append(dofs[bVerts[i]-1][j])
+                        bVertsNew.append(int(dofs[bVerts[i]-1][j]))
                 bdofs[keyID] = bVertsNew
 
             if self.return_boundary_elements:
@@ -646,6 +619,117 @@ class GmshMeshGenerator:
         if self.return_boundary_elements:
             return allNodes, elements, dofs, bdofs, elementmarkers, boundaryElements
         return allNodes, elements, dofs, bdofs, elementmarkers
+
+    def _run_gmsh(self, geoFilePath, mshFileName, dim):
+        """
+        Make the mesh in Gmsh and write it to the file mshFileName.
+        """
+        options = [*self._GMSH_DEFAULTS, *self.gmsh_options]
+
+        with _gmsh_session(options, keep_model=not self.initialize_gmsh,
+                           remove_signal_handler=self.remove_gmsh_signal_handler):
+
+            # The mesh must not depend on options that the script has set, or on the
+            # default options in the version of Gmsh
+
+            for name, value in self._GMSH_DEFAULTS.items():
+                gmsh.option.setNumber(name, value)
+
+            self._generate_mesh(geoFilePath, mshFileName, dim)
+
+    def _generate_mesh(self, geoFilePath, mshFileName, dim):
+        """
+        Set the options, make the mesh and write it to a file. Gmsh must be open.
+        """
+        gmsh.option.setNumber("General.Verbosity", self.gmsh_verbosity)
+
+        # Load .geo file
+
+        gmsh.open(geoFilePath)
+        gmsh.model.geo.synchronize()
+
+        # Set meshing options
+
+        if self.el_type in self._2ndOrderElms:
+            gmsh.option.setNumber("Mesh.ElementOrder", 2)
+
+        if self.meshing_algorithm is not None:
+            algorithm = str(self.meshing_algorithm).lower()
+
+            if algorithm in self._GMSH_ALGORITHMS_3D:
+                gmsh.option.setNumber(
+                    "Mesh.Algorithm3D",
+                    self._GMSH_ALGORITHMS_3D[algorithm],
+                )
+            elif algorithm in self._GMSH_ALGORITHMS_2D:
+                gmsh.option.setNumber(
+                    "Mesh.Algorithm",
+                    self._GMSH_ALGORITHMS_2D[algorithm],
+                )
+            else:
+                valid = sorted(
+                    list(self._GMSH_ALGORITHMS_2D.keys())
+                    + list(self._GMSH_ALGORITHMS_3D.keys())
+                )
+                raise ValueError(
+                    f"Unknown meshing_algorithm '{self.meshing_algorithm}'. "
+                    f"Valid values are: {', '.join(valid)}"
+                )
+
+        gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)
+        gmsh.option.setNumber("Mesh.MeshSizeFactor", self.el_size_factor)
+
+        if self.clcurv is not None:
+            gmsh.option.setNumber(
+                "Mesh.MeshSizeFromCurvature", self.clcurv)
+
+        if self.min_size is not None:
+            gmsh.option.setNumber('Mesh.MeshSizeMin', self.min_size)
+        if self.max_size is not None:
+            gmsh.option.setNumber('Mesh.MeshSizeMax', self.max_size)
+
+        for mesh_option in self.gmsh_options.keys():
+            gmsh.option.setNumber(mesh_option, self.gmsh_options[mesh_option])
+
+        # Generate mesh
+
+        gmsh.model.mesh.generate(dim)
+
+        # Gmsh makes quads by joining triangles in pairs. If triangles are
+        # left over, mesh again with the algorithm that only gives quads
+
+        if self._quads_and_triangles():
+            algorithm = gmsh.option.getNumber("Mesh.RecombinationAlgorithm")
+            gmsh.option.setNumber("Mesh.RecombinationAlgorithm", 3)
+            gmsh.model.mesh.clear()
+            gmsh.model.mesh.generate(dim)
+            gmsh.option.setNumber("Mesh.RecombinationAlgorithm", algorithm)
+
+        # Write .msh file
+
+        gmsh.write(mshFileName)
+
+    def _dimension(self, el_type):
+        """
+        Dimension of an element type in Gmsh: 0 for points, 1 for lines, 2 for
+        surfaces and 3 for volumes.
+        """
+        if el_type == 15:
+            return 0
+        if el_type in [1, 8, 26, 27, 28]:
+            return 1
+        if el_type in [2, 3, 9, 10, 16, 20, 21, 22, 23, 24, 25]:
+            return 2
+        return 3
+
+    def _quads_and_triangles(self):
+        """
+        True if quads are wanted, but the mesh in Gmsh has both quads and triangles.
+        """
+        if self.el_type not in [3, 10, 16]:
+            return False
+        el_types = gmsh.model.mesh.getElementTypes(2)
+        return any(t in el_types for t in [2, 9]) and any(t in el_types for t in [3, 10, 16])
 
     def _writeGeoFile(self):
 

@@ -10,7 +10,9 @@ import calfem.core as cfc
 import calfem.vis as cfv
 import calfem.utils as cfu
 import calfem.shapes as cfs
-import calfem.solver as cfslv
+
+import numpy as np
+from scipy.sparse import lil_matrix
 
 cfu.enableLogging()
   
@@ -32,15 +34,33 @@ cfu.info("Creating mesh...")
 
 mesh = cfs.ShapeMesh(rect)    
 
-# ---- Solve problem --------------------------------------------------------
+# ---- Assemble and solve ---------------------------------------------------
 
-solver = cfslv.Plan2DSolver(mesh)
+n_dofs = np.size(mesh.dofs)
+K = lil_matrix((n_dofs, n_dofs))
+f = np.zeros((n_dofs, 1))
 
-solver.addBC(rect.left_id, 0.0)
-solver.addForceTotal(rect.top_id, -10e5, dimension=2)
+for eltopo, elx, ely in zip(mesh.edof, mesh.ex, mesh.ey):
+    Ke = cfc.planqe(elx, ely, rect.ep, rect.D)
+    cfc.assem(eltopo, K, Ke)
 
-results = solver.execute()       
-       
+bc = np.array([], 'i')
+bc_val = np.array([], 'f')
+
+bc, bc_val = cfu.apply_bc(mesh.bdofs, bc, bc_val, rect.left_id, 0.0)
+cfu.apply_force_total(mesh.bdofs, f, rect.top_id, -10e5, dimension=2)
+
+a, r = cfc.spsolveq(K, f, bc, bc_val)
+
+# ---- Element stresses -----------------------------------------------------
+
+ed = cfc.extract_eldisp(mesh.edof, a)
+von_mises = []
+
+for elx, ely, eld in zip(mesh.ex, mesh.ey, ed):
+    es, et = cfc.planqs(elx, ely, rect.ep, rect.D, eld)
+    von_mises.append(cfc.effmises(es, rect.ptype).item())
+
 # ---- Visualise results ----------------------------------------------------
 
 cfu.info("Drawing results...")
@@ -53,12 +73,12 @@ cfv.draw_mesh(mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type,
              filled=True, title="Mesh") #Draws the mesh.
 
 cfv.figure()
-cfv.draw_displacements(results.a, mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type, 
+cfv.draw_displacements(a, mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type, 
                       draw_undisplaced_mesh=False, title="Displacements", 
                       magnfac=1)
 
 cfv.figure()
-cfv.draw_element_values(results.el_forces, mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type, results.a, 
+cfv.draw_element_values(von_mises, mesh.coords, mesh.edof, rect.dofs_per_node, rect.element_type, a, 
                       draw_elements=True, draw_undisplaced_mesh=False, 
                       title="Effective Stress", magnfac=1)
                       

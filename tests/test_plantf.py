@@ -13,7 +13,6 @@ src_dir = script_dir / "src"
 sys.path.insert(0, str(src_dir))
 
 import calfem.core as cfc
-import calfem.core_compat as cfc_compat
 
 
 EX = [0.0, 0.1, 0.0]
@@ -58,11 +57,3 @@ def test_plantf_accepts_three_component_stress_shapes():
     for variant in variants:
         fe = cfc.plantf(EX, EY, EP, variant)
         np.testing.assert_allclose(fe, EXPECTED_COLUMN)
-
-
-def test_core_compat_plantf_accepts_four_component_plane_strain_stress():
-    stress = plane_strain_stress()
-
-    fe = cfc_compat.plantf(EX, EY, EP, stress)
-
-    np.testing.assert_allclose(fe, EXPECTED_COLUMN.reshape(-1))

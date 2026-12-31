@@ -67,14 +67,14 @@ g.point([0.2, 0.8])  # 7
 
 # Add curves:
 
-g.spline([0, 1], marker=mark_fixed)  # 0
-g.spline([2, 1])  # 1
-g.spline([3, 2], marker=mark_load)  # 2
-g.spline([0, 3])  # 3
-g.spline([4, 5])  # 4
-g.spline([5, 6])  # 5
-g.spline([6, 7])  # 6
-g.spline([7, 4])  # 7
+g.line([0, 1], marker=mark_fixed)  # 0
+g.line([2, 1])  # 1
+g.line([3, 2], marker=mark_load)  # 2
+g.line([0, 3])  # 3
+g.line([4, 5])  # 4
+g.line([5, 6])  # 5
+g.line([6, 7])  # 6
+g.line([7, 4])  # 7
 
 # Add surfaces:
 
@@ -120,7 +120,10 @@ bc, bcVal = cfu.applybc(bdofs, bc, bcVal, mark_fixed, 0.0)
 
 f = np.zeros([nDofs, 1])
 
-cfu.applyforcetotal(bdofs, f, mark_load, value=-10e5, dimension=2)
+# The total load 10e5 is evenly distributed along the upper line, which has length 1
+
+q = [0.0, -10e5/1.0]
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, mark_load, q)
 
 cfu.info("Solving system...")
 
@@ -150,7 +153,7 @@ for i in range(edof.shape[0]):
         )
 
         von_mises.append(
-            np.math.sqrt(
+            np.sqrt(
                 pow(es[0, 0], 2)
                 - es[0, 0] * es[0, 1]
                 + pow(es[0, 1], 2)
@@ -174,7 +177,7 @@ for i in range(edof.shape[0]):
 
         von_mises.append(
             math.sqrt(
-                pow(es[0], 2) - es[0] * es[1] + pow(es[1], 2) + 3 * pow(es[2],  2)
+                pow(es[0, 0], 2) - es[0, 0] * es[0, 1] + pow(es[0, 1], 2) + 3 * pow(es[0, 2],  2)
             )
         )
 
@@ -182,7 +185,7 @@ for i in range(edof.shape[0]):
 
 # ---- Tabulate results -----------------------------------------------------
 
-cfu.disp_array(stress_table, ["sig1", "sig2", "sig3"])
+cfu.disp_array(stress_table, ["sig1", "sig2", "sig3"], number="element", max_rows=None)
 
 # ---- Visualise results ----------------------------------------------------
 
@@ -200,6 +203,13 @@ cfv.draw_mesh(
     filled=True,
     title="Mesh",
 )  # Draws the mesh.
+
+# Check that the materials, the support and the load are in the right place
+
+cfv.figure()
+cfv.draw_mesh(coords, edof, dofs_per_node, el_type, color="gray", title="Markers")
+cfv.draw_element_markers(ex, ey, elementmarkers)
+cfv.draw_boundary_markers(bdofs, coords, dofs)
 
 cfv.figure()
 cfv.draw_displacements(

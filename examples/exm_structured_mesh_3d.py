@@ -2,12 +2,12 @@
 
 """Example 04.
 
-Structured 3D meshing. Adding texts and labels to figures. Altering axis properties.
+Structured 3D meshing. Drawn with vis_vedo.
 """
 
 import calfem.geometry as cfg
 import calfem.mesh as cfm
-import calfem.vis_vtk as cfv
+import calfem.vis_vedo as cfv
 
 # ---- Define geometry ------------------------------------------------------
 
@@ -79,4 +79,5 @@ coords, edof, dofs, bdofs, _ = cfm.mesh(g, el_type, 1, dofs_per_node)
 
 # ---- Visualise mesh -------------------------------------------------------
 
-cfv.draw_mesh(coords, edof, el_type)
+cfv.draw_mesh(coords, edof, dofs_per_node, el_type)
+cfv.show_and_wait()

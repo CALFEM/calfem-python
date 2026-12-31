@@ -115,7 +115,7 @@ plotpar = [2, 4, 2]
 cfv.eldisp2(ex1, ey1, ed0[0, :], plotpar, sfac)
 cfv.eldisp2(ex2, ey2, ed0[1, :], plotpar, sfac)
 cfv.eldisp2(ex3, ey3, ed0[2, :], plotpar, sfac)
-cfv.plt.axis([-1.5, 7.5, -0.5, 5.5])
+cfv.axis([-1.5, 7.5, -0.5, 5.5])
 cfv.title("Displacements")
 
 
@@ -126,7 +126,7 @@ sfac = cfv.scalfact2(ex1, ey1, es1[:, 0], 0.2)
 cfv.secforce2(ex1, ey1, es1[:, 0], plotpar, sfac, eci1)
 cfv.secforce2(ex2, ey2, es2[:, 0], plotpar, sfac, eci2)
 cfv.secforce2(ex3, ey3, es3[:, 0], plotpar, sfac, eci3)
-cfv.plt.axis([-1.5, 7.5, -0.5, 5.5])
+cfv.axis([-1.5, 7.5, -0.5, 5.5])
 cfv.title("Normal force")
 
 # ----- Draw shear force diagram ---------------------------------
@@ -136,7 +136,7 @@ sfac = cfv.scalfact2(ex3, ey3, es3[:, 1], 0.2)
 cfv.secforce2(ex1, ey1, es1[:, 1], plotpar, sfac, eci1)
 cfv.secforce2(ex2, ey2, es2[:, 1], plotpar, sfac, eci2)
 cfv.secforce2(ex3, ey3, es3[:, 1], plotpar, sfac, eci3)
-cfv.plt.axis([-1.5, 7.5, -0.5, 5.5])
+cfv.axis([-1.5, 7.5, -0.5, 5.5])
 cfv.title("Shear force")
 
 # ----- Draw moment diagram --------------------------------------
@@ -146,7 +146,7 @@ sfac = cfv.scalfact2(ex3, ey3, es3[:, 2], 0.2)
 cfv.secforce2(ex1, ey1, es1[:, 2], plotpar, sfac, eci1)
 cfv.secforce2(ex2, ey2, es2[:, 2], plotpar, sfac, eci2)
 cfv.secforce2(ex3, ey3, es3[:, 2], plotpar, sfac, eci3)
-cfv.plt.axis([-1.5, 7.5, -0.5, 5.5])
+cfv.axis([-1.5, 7.5, -0.5, 5.5])
 cfv.title("Bending moment")
 cfv.show_and_wait()
 # ------------------------ end -----------------------------------

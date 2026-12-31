@@ -75,7 +75,10 @@ bc, bcVal = cfu.applybc(bdofs, bc, bcVal, right_support, 0.0, 2)
 
 f = np.zeros([nDofs, 1])
 
-cfu.applyforcetotal(bdofs, f, top_line, -10e5, 2)
+# The total load 10e5 is evenly distributed along the top line
+
+q = [0.0, -10e5/l]
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, top_line, q)
 
 a, r = cfc.solveq(K, f, bc, bcVal)
 
@@ -84,7 +87,7 @@ vonMises = []
 
 for i in range(edof.shape[0]):
     es, et = cfc.planqs(ex[i, :], ey[i, :], ep, D, ed[i, :])
-    vonMises.append(sqrt(pow(es[0], 2) - es[0] * es[1] + pow(es[1], 2) + 3 * es[2]))
+    vonMises.append(sqrt(pow(es[0, 0], 2) - es[0, 0] * es[0, 1] + pow(es[0, 1], 2) + 3 * pow(es[0, 2], 2)))
 
 # ----- Draw geometry
 

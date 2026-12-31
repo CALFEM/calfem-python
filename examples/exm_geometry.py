@@ -116,19 +116,13 @@ cfv.draw_mesh(
     title="Example 01",
 )
 
-# Adds a text in world space
+# Adds texts with their lower left corner at pos. The angle is in degrees
 
-cfv.text("This is a Text", pos=(1, -0.3), rotation=45)
+cfv.text("This is a Text", pos=(1, -0.3), angle=45)
 
-# Adds a label in the screen space
+# (1, 0, 0) is the same color as "r", red
 
-our_label = cfv.label("This is a Label", pos=(1, 0.3), rotation=-45)
-
-# We can change the attributes of labels and texts, such as color, text, and position.
-
-our_label.set_text("Label, changed.")
-our_label.set_color("r")  # Make it red. (1,0,0) would also have worked.
-our_label.set_position((1, 0.3))
+cfv.text("This is a red Text", pos=(1, 0.3), angle=-45, color="r")
 
 # Enter main loop:
 

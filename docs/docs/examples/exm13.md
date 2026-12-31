@@ -55,7 +55,7 @@ t = 1.0
 n = 2
 ep = [t, n]
 
-D = np.matrix([
+D = np.array([
     [kx1, 0.],
     [0., ky1]
 ])

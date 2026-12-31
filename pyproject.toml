@@ -1,20 +1,22 @@
 [project]
 name = "calfem-python"
-version = "3.6.15"
+dynamic = ["version"]
 description = "CALFEM for Python"
 authors = [
     {name = "Jonas Lindemann", email = "jonas.lindemann@lunarc.lu.se"},
     {name = "Jonas Lindemann", email = "jonas.lindemann@gmail.com"},
 ]
 dependencies = [
-    "gmsh",
-    "matplotlib",
-    "numpy",
-    "scipy",
-    "tabulate",
+    # Gmsh does not exist for Python in the web browser (JupyterLite)
+    "gmsh>=4.12; sys_platform != 'emscripten'",
+    "matplotlib>=3.8.1",
+    # NumPy 1.23 solves equations wrong on some processors with AVX-512 (OpenBLAS 0.3.20)
+    "numpy>=1.24",
+    "scipy>=1.9",
+    "tabulate>=0.9",
 ]
 
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 readme = "README.md"
 license = {text = "MIT"}
 keywords = [
@@ -24,16 +26,18 @@ keywords = [
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
-    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.9",
-    "Topic :: Software Development :: Build Tools",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Education",
 ]
 
 [project.urls]
@@ -42,11 +46,48 @@ Homepage = "https://github.com/CALFEM/calfem-python"
 requires = ["pdm-backend"]
 build-backend = "pdm.backend"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.pdm]
 distribution = true
 
+[tool.pdm.build]
+# Only used to generate editor_ui.py
+excludes = [ "src/calfem/editor.ui" ]
+
+[tool.pdm.version]
+source = "file"
+path = "src/calfem/__init__.py"
+
 [project.optional-dependencies]
-visvis = [ "visvis" ]
-vedo = [ "vedo" ]
-pyvtk = [ "pyvtk" ]
-qtpy = [ "qtpy" ]
+# Groups for users
+qt = [ "calfem-python[pyside6]" ]
+# IPython 7.34 is the version in Colab. The packages are written out, since JupyterLite does
+# not follow groups in groups. Plotly needs nbformat to show figures
+notebook = [ "plotly>=5.15", "nbformat>=5.1", "ipython>=7.34", "ipywidgets>=7.7",
+             "anywidget>=0.9" ]
+3d = [ "calfem-python[vedo,vtk]" ]
+export = [ "calfem-python[io,pyvtk]" ]
+all = [ "calfem-python[qt,notebook,3d,export]" ]
+
+# Single packages, named in the error messages
+io = [ "meshio>=5.3", "h5py>=3.7" ]
+plotly = [ "plotly>=5.15" ]
+pyqt6 = [ "qtpy>=2.3", "PyQt6>=6.5" ]
+pyside6 = [ "qtpy>=2.3", "PySide6>=6.5" ]
+pyvtk = [ "pyvtk>=0.5.18" ]
+qtpy = [ "qtpy>=2.3" ]
+vedo = [ "vedo>=2025.5.3" ]
+vtk = [ "vtk>=9.2" ]
+
+# For development
+# ipykernel 7.0 to 7.3 sometimes stops when a slider is moved. 7.4 needs Python 3.11
+# (https://github.com/ipython/ipykernel/pull/1529)
+test = [
+    "pytest>=7.0",
+    "ipykernel>=6.15,<7; python_version < '3.11'",
+    "ipykernel>=6.15,!=7.0.*,!=7.1.*,!=7.2.*,!=7.3.*; python_version >= '3.11'",
+    "nbclient>=0.7",
+    "ipywidgets>=7.7",
+]

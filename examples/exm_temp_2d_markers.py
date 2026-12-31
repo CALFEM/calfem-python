@@ -32,8 +32,8 @@ t = 1.0
 n = 2
 ep = [t, n]
 
-D1 = np.matrix([[kx1, 0.0], [0.0, ky1]])
-D2 = np.matrix([[kx2, 0.0], [0.0, ky2]])
+D1 = np.array([[kx1, 0.0], [0.0, ky1]])
+D2 = np.array([[kx2, 0.0], [0.0, ky2]])
 
 # markers 10 & 11 will be used to specify different regions with different
 # conductivity.
@@ -151,8 +151,7 @@ cfv.draw_nodal_values_shaded(
     el_type=mesh.el_type,
     draw_elements=True,
 )
-cbar = cfv.colorbar(orientation="vertical")
-cbar.set_label("Temperature")
+cfv.colorbar("Temperature")
 
 
 cfv.text("The bend has high conductivity", (75, 130))

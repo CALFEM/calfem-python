@@ -219,7 +219,10 @@ bc, bcVal = cfu.applybc(bdofs, bc, bcVal, mark_fixed, 0.0)
 
 f = np.zeros([nDofs,1])
 
-cfu.applyforcetotal(bdofs, f, mark_load, value = -10e5, dimension=2)
+# The total load 10e5 is evenly distributed along the upper line, which has length 1
+
+q = [0.0, -10e5/1.0]
+cfu.apply_edge_load(edof, coords, dofs, bdofs, f, mark_load, q)
 
 a,r = cfc.spsolveq(K, f, bc, bcVal)
 ```
@@ -249,7 +252,7 @@ for i in range(edof.shape[0]):
                         elprop[elementmarkers[i]][1], 
                         ed[i,:])
         
-        von_mises.append( np.math.sqrt( pow(es[0,0],2) - es[0,0]*es[0,1] + pow(es[0,1],2) + 3*pow(es[0,2],2) ) )
+        von_mises.append( np.sqrt( pow(es[0,0],2) - es[0,0]*es[0,1] + pow(es[0,1],2) + 3*pow(es[0,2],2) ) )
 
     else:
         
@@ -260,7 +263,7 @@ for i in range(edof.shape[0]):
                         elprop[elementmarkers[i]][1], 
                         ed[i,:])
         
-        von_mises.append( np.math.sqrt( pow(es[0],2) - es[0]*es[1] + pow(es[1],2) + 3*pow(es[2],2) ) )
+        von_mises.append( np.sqrt( pow(es[0, 0],2) - es[0, 0]*es[0, 1] + pow(es[0, 1],2) + 3*pow(es[0, 2],2) ) )
 ```
 
 </div>

@@ -163,13 +163,13 @@ for i in range(edof.shape[0]):
 
     # Calc and append effective stress to list
     
-    von_mises[i] = sqrt(pow(es[0], 2) - es[0] * es[1] + pow(es[1], 2) + 3 * es[2])
+    von_mises[i] = sqrt(pow(es[0, 0], 2) - es[0, 0] * es[0, 1] + pow(es[0, 1], 2) + 3 * pow(es[0, 2], 2))
 
     stress_table[i, :] = es
 
 # ---- Tabulate results -----------------------------------------------------
 
-cfu.disp_array(stress_table, ["sigx", "sigy", "tauxy"])
+cfu.disp_array(stress_table, ["sigx", "sigy", "tauxy"], number="element", max_rows=None)
 
 # ---- Visualise results ----------------------------------------------------
 

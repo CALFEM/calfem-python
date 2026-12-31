@@ -7,6 +7,8 @@
 #    Note: file exd_beam2_m.py must be in the same directory
 # ----------------------------------------------------------------
 
+import matplotlib.pyplot as plt
+
 from exd_beam2_m import *
 
 # ----- Impact, center point, vertical beam ----------------------
@@ -44,19 +46,19 @@ sol, dofhist = cfc.step2(K, [], M, [], a0, da0, bc, ip, times, dofs)
 
 # ----- Plot time history for two DOFs ---------------------------
 
-cfv.figure(1, fig_size=(7, 4))
-cfv.plt.plot(t, dofhist["a"][0, :], "-")
-cfv.plt.plot(t, dofhist["a"][1, :], "--")
-cfv.plt.plot(t, dofhist["a"][2, :], "-.")
-cfv.plt.xlim([0, 1])
-cfv.plt.ylim([-0.02, 0.03])
-cfv.plt.xlabel("time (sec)")
-cfv.plt.ylabel("displacement (m)")
-cfv.plt.title("Displacement(time) at the 1st, 4th and 11th degree of freedom")
-cfv.text("solid line = bottom, vertical beam, x-direction", [0.2, 0.022])
-cfv.text("dashed line = center, vertical beam, x-direction", [0.2, 0.017])
-cfv.text("dashed-dotted line = center, horizontal beam, y-direction", [0.2, 0.012])
-cfv.plt.grid()
+plt.figure(1, figsize=(7, 4))
+plt.plot(t, dofhist["a"][0, :], "-")
+plt.plot(t, dofhist["a"][1, :], "--")
+plt.plot(t, dofhist["a"][2, :], "-.")
+plt.xlim([0, 1])
+plt.ylim([-0.02, 0.03])
+plt.xlabel("time (sec)")
+plt.ylabel("displacement (m)")
+plt.title("Displacement(time) at the 1st, 4th and 11th degree of freedom")
+plt.text(0.2, 0.022, "solid line = bottom, vertical beam, x-direction")
+plt.text(0.2, 0.017, "dashed line = center, vertical beam, x-direction")
+plt.text(0.2, 0.012, "dashed-dotted line = center, horizontal beam, y-direction")
+plt.grid()
 
 # ----- Plot displacement for some time increments ----------------
 
@@ -75,8 +77,7 @@ for i in range(5, 10):
     cfv.eldisp2(ext, eyt, Edb, [1, 2, 2], sfac=20)
     cfv.text(f"{times[i]:.1f}", [3.5 * (i - 5) + 0.5, -2.5])
 cfv.title("Snapshots (sec), magnification = 20")
-ax = cfv.gca()
-ax.set_axis_off()
+cfv.axis("off")
 cfv.show_and_wait()
 
 # ----- End -------------------------------------------------------
