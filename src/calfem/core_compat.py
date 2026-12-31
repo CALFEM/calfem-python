@@ -86,7 +86,7 @@ def spring1e(ep):
     :return mat Ke: stiffness matrix, dim(Ke)= 2 x 2
     """
     k = ep
-    return np.mat([[k, -k], [-k, k]], 'd')
+    return np.asmatrix([[k, -k], [-k, k]], 'd')
 
 
 def spring1s(ep, ed):
@@ -109,7 +109,7 @@ def bar1e(ep):
     :return mat Ke: stiffness matrix, dim(Ke)= 2 x 2
     """
     k = ep
-    return np.mat([[k, -k], [-k, k]], 'd')
+    return np.asmatrix([[k, -k], [-k, k]], 'd')
 
 
 def bar1s(ep, ed):
@@ -136,14 +136,14 @@ def bar2e(ex, ey, ep):
     E = ep[0]
     A = ep[1]
 
-    b = np.mat([[ex[1]-ex[0]], [ey[1]-ey[0]]])
+    b = np.asmatrix([[ex[1]-ex[0]], [ey[1]-ey[0]]])
     L = np.sqrt(b.T*b).item()
 
-    Kle = np.mat([[1., -1.], [-1., 1.]])*E*A/L
+    Kle = np.asmatrix([[1., -1.], [-1., 1.]])*E*A/L
 
     n = np.asarray(b.T/L).reshape(2,)
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0., 0.],
         [0., 0., n[0], n[1]]
     ])
@@ -165,7 +165,7 @@ def bar2g(ex, ey, ep, N):
     E = ep[0]
     A = ep[1]
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -174,19 +174,19 @@ def bar2g(ex, ey, ep, N):
 
     n = np.asarray(b.T/L).reshape(2,)
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0.,   0.],
         [-n[1], n[0], 0.,   0.],
         [0.,   0.,   n[0], n[1]],
         [0.,   0.,  -n[1], n[0]]
     ])
 
-    Kle = E*A/L*np.mat([
+    Kle = E*A/L*np.asmatrix([
         [1, 0, -1, 0],
         [0, 0, 0, 0],
         [-1, 0, 1, 0],
         [0, 0, 0, 0]
-    ])+N/L*np.mat([
+    ])+N/L*np.asmatrix([
         [0, 0, 0, 0],
         [0, 1, 0, -1],
         [0, 0, 0, 0],
@@ -209,20 +209,20 @@ def bar2s(ex, ey, ep, ed):
     E = ep[0]
     A = ep[1]
 
-    b = np.mat([[ex[1]-ex[0]], [ey[1]-ey[0]]])
+    b = np.asmatrix([[ex[1]-ex[0]], [ey[1]-ey[0]]])
     L = np.sqrt(b.T*b).item()
 
-    #Kle = np.mat([[1.,-1.],[-1.,1.]])*E*A/L
+    #Kle = np.asmatrix([[1.,-1.],[-1.,1.]])*E*A/L
 
     n = np.asarray(b.T/L).reshape(2,)
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0., 0.],
         [0., 0., n[0], n[1]]
     ])
 
     u = np.asmatrix(ed).T
-    N = E*A/L*np.mat([[-1., 1.]])*G*u
+    N = E*A/L*np.asmatrix([[-1., 1.]])*G*u
     return N.item()
 
 
@@ -300,7 +300,7 @@ def bar3e(ex, ey, ez, ep):
     E = ep[0]
     A = ep[1]
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]],
         [ez[1]-ez[0]]
@@ -309,12 +309,12 @@ def bar3e(ex, ey, ez, ep):
 
     n = np.asarray(b.T/L).reshape(3)
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], n[2], 0.,   0.,   0.],
         [0.,   0.,   0.,   n[0], n[1], n[2]]
     ])
 
-    Kle = E*A/L*np.mat([
+    Kle = E*A/L*np.asmatrix([
         [1, -1],
         [-1, 1]
     ])
@@ -336,7 +336,7 @@ def bar3s(ex, ey, ez, ep, ed):
     E = ep[0]
     A = ep[1]
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]],
         [ez[1]-ez[0]]
@@ -345,18 +345,18 @@ def bar3s(ex, ey, ez, ep, ed):
 
     n = np.asarray(b.T/L).reshape(3)
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], n[2], 0., 0., 0.],
         [0., 0., 0., n[0], n[1], n[2]]
     ])
 
-    #Kle = E*A/L*np.mat([
+    #Kle = E*A/L*np.asmatrix([
     #    [ 1,-1],
     #    [-1, 1]
     #])
 
     u = np.asmatrix(ed).T
-    N = E*A/L*np.mat([[-1., 1.]])*G*u
+    N = E*A/L*np.asmatrix([[-1., 1.]])*G*u
 
     return N.item()
 
@@ -379,14 +379,14 @@ def beam1e(ex, ep, eq=None):
     if eq:
         qy = eq
 
-    Ke = E*I/(L**3) * np.mat([
+    Ke = E*I/(L**3) * np.asmatrix([
         [12,    6*L,    -12,    6*L],
         [6*L,   4*L**2, -6*L,   2*L**2],
         [-12,   -6*L,   12,     -6*L],
         [6*L,   2*L**2, -6*L,   4*L**2]
     ])
 
-    fe = qy*np.mat([L/2, L**2/12, L/2, -L**2/12]).T
+    fe = qy*np.asmatrix([L/2, L**2/12, L/2, -L**2/12]).T
 
     if eq is None:
         return Ke
@@ -439,7 +439,7 @@ def beam1s(ex, ep, ed, eq=None, nep=None):
     if nep != None:
         ne = nep
 
-    Cinv = np.mat([
+    Cinv = np.asmatrix([
         [1, 0,  0,  0],
         [0, 1,  0,  0],
         [-3/(L**2), -2/L,   3/(L**2),   -1/L],
@@ -480,7 +480,7 @@ def beam2e(ex, ey, ep, eq=None):
     :return mat fe: element stiffness matrix [6 x 1] (if eq!=None)
     """
 
-    b = np.mat([[ex[1]-ex[0]], [ey[1]-ey[0]]])
+    b = np.asmatrix([[ex[1]-ex[0]], [ey[1]-ey[0]]])
     L = np.sqrt(b.T*b).item()
     n = np.asarray(b.T/L).reshape(2,)
 
@@ -494,7 +494,7 @@ def beam2e(ex, ey, ep, eq=None):
         qx = eq[0]
         qy = eq[1]
 
-    Kle = np.mat([
+    Kle = np.asmatrix([
         [E*A/L,      0.,          0.,    -E*A/L,    0.,        0.],
         [0.,    12*E*I/L**3., 6*E*I/L**2.,    0., -12*E*I/L**3., 6*E*I/L**2.],
         [0.,    6*E*I/L**2.,  4*E*I/L,      0., -6*E*I/L**2.,  2*E*I/L],
@@ -503,9 +503,9 @@ def beam2e(ex, ey, ep, eq=None):
         [0.,    6*E*I/L**2.,  2*E*I/L,      0.,  -6*E*I/L**2., 4*E*I/L]
     ])
 
-    fle = L*np.mat([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
+    fle = L*np.asmatrix([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1],  0.,    0.,    0.,   0.],
         [-n[1], n[0],  0.,    0.,    0.,   0.],
         [0.,    0.,    1.,    0.,    0.,   0.],
@@ -560,7 +560,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     """
     EA = ep[0]*ep[1]
     EI = ep[0]*ep[2]
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -580,7 +580,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
     if nep != None:
         ne = nep
 
-    C = np.mat([
+    C = np.asmatrix([
         [0.,   0.,   0.,    1.,   0.,   0.],
         [0.,   0.,   0.,    0.,   0.,   1.],
         [0.,   0.,   0.,    0.,   1.,   0.],
@@ -589,7 +589,7 @@ def beam2s(ex, ey, ep, ed, eq=None, nep=None):
         [0., 3*L**2, 2*L,   0.,   1.,   0.]
     ])
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1],  0.,    0.,    0.,   0.],
         [-n[1], n[0],  0.,    0.,    0.,   0.],
         [0.,    0.,    1.,    0.,    0.,   0.],
@@ -652,7 +652,7 @@ def beam2t(ex, ey, ep, eq=None):
     
     """
 
-    b = np.mat([[ex[1]-ex[0]], [ey[1]-ey[0]]])
+    b = np.asmatrix([[ex[1]-ex[0]], [ey[1]-ey[0]]])
     L = np.sqrt(b.T*b).item()
     n = np.asarray(b.T/L).reshape(2)
 
@@ -670,7 +670,7 @@ def beam2t(ex, ey, ep, eq=None):
 
     m = (12/L**2)*(E*I/(Gm*A*ks))
 
-    Kle = E/(1+m)*np.mat([
+    Kle = E/(1+m)*np.asmatrix([
         [A*(1+m)/L,      0.,         0.,        -A*(1+m)/L,     0.,          0.],
         [0.,         12*I/L**3., 6*I/L**2.,         0.,    -12*I/L**3., 6*I/L**2.],
         [0.,         6*I/L**2.,  4*I *
@@ -683,9 +683,9 @@ def beam2t(ex, ey, ep, eq=None):
             (1-m/2)/L,     0.,    -6*I/L**2.,  4*I*(1+m/4)/L]
     ])
 
-    fle = L*np.mat([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
+    fle = L*np.asmatrix([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1],  0.,   0.,   0.,   0.],
         [-n[1], n[0],  0.,   0.,   0.,   0.],
         [0.,   0.,   1.,   0.,   0.,   0.],
@@ -746,7 +746,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     GAK = ep[1]*ep[2]*ep[4]
     alfa = EI/GAK
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -764,7 +764,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
     if nep != None:
         ne = nep
 
-    C = np.mat([
+    C = np.asmatrix([
         [0., 0.,              0.,   1., 0., 0.],
         [0., 0.,              0.,   0., 0., 1.],
         [0., 6*alfa,          0.,   0., 1., 0.],
@@ -773,7 +773,7 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
         [0., 3*(L**2+2*alfa), 2*L,  0., 1., 0.]
     ])
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0., 0.,   0.,   0.],
         [-n[1], n[0], 0., 0.,   0.,   0.],
         [0.,   0.,   1., 0.,   0.,   0.],
@@ -782,10 +782,10 @@ def beam2ts(ex, ey, ep, ed, eq=None, nep=None):
         [0.,   0.,   0., 0.,   0.,   1.]
     ])
 
-    M = np.ravel(C.I*(G*np.asmatrix(ed).T-np.mat([0., 0., 0., -qx*L**2/(
+    M = np.ravel(C.I*(G*np.asmatrix(ed).T-np.asmatrix([0., 0., 0., -qx*L**2/(
         2*EA), qy*L**4/(24*EI)-qy*L**2/(2*GAK), qy*L**3/(6*EI)]).T))
-    C2 = np.mat([M[0], M[3]]).T
-    C4 = np.mat([M[1], M[2], M[4], M[5]]).T
+    C2 = np.asmatrix([M[0], M[3]]).T
+    C4 = np.asmatrix([M[1], M[2], M[4], M[5]]).T
 
     x = np.asmatrix(np.linspace(0., L, ne)).T
     zero = np.asmatrix(np.zeros([len(x)])).T
@@ -843,7 +843,7 @@ def beam2w(ex, ey, ep, eq=None):
         
         fe                  element load vector (6 x 1)
     """
-    b = np.mat([[ex[1]-ex[0]], [ey[1]-ey[0]]])
+    b = np.asmatrix([[ex[1]-ex[0]], [ey[1]-ey[0]]])
     L = np.sqrt(b.T*b).item()
     n = np.asarray(b/L).reshape(2)
 
@@ -854,7 +854,7 @@ def beam2w(ex, ey, ep, eq=None):
     if eq != None:
         qx, qy = eq
 
-    K1 = np.mat([
+    K1 = np.asmatrix([
         [E*A/L,  0,           0,         -E*A/L, 0,           0],
         [0,      12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
         [0,      6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
@@ -863,7 +863,7 @@ def beam2w(ex, ey, ep, eq=None):
         [0,      6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
     ])
 
-    K2 = L/420*np.mat([
+    K2 = L/420*np.asmatrix([
         [140*ka, 0,       0,         70*ka,  0,       0],
         [0,      156*kt,  22*kt*L,   0,      54*kt,  -13*kt*L],
         [0,      22*kt*L, 4*kt*L**2, 0,      13*kt*L, -3*kt*L**2],
@@ -873,9 +873,9 @@ def beam2w(ex, ey, ep, eq=None):
     ])
 
     Kle = K1+K2
-    fle = L*np.mat([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
+    fle = L*np.asmatrix([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0, 0,    0,    0],
         [-n[1], n[0], 0, 0,    0,    0],
         [0,    0,    1, 0,    0,    0],
@@ -923,7 +923,7 @@ def beam2ws(ex, ey, ep, ed, eq=None):
         error("Only one row is allowed in the ed matrix !!!")
         return
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -937,7 +937,7 @@ def beam2ws(ex, ey, ep, ed, eq=None):
     if eq != None:
         qx, qy = eq
 
-    K1 = np.mat([
+    K1 = np.asmatrix([
         [E*A/L, 0,           0,         -E*A/L, 0,           0],
         [0,     12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
         [0,     6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
@@ -946,7 +946,7 @@ def beam2ws(ex, ey, ep, ed, eq=None):
         [0,     6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
     ])
 
-    K2 = L/420*np.mat([
+    K2 = L/420*np.asmatrix([
         [140*ka, 0,       0,         70*ka,  0,       0],
         [0,      156*kt,  22*kt*L,   0,      54*kt,  -13*kt*L],
         [0,      22*kt*L, 4*kt*L**2, 0,      13*kt*L, -3*kt*L**2],
@@ -956,9 +956,9 @@ def beam2ws(ex, ey, ep, ed, eq=None):
     ])
 
     Kle = K1+K2
-    fle = L*np.mat([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
+    fle = L*np.asmatrix([qx/2, qy/2, qy*L/12, qx/2, qy/2, -qy*L/12]).T
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0, 0,    0,    0],
         [-n[1], n[0], 0, 0,    0,    0],
         [0,    0,    1, 0,    0,    0],
@@ -969,7 +969,7 @@ def beam2ws(ex, ey, ep, ed, eq=None):
 
     P = Kle*G*np.asmatrix(ed).T-fle
 
-    es = np.mat([
+    es = np.asmatrix([
         [-P[0, 0], -P[1, 0], -P[2, 0]],
         [P[3, 0], P[4, 0], P[5, 0]]
     ])
@@ -1011,7 +1011,7 @@ def beam2g(ex, ey, ep, N, eq=None):
     else:
         q = 0
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -1041,7 +1041,7 @@ def beam2g(ex, ey, ep, N, eq=None):
     else:
         f1 = f2 = f3 = f4 = f5 = h = 1
 
-    Kle = np.mat([
+    Kle = np.asmatrix([
         [E*A/L, 0.,              0.,            -E*A/L, 0.,              0.],
         [0.,    12*E*I*f5/L**3., 6*E*I*f2/L**2.,
             0.,   -12*E*I*f5/L**3., 6*E*I*f2/L**2.],
@@ -1054,9 +1054,9 @@ def beam2g(ex, ey, ep, N, eq=None):
             0.,   -6*E*I*f2/L**2.,  4*E*I*f3/L]
     ])
 
-    fle = q*L*np.mat([0., 1/2., L*h/12, 0., 1/2., -L*h/12]).T
+    fle = q*L*np.asmatrix([0., 1/2., L*h/12, 0., 1/2., -L*h/12]).T
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0, 0,    0,    0],
         [-n[1], n[0], 0, 0,    0,    0],
         [0,    0,    1, 0,    0,    0],
@@ -1105,7 +1105,7 @@ def beam2gs(ex, ey, ep, ed, N, eq=None):
     else:
         eq = 0
 
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -1136,7 +1136,7 @@ def beam2gs(ex, ey, ep, ed, N, eq=None):
     else:
         f1 = f2 = f3 = f4 = f5 = h = 1
 
-    Kle = np.mat([
+    Kle = np.asmatrix([
         [E*A/L, 0,              0,            -E*A/L, 0,              0],
         [0,     12*E*I*f5/L**3, 6*E*I*f2/L**2,
             0,    -12*E*I*f5/L**3, 6*E*I*f2/L**2],
@@ -1147,9 +1147,9 @@ def beam2gs(ex, ey, ep, ed, N, eq=None):
         [0,     6*E*I*f2/L**2,  2*E*I*f4/L,    0,    -6*E*I*f2/L**2,  4*E*I*f3/L]
     ])
 
-    fle = eq*L*np.mat([0, 1/2., L*h/12, 0, 1/2., -L*h/12]).T
+    fle = eq*L*np.asmatrix([0, 1/2., L*h/12, 0, 1/2., -L*h/12]).T
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0, 0,    0,    0],
         [-n[1], n[0], 0, 0,    0,    0],
         [0,    0,    1, 0,    0,    0],
@@ -1161,7 +1161,7 @@ def beam2gs(ex, ey, ep, ed, N, eq=None):
     u = np.asmatrix(ed).T
     P = Kle*G*u-fle
 
-    es = np.mat([
+    es = np.asmatrix([
         [-P[0, 0], -P[1, 0], -P[2, 0]],
         [P[3, 0], P[4, 0], P[5, 0]]
     ])
@@ -1194,7 +1194,7 @@ def beam2d(ex, ey, ep):
         Me                      element mass martix
         Ce                      element damping matrix, optional
     """
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]]
     ])
@@ -1208,7 +1208,7 @@ def beam2d(ex, ey, ep):
     elif np.size(ep) == 6:
         E, A, I, m, a, b = ep
 
-    Kle = np.mat([
+    Kle = np.asmatrix([
         [E*A/L, 0,           0,         -E*A/L, 0,           0],
         [0,     12*E*I/L**3, 6*E*I/L**2, 0,    -12*E*I/L**3, 6*E*I/L**2],
         [0,     6*E*I/L**2,  4*E*I/L,    0,    -6*E*I/L**2,  2*E*I/L],
@@ -1217,7 +1217,7 @@ def beam2d(ex, ey, ep):
         [0,     6*E*I/L**2,  2*E*I/L,    0,    -6*E*I/L**2,  4*E*I/L]
     ])
 
-    Mle = m*L/420*np.mat([
+    Mle = m*L/420*np.asmatrix([
         [140, 0,    0,      70,  0,    0],
         [0,   156,  22*L,   0,   54,  -13*L],
         [0,   22*L, 4*L**2, 0,   13*L, -3*L**2],
@@ -1228,7 +1228,7 @@ def beam2d(ex, ey, ep):
 
     Cle = a*Mle+b*Kle
 
-    G = np.mat([
+    G = np.asmatrix([
         [n[0], n[1], 0, 0,    0,    0],
         [-n[1], n[0], 0, 0,    0,    0],
         [0,    0,    1, 0,    0,    0],
@@ -1277,7 +1277,7 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
         fe                      equivalent nodal forces (12 x 1)
 
     """
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]],
         [ez[1]-ez[0]]
@@ -1307,7 +1307,7 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
     g = 2*E*Iy/L
     h = 2*E*Iz/L
 
-    Kle = np.mat([
+    Kle = np.asmatrix([
         [a, 0, 0, 0, 0,   0,  -a, 0, 0, 0, 0,   0],
         [0, b, 0, 0, 0,   c,   0, -b, 0, 0, 0,   c],
         [0, 0, d, 0, -e,   0,   0, 0, -d, 0, -e,   0],
@@ -1322,7 +1322,7 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
         [0, c, 0, 0, 0,   h,   0, -c, 0, 0, 0,   2*h]
     ])
 
-    fle = L/2*np.mat([qx, qy, qz, qw, -qz*L/6, qy*L/6,
+    fle = L/2*np.asmatrix([qx, qy, qz, qw, -qz*L/6, qy*L/6,
                      qx, qy, qz, qw, qz*L/6, -qy*L/6]).T
 
     n2 = np.array([0., 0., 0.])
@@ -1332,7 +1332,7 @@ def beam3e(ex, ey, ez, eo, ep, eq=None):
 
     #An = np.append([n1,n2],[n3],0)
 
-    G = np.mat([
+    G = np.asmatrix([
         [n1[0], n1[1], n1[2], 0,     0,     0,         0,     0,     0,     0,     0,     0],
         [n2[0], n2[1], n2[2], 0,     0,     0,    0,   0,     0,     0,     0,     0],
         [n3[0], n3[1], n3[2], 0,     0,     0,    0,   0,     0,     0,     0,     0],
@@ -1404,7 +1404,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, n=None):
                [xn]]
 
     """
-    b = np.mat([
+    b = np.asmatrix([
         [ex[1]-ex[0]],
         [ey[1]-ey[0]],
         [ez[1]-ez[0]]
@@ -1437,7 +1437,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, n=None):
     n2[1] = -n1[2]*n3[0]+n1[0]*n3[2]
     n2[2] = n3[0]*n1[1]-n1[0]*n3[1]
 
-    G = np.mat([
+    G = np.asmatrix([
         [n1[0], n1[1], n1[2], 0,     0,     0,
             0,     0,     0,     0,     0,     0],
         [n2[0], n2[1], n2[2], 0,     0,     0,
@@ -1479,7 +1479,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, n=None):
         [qy*L**3/(6*EIz)]
     ])
 
-    C = np.mat([
+    C = np.asmatrix([
         [0, 1, 0,      0,    0, 0, 0,      0,    0, 0, 0, 0],
         [0, 0, 0,      0,    0, 1, 0,      0,    0, 0, 0, 0],
         [0, 0, 0,      0,    0, 0, 0,      0,    0, 1, 0, 0],
@@ -1501,7 +1501,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, n=None):
     for i in np.arange(ne):
         x = i*L/(ne-1)
         eci[i, 0] = x
-        es[i, :] = (np.mat([
+        es[i, :] = (np.asmatrix([
             [EA, 0, 0,       0,     0, 0, 0,       0,     0, 0, 0,   0],
             [0,  0, -6*EIz,   0,     0, 0, 0,       0,     0, 0, 0,   0],
             [0,  0, 0,       0,     0, 0, -6*EIy,   0,     0, 0, 0,   0],
@@ -1510,7 +1510,7 @@ def beam3s(ex, ey, ez, eo, ep, ed, eq=None, n=None):
             [0,  0, 6*EIz*x, 2*EIz, 0, 0, 0,       0,     0, 0, 0,   0]
         ])*m+np.array([-qx*x, -qy*x, -qz*x, -qw*x, -qz*x**2/2, qy*x**2/2]).reshape(6, 1)).T
 
-        edi[i, :] = (np.mat([
+        edi[i, :] = (np.asmatrix([
             [x, 1, 0,    0,    0, 0, 0,    0,    0, 0, 0, 0],
             [0, 0, x**3, x**2, x, 1, 0,    0,    0, 0, 0, 0],
             [0, 0, 0,    0,    0, 0, x**3, x**2, x, 1, 0, 0],
@@ -1815,18 +1815,18 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.mat([g1, g1])
-        w = np.mat([w1, w1])
+        gp = np.asmatrix([g1, g1])
+        w = np.asmatrix([w1, w1])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -1837,7 +1837,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -1848,7 +1848,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
             [g2, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -1872,7 +1872,7 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     N = np.append(N, np.multiply((1+xsi), (1+eta))/4., axis=1)
     N = np.append(N, np.multiply((1-xsi), (1+eta))/4., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 4)))
+    dNr = np.asmatrix(np.zeros((r2, 4)))
     dNr[0:r2:2, 0] = -(1-eta)/4.
     dNr[0:r2:2, 1] = (1-eta)/4.
     dNr[0:r2:2, 2] = (1+eta)/4.
@@ -1882,9 +1882,9 @@ def flw2i4e(ex, ey, ep, D, eq=None):
     dNr[1:r2+1:2, 2] = (1+xsi)/4.
     dNr[1:r2+1:2, 3] = (1-xsi)/4.
 
-    Ke1 = np.mat(np.zeros((4, 4)))
-    fe1 = np.mat(np.zeros((4, 1)))
-    JT = dNr*np.mat([ex, ey]).T
+    Ke1 = np.asmatrix(np.zeros((4, 4)))
+    fe1 = np.asmatrix(np.zeros((4, 1)))
+    JT = dNr*np.asmatrix([ex, ey]).T
 
     for i in range(ngp):
         indx = np.array([2*(i+1)-1, 2*(i+1)])
@@ -1938,18 +1938,18 @@ def flw2i4s(ex, ey, ep, D, ed):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.mat([g1, g1])
-        w = np.mat([w1, w1])
+        gp = np.asmatrix([g1, g1])
+        w = np.asmatrix([w1, w1])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -1960,7 +1960,7 @@ def flw2i4s(ex, ey, ep, D, ed):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -1971,7 +1971,7 @@ def flw2i4s(ex, ey, ep, D, ed):
             [g2, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -1995,7 +1995,7 @@ def flw2i4s(ex, ey, ep, D, ed):
     N = np.append(N, np.multiply((1+xsi), (1+eta))/4., axis=1)
     N = np.append(N, np.multiply((1-xsi), (1+eta))/4., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 4)))
+    dNr = np.asmatrix(np.zeros((r2, 4)))
     dNr[0:r2:2, 0] = -(1-eta)/4.
     dNr[0:r2:2, 1] = (1-eta)/4.
     dNr[0:r2:2, 2] = (1+eta)/4.
@@ -2005,15 +2005,15 @@ def flw2i4s(ex, ey, ep, D, ed):
     dNr[1:r2+1:2, 2] = (1+xsi)/4.
     dNr[1:r2+1:2, 3] = (1-xsi)/4.
 
-    eci = N*np.mat([ex, ey]).T
+    eci = N*np.asmatrix([ex, ey]).T
     if ed.ndim == 1:
         ed = np.array([ed])
 
     red, ced = np.shape(ed)
-    JT = dNr*np.mat([ex, ey]).T
+    JT = dNr*np.asmatrix([ex, ey]).T
 
-    es = np.mat(np.zeros((ngp*red, 2)))
-    et = np.mat(np.zeros((ngp*red, 2)))
+    es = np.asmatrix(np.zeros((ngp*red, 2)))
+    et = np.asmatrix(np.zeros((ngp*red, 2)))
     for i in range(ngp):
         indx = np.array([2*(i+1)-1, 2*(i+1)])
         detJ = np.linalg.det(JT[indx-1, :])
@@ -2064,18 +2064,18 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.mat([g1, g1])
-        w = np.mat([w1, w1])
+        gp = np.asmatrix([g1, g1])
+        w = np.asmatrix([w1, w1])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -2086,7 +2086,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -2097,7 +2097,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
             [g2, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -2132,7 +2132,7 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     N = np.append(N, np.multiply(
         (1-xsi), (1-np.multiply(eta, eta)))/2., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 8)))
+    dNr = np.asmatrix(np.zeros((r2, 8)))
     dNr[0:r2:2, 0] = -(-np.multiply((1-eta), (1+xsi+eta)) +
                        np.multiply((1-xsi), (1-eta)))/4.
     dNr[0:r2:2, 1] = -(np.multiply((1-eta), (1-xsi+eta)) -
@@ -2158,9 +2158,9 @@ def flw2i8e(ex, ey, ep, D, eq=None):
     dNr[1:r2+1:2, 6] = (1-np.multiply(xsi, xsi))/2.
     dNr[1:r2+1:2, 7] = -np.multiply(eta, (1-xsi))
 
-    Ke1 = np.mat(np.zeros((8, 8)))
-    fe1 = np.mat(np.zeros((8, 1)))
-    JT = dNr*np.mat([ex, ey]).T
+    Ke1 = np.asmatrix(np.zeros((8, 8)))
+    fe1 = np.asmatrix(np.zeros((8, 1)))
+    JT = dNr*np.asmatrix([ex, ey]).T
 
     for i in range(ngp):
         indx = np.array([2*(i+1)-1, 2*(i+1)])
@@ -2214,18 +2214,18 @@ def flw2i8s(ex, ey, ep, D, ed):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.mat([g1, g1])
-        w = np.mat([w1, w1])
+        gp = np.asmatrix([g1, g1])
+        w = np.asmatrix([w1, w1])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -2236,7 +2236,7 @@ def flw2i8s(ex, ey, ep, D, ed):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -2247,7 +2247,7 @@ def flw2i8s(ex, ey, ep, D, ed):
             [g2, g1],
             [g1, g1]
         ])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -2282,7 +2282,7 @@ def flw2i8s(ex, ey, ep, D, ed):
     N = np.append(N, np.multiply(
         (1-xsi), (1-np.multiply(eta, eta)))/2., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 8)))
+    dNr = np.asmatrix(np.zeros((r2, 8)))
     dNr[0:r2:2, 0] = -(-np.multiply((1-eta), (1+xsi+eta)) +
                        np.multiply((1-xsi), (1-eta)))/4.
     dNr[0:r2:2, 1] = -(np.multiply((1-eta), (1-xsi+eta)) -
@@ -2308,14 +2308,14 @@ def flw2i8s(ex, ey, ep, D, ed):
     dNr[1:r2+1:2, 6] = (1-np.multiply(xsi, xsi))/2.
     dNr[1:r2+1:2, 7] = -np.multiply(eta, (1-xsi))
 
-    eci = N*np.mat([ex, ey]).T
+    eci = N*np.asmatrix([ex, ey]).T
     if ed.ndim == 1:
         ed = np.array([ed])
     red, ced = np.shape(ed)
-    JT = dNr*np.mat([ex, ey]).T
+    JT = dNr*np.asmatrix([ex, ey]).T
 
-    es = np.mat(np.zeros((ngp*red, 2)))
-    et = np.mat(np.zeros((ngp*red, 2)))
+    es = np.asmatrix(np.zeros((ngp*red, 2)))
+    et = np.asmatrix(np.zeros((ngp*red, 2)))
 
     for i in range(ngp):
         indx = np.array([2*(i+1)-1, 2*(i+1)])
@@ -2368,7 +2368,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     if ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-1, -1, -1],
             [1, -1, -1],
             [1, 1, -1],
@@ -2378,37 +2378,37 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
             [1, 1, 1],
             [-1, 1, 1]
         ])*g1
-        w = np.mat(np.ones((8, 3)))*w1
+        w = np.asmatrix(np.ones((8, 3)))*w1
     elif ir == 3:
         g1 = 0.774596669241483
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat(np.zeros((27, 3)))
-        w = np.mat(np.zeros((27, 3)))
+        gp = np.asmatrix(np.zeros((27, 3)))
+        w = np.asmatrix(np.zeros((27, 3)))
         I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1])
         I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0])
-        gp[:, 0] = np.mat([I1, I1, I1]).reshape(27, 1)*g1
-        gp[:, 0] = np.mat([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 0]
+        gp[:, 0] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*g1
+        gp[:, 0] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 0]
         I1 = abs(I1)
         I2 = abs(I2)
-        w[:, 0] = np.mat([I1, I1, I1]).reshape(27, 1)*w1
-        w[:, 0] = np.mat([I2, I2, I2]).reshape(27, 1)*w2+w[:, 0]
+        w[:, 0] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*w1
+        w[:, 0] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*w2+w[:, 0]
         I1 = np.array([-1, -1, -1, 0, 0, 0, 1, 1, 1])
         I2 = np.array([0, 0, 0, 1, 1, 1, 0, 0, 0])
-        gp[:, 1] = np.mat([I1, I1, I1]).reshape(27, 1)*g1
-        gp[:, 1] = np.mat([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 1]
+        gp[:, 1] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*g1
+        gp[:, 1] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 1]
         I1 = abs(I1)
         I2 = abs(I2)
-        w[:, 1] = np.mat([I1, I1, I1]).reshape(27, 1)*w1
-        w[:, 1] = np.mat([I2, I2, I2]).reshape(27, 1)*w2+w[:, 1]
+        w[:, 1] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*w1
+        w[:, 1] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*w2+w[:, 1]
         I1 = np.array([-1, -1, -1, -1, -1, -1, -1, -1, -1])
         I2 = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0])
         I3 = abs(I1)
-        gp[:, 2] = np.mat([I1, I2, I3]).reshape(27, 1)*g1
-        gp[:, 2] = np.mat([I2, I3, I2]).reshape(27, 1)*g2+gp[:, 2]
-        w[:, 2] = np.mat([I3, I2, I3]).reshape(27, 1)*w1
-        w[:, 2] = np.mat([I2, I3, I2]).reshape(27, 1)*w2+w[:, 2]
+        gp[:, 2] = np.asmatrix([I1, I2, I3]).reshape(27, 1)*g1
+        gp[:, 2] = np.asmatrix([I2, I3, I2]).reshape(27, 1)*g2+gp[:, 2]
+        w[:, 2] = np.asmatrix([I3, I2, I3]).reshape(27, 1)*w1
+        w[:, 2] = np.asmatrix([I2, I3, I2]).reshape(27, 1)*w2+w[:, 2]
     else:
         info("Used number of integration points not implemented")
         return
@@ -2436,7 +2436,7 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     N = np.append(N, np.multiply(np.multiply(
         (1-xsi), (1+eta)), (1+zet))/8., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 8)))
+    dNr = np.asmatrix(np.zeros((r2, 8)))
     dNr[0:r2:3, 0] = np.multiply(-(1-eta), (1-zet))
     dNr[0:r2:3, 1] = np.multiply((1-eta), (1-zet))
     dNr[0:r2:3, 2] = np.multiply((1+eta), (1-zet))
@@ -2463,9 +2463,9 @@ def flw3i8e(ex, ey, ez, ep, D, eq=None):
     dNr[2:r2+2:3, 7] = np.multiply((1-xsi), (1+eta))
     dNr = dNr/8.
 
-    Ke1 = np.mat(np.zeros((8, 8)))
-    fe1 = np.mat(np.zeros((8, 1)))
-    JT = dNr*np.mat([ex, ey, ez]).T
+    Ke1 = np.asmatrix(np.zeros((8, 8)))
+    fe1 = np.asmatrix(np.zeros((8, 1)))
+    JT = dNr*np.asmatrix([ex, ey, ez]).T
 
     for i in range(ngp):
         indx = np.array([3*(i+1)-2, 3*(i+1)-1, 3*(i+1)])
@@ -2522,7 +2522,7 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     if ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-1, -1, -1],
             [1, -1, -1],
             [1, 1, -1],
@@ -2532,37 +2532,37 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
             [1, 1, 1],
             [-1, 1, 1]
         ])*g1
-        w = np.mat(np.ones((8, 3)))*w1
+        w = np.asmatrix(np.ones((8, 3)))*w1
     elif ir == 3:
         g1 = 0.774596669241483
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat(np.zeros((27, 3)))
-        w = np.mat(np.zeros((27, 3)))
+        gp = np.asmatrix(np.zeros((27, 3)))
+        w = np.asmatrix(np.zeros((27, 3)))
         I1 = np.array([-1, 0, 1, -1, 0, 1, -1, 0, 1])
         I2 = np.array([0, -1, 0, 0, 1, 0, 0, 1, 0])
-        gp[:, 0] = np.mat([I1, I1, I1]).reshape(27, 1)*g1
-        gp[:, 0] = np.mat([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 0]
+        gp[:, 0] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*g1
+        gp[:, 0] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 0]
         I1 = abs(I1)
         I2 = abs(I2)
-        w[:, 0] = np.mat([I1, I1, I1]).reshape(27, 1)*w1
-        w[:, 0] = np.mat([I2, I2, I2]).reshape(27, 1)*w2+w[:, 0]
+        w[:, 0] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*w1
+        w[:, 0] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*w2+w[:, 0]
         I1 = np.array([-1, -1, -1, 0, 0, 0, 1, 1, 1])
         I2 = np.array([0, 0, 0, 1, 1, 1, 0, 0, 0])
-        gp[:, 1] = np.mat([I1, I1, I1]).reshape(27, 1)*g1
-        gp[:, 1] = np.mat([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 1]
+        gp[:, 1] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*g1
+        gp[:, 1] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*g2+gp[:, 1]
         I1 = abs(I1)
         I2 = abs(I2)
-        w[:, 1] = np.mat([I1, I1, I1]).reshape(27, 1)*w1
-        w[:, 1] = np.mat([I2, I2, I2]).reshape(27, 1)*w2+w[:, 1]
+        w[:, 1] = np.asmatrix([I1, I1, I1]).reshape(27, 1)*w1
+        w[:, 1] = np.asmatrix([I2, I2, I2]).reshape(27, 1)*w2+w[:, 1]
         I1 = np.array([-1, -1, -1, -1, -1, -1, -1, -1, -1])
         I2 = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0])
         I3 = abs(I1)
-        gp[:, 2] = np.mat([I1, I2, I3]).reshape(27, 1)*g1
-        gp[:, 2] = np.mat([I2, I3, I2]).reshape(27, 1)*g2+gp[:, 2]
-        w[:, 2] = np.mat([I3, I2, I3]).reshape(27, 1)*w1
-        w[:, 2] = np.mat([I2, I3, I2]).reshape(27, 1)*w2+w[:, 2]
+        gp[:, 2] = np.asmatrix([I1, I2, I3]).reshape(27, 1)*g1
+        gp[:, 2] = np.asmatrix([I2, I3, I2]).reshape(27, 1)*g2+gp[:, 2]
+        w[:, 2] = np.asmatrix([I3, I2, I3]).reshape(27, 1)*w1
+        w[:, 2] = np.asmatrix([I2, I3, I2]).reshape(27, 1)*w2+w[:, 2]
     else:
         info("Used number of integration points not implemented")
         return
@@ -2590,7 +2590,7 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     N = np.append(N, np.multiply(np.multiply(
         (1-xsi), (1+eta)), (1+zet))/8., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 8)))
+    dNr = np.asmatrix(np.zeros((r2, 8)))
     dNr[0:r2:3, 0] = np.multiply(-(1-eta), (1-zet))
     dNr[0:r2:3, 1] = np.multiply((1-eta), (1-zet))
     dNr[0:r2:3, 2] = np.multiply((1+eta), (1-zet))
@@ -2617,14 +2617,14 @@ def flw3i8s(ex, ey, ez, ep, D, ed):
     dNr[2:r2+2:3, 7] = np.multiply((1-xsi), (1+eta))
     dNr = dNr/8.
 
-    eci = N*np.mat([ex, ey, ez]).T
+    eci = N*np.asmatrix([ex, ey, ez]).T
     if ed.ndim == 1:
         ed = np.array([ed])
         red, ced = np.shape(ed)
-    JT = dNr*np.mat([ex, ey, ez]).T
+    JT = dNr*np.asmatrix([ex, ey, ez]).T
 
-    es = np.mat(np.zeros((ngp*red, 3)))
-    et = np.mat(np.zeros((ngp*red, 3)))
+    es = np.asmatrix(np.zeros((ngp*red, 3)))
+    et = np.asmatrix(np.zeros((ngp*red, 3)))
     for i in range(ngp):
         indx = np.array([3*(i+1)-2, 3*(i+1)-1, 3*(i+1)])
         detJ = np.linalg.det(JT[indx-1, :])
@@ -2673,7 +2673,7 @@ def plante(ex, ey, ep, D, eq=None):
         bx = eq[0]
         by = eq[1]
 
-    C = np.mat([
+    C = np.asmatrix([
         [1, ex[0], ey[0], 0,     0,     0],
         [0,     0,     0, 1, ex[0], ey[0]],
         [1, ex[1], ey[1], 0,     0,     0],
@@ -2682,7 +2682,7 @@ def plante(ex, ey, ep, D, eq=None):
         [0,     0,     0, 1, ex[2], ey[2]]
     ])
 
-    A = 0.5*np.linalg.det(np.mat([
+    A = 0.5*np.linalg.det(np.asmatrix([
         [1, ex[0], ey[0]],
         [1, ex[1], ey[1]],
         [1, ex[2], ey[2]]
@@ -2691,7 +2691,7 @@ def plante(ex, ey, ep, D, eq=None):
     # --------- plane stress --------------------------------------
 
     if ptype == 1:
-        B = np.mat([
+        B = np.asmatrix([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
@@ -2706,7 +2706,7 @@ def plante(ex, ey, ep, D, eq=None):
             Dm = D
 
         Ke = B.T*Dm*B*A*t
-        fe = A/3*np.mat([bx, by, bx, by, bx, by]).T*t
+        fe = A/3*np.asmatrix([bx, by, bx, by, bx, by]).T*t
 
         if eq is None:
             return Ke
@@ -2716,7 +2716,7 @@ def plante(ex, ey, ep, D, eq=None):
     #--------- plane strain --------------------------------------
 
     elif ptype == 2:
-        B = np.mat([
+        B = np.asmatrix([
             [0, 1, 0, 0, 0, 0, ],
             [0, 0, 0, 0, 0, 1, ],
             [0, 0, 1, 0, 1, 0, ]
@@ -2730,7 +2730,7 @@ def plante(ex, ey, ep, D, eq=None):
             Dm = D
 
         Ke = B.T*Dm*B*A*t
-        fe = A/3*np.mat([bx, by, bx, by, bx, by]).T*t
+        fe = A/3*np.asmatrix([bx, by, bx, by, bx, by]).T*t
 
         if eq == None:
             return Ke
@@ -2922,7 +2922,7 @@ def plantf(ex, ey, ep, es):
 
     if ptype == 1:
 
-        C = np.mat([
+        C = np.asmatrix([
             [1, ex[0], ey[0], 0, 0,     0],
             [0, 0,     0,     1, ex[0], ey[0]],
             [1, ex[1], ey[1], 0, 0,     0],
@@ -2931,13 +2931,13 @@ def plantf(ex, ey, ep, es):
             [0, 0,     0,     1, ex[2], ey[2]]
         ])
 
-        A = 0.5*np.linalg.det(np.mat([
+        A = 0.5*np.linalg.det(np.asmatrix([
             [1, ex[0], ey[0]],
             [1, ex[1], ey[1]],
             [1, ex[2], ey[2]]
         ]))
 
-        B = np.mat([
+        B = np.asmatrix([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
@@ -2951,7 +2951,7 @@ def plantf(ex, ey, ep, es):
 
     elif ptype == 2:
 
-        C = np.mat([
+        C = np.asmatrix([
             [1, ex[0], ey[0], 0, 0,     0],
             [0, 0,     0,     1, ex[0], ey[0]],
             [1, ex[1], ey[1], 0, 0,     0],
@@ -2960,13 +2960,13 @@ def plantf(ex, ey, ep, es):
             [0, 0,     0,     1, ex[2], ey[2]]
         ])
 
-        A = 0.5*np.linalg.det(np.mat([
+        A = 0.5*np.linalg.det(np.asmatrix([
             [1, ex[0], ey[0]],
             [1, ex[1], ey[1]],
             [1, ex[2], ey[2]]
         ]))
 
-        B = np.mat([
+        B = np.asmatrix([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
@@ -3043,7 +3043,7 @@ def platre(ex, ey, ep, D, eq=None):
     C20 = 1/3.*A8*D[0, 0]+2/15.*A9*D[2, 2]
     C21 = D[0, 1]
 
-    Keq = np.mat(np.zeros((12, 12)))
+    Keq = np.asmatrix(np.zeros((12, 12)))
     Keq[0, 0:13] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
     Keq[1, 1:13] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
     Keq[2, 2:13] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
@@ -3064,7 +3064,7 @@ def platre(ex, ey, ep, D, eq=None):
         R2 = q*Lx*Ly**2/24
         R3 = q*Ly*Lx**2/24
 
-        feq = np.mat([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3])
+        feq = np.asmatrix([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3])
 
     if eq != None:
         return Keq, feq
@@ -3175,22 +3175,22 @@ def planqs(ex, ey, ep, D, ed, eq=None):
 
     A1 = 0.5 * \
         np.linalg.det(
-            np.hstack([np.ones((3, 1)), np.mat(ex1).T, np.mat(ey1).T]))
+            np.hstack([np.ones((3, 1)), np.asmatrix(ex1).T, np.asmatrix(ey1).T]))
     A2 = 0.5 * \
         np.linalg.det(
-            np.hstack([np.ones((3, 1)), np.mat(ex2).T, np.mat(ey2).T]))
+            np.hstack([np.ones((3, 1)), np.asmatrix(ex2).T, np.asmatrix(ey2).T]))
     A3 = 0.5 * \
         np.linalg.det(
-            np.hstack([np.ones((3, 1)), np.mat(ex3).T, np.mat(ey3).T]))
+            np.hstack([np.ones((3, 1)), np.asmatrix(ex3).T, np.asmatrix(ey3).T]))
     A4 = 0.5 * \
         np.linalg.det(
-            np.hstack([np.ones((3, 1)), np.mat(ex4).T, np.mat(ey4).T]))
+            np.hstack([np.ones((3, 1)), np.asmatrix(ex4).T, np.asmatrix(ey4).T]))
     Atot = A1+A2+A3+A4
 
     a, _ = solveq(K, f, np.array(range(1, 9)), ed)
 
 #    ni = ed.shape[0]
-#    a = np.mat(empty((10,ni)))
+#    a = np.asmatrix(empty((10,ni)))
 #    for i in range(ni):
 #        a[:,i] = solveq(K, f, np.array(range(1,9)), ed[i,:])[0]
 #        #a = np.hstack([a, solveq(K, f, np.hstack([matrix(range(1,9)).T, ed[i,:].T]) ) ])
@@ -3242,17 +3242,17 @@ def plani4e(ex, ey, ep, D, eq=None):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.mat([g1, g1])
-        w = np.mat([w1, w1])
+        gp = np.asmatrix([g1, g1])
+        w = np.asmatrix([w1, w1])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -3262,7 +3262,7 @@ def plani4e(ex, ey, ep, D, eq=None):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.mat([
+        gp = np.asmatrix([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -3272,7 +3272,7 @@ def plani4e(ex, ey, ep, D, eq=None):
             [-g1, g1],
             [g2, g1],
             [g1, g1]])
-        w = np.mat([
+        w = np.asmatrix([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -3294,7 +3294,7 @@ def plani4e(ex, ey, ep, D, eq=None):
     N = np.append(N, np.multiply((1+xsi), (1+eta))/4., axis=1)
     N = np.append(N, np.multiply((1-xsi), (1+eta))/4., axis=1)
 
-    dNr = np.mat(np.zeros((r2, 4)))
+    dNr = np.asmatrix(np.zeros((r2, 4)))
     dNr[0:r2:2, 0] = -(1-eta)/4.
     dNr[0:r2:2, 1] = (1-eta)/4.
     dNr[0:r2:2, 2] = (1+eta)/4.
@@ -3305,9 +3305,9 @@ def plani4e(ex, ey, ep, D, eq=None):
     dNr[1:r2+1:2, 3] = (1-xsi)/4.
 
 #
-    Ke1 = np.mat(np.zeros((8, 8)))
-    fe1 = np.mat(np.zeros((8, 1)))
-    JT = dNr*np.mat([ex, ey]).T
+    Ke1 = np.asmatrix(np.zeros((8, 8)))
+    fe1 = np.asmatrix(np.zeros((8, 1)))
+    JT = dNr*np.asmatrix([ex, ey]).T
     # --------- plane stress --------------------------------------
     if ptype == 1:
         colD = np.shape(D)[0]
@@ -4451,12 +4451,12 @@ def statcon(K, f, cd):
     aindx = np.delete(aindx, cd, 0)
     bindx = cd
 
-    Kaa = np.mat(K[np.ix_(aindx, aindx)])
-    Kab = np.mat(K[np.ix_(aindx, bindx)])
-    Kbb = np.mat(K[np.ix_(bindx, bindx)])
+    Kaa = np.asmatrix(K[np.ix_(aindx, aindx)])
+    Kab = np.asmatrix(K[np.ix_(aindx, bindx)])
+    Kbb = np.asmatrix(K[np.ix_(bindx, bindx)])
 
-    fa = np.mat(f[aindx])
-    fb = np.mat(f[bindx])
+    fa = np.asmatrix(f[aindx])
+    fb = np.asmatrix(f[bindx])
 
     K1 = Kaa-Kab*Kbb.I*Kab.T
     f1 = fa-Kab*Kbb.I*fb

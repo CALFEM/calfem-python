@@ -2,8 +2,11 @@
 """
 Compatibility layer for NumPy matrix operations
 
-This module provides a compatibility layer to replace the deprecated np.matrix
-type in NumPy 2.0 and later versions with a custom MatrixCompat class.
+This module provides the names matrix, mat and asmatrix for the code in CALFEM. With
+NumPy 2.0 and later they use a custom MatrixCompat class instead of np.matrix. They are
+np.matrix and np.asmatrix with older versions.
+
+np.matrix itself is not changed, since SciPy and scripts also use it.
 """
 
 
@@ -35,7 +38,7 @@ class MatrixCompat:
         if isinstance(input_array, MatrixCompat):
             self.array = input_array.array.copy()
         elif isinstance(input_array, np.ndarray):
-            self.array = input_array.copy()
+            self.array = np.array(input_array)      # np.matrix becomes an ordinary array
         else:
             self.array = np.array(input_array, dtype=float)
         
@@ -300,41 +303,34 @@ class MatrixCompat:
         """
         return self.array.flatten()
     
-def asmatrix(data):
-    """
-    Compatibility replacement for np.asmatrix.
-    Converts input to MatrixCompat if not already.
-    """
-    if isinstance(data, MatrixCompat):
-        return data
-    return MatrixCompat(data)
-
-# Now we patch numpy to use our compatibility layer, but only for NumPy >= 2.0
-# where np.matrix has been removed
-
 def _get_numpy_version():
     """Get numpy version as tuple of integers"""
     version_str = np.__version__.split('.')
     return tuple(int(x) for x in version_str[:2])
 
-# Only patch if NumPy version is 2.0 or higher
 if _get_numpy_version() >= (2, 0):
-    # Store original if it exists (for potential restoration)
-    np_matrix_original = getattr(np, 'matrix', None)
-    np.matrix = MatrixCompat
-    np.mat = MatrixCompat  # Alias for np.matrix
-    np_asmatrix_original = getattr(np, 'asmatrix', None)
-    np.asmatrix = asmatrix
-else:
-    # For NumPy < 2.0, keep the original matrix
-    np_matrix_original = np.matrix
-    np_asmatrix_original = np.asmatrix
 
-# Optional cleanup function to restore original np.matrix if needed
+    matrix = MatrixCompat
+
+    def asmatrix(data):
+        """
+        Compatibility replacement for np.asmatrix.
+        Converts input to MatrixCompat if not already.
+        """
+        if isinstance(data, MatrixCompat):
+            return data
+        return MatrixCompat(data)
+
+    # np.mat does not exist in NumPy 2.0. It is added for old scripts that use it
+    if not hasattr(np, 'mat'):
+        np.mat = np.asmatrix
+else:
+    matrix = np.matrix
+    asmatrix = np.asmatrix
+
+mat = matrix
+
 def restore_numpy_matrix():
     """
-    Restore the original np.matrix function
+    Does nothing, since np.matrix is not changed. Kept for scripts that call it.
     """
-    np.matrix = np_matrix_original
-    np.mat = np_matrix_original  # Restore alias as well
-    np.asmatrix = np_asmatrix_original

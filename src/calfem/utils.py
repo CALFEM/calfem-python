@@ -11,6 +11,7 @@ import pickle
 import scipy.io
 
 import numpy as np
+import calfem.matrix_compat as npm
 import calfem.core as cfc
 import logging as cflog
 import tabulate as tab
@@ -512,7 +513,7 @@ def apply_traction_linear_element(boundaryElements, coords, dofs, F, marker, q):
             print("Error: Wrong element type.")
             return
 
-    q = np.matrix(q).T
+    q = npm.matrix(q).T
 
     # Integration points and weights:
     Xi = [-1/np.sqrt(3), 1/np.sqrt(3)]
@@ -526,7 +527,7 @@ def apply_traction_linear_element(boundaryElements, coords, dofs, F, marker, q):
         # Loop through integration points:
         f = np.zeros([4, 1])
         for xi, w in zip(Xi, W):
-            N = np.matrix([[N1(xi),      0,  N2(xi),       0],
+            N = npm.matrix([[N1(xi),      0,  N2(xi),       0],
                            [0, N1(xi),        0, N2(xi)]])
             # The minus one is since the nodes in node-number-list start at 1...
             coord = coords[np.array(element['node-number-list'])-1]

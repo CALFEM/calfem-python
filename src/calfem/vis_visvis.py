@@ -33,6 +33,7 @@ from visvis import Colormapable
 from visvis.wobjects.textures import minmax
 
 import numpy as np
+import calfem.matrix_compat as npm
 import matplotlib.pyplot as plt
 
 import OpenGL.GL as gl  # @UnresolvedImport
@@ -653,17 +654,17 @@ def _catmullspline(controlPoints, pointsOnEachSegment=10):
         controlPoints)  # Convert to array if input is a list.
     if (controlPoints[0, :] == controlPoints[-1, :]).all():
         # If the curve is closed we extend each opposite endpoint to the other side
-        CPs = np.asmatrix(np.vstack((controlPoints[-2, :],
+        CPs = npm.asmatrix(np.vstack((controlPoints[-2, :],
                                      controlPoints,
                                      controlPoints[1, :])))
     else:  # Else make mirrored endpoints:
-        CPs = np.asmatrix(np.vstack((2*controlPoints[0, :] - controlPoints[1, :],
+        CPs = npm.asmatrix(np.vstack((2*controlPoints[0, :] - controlPoints[1, :],
                                      controlPoints,
                                      2*controlPoints[-1, :] - controlPoints[-2, :])))
-    M = 0.5 * np.matrix([[0,  2,  0,  0], [-1,  0,  1,  0],
+    M = 0.5 * npm.matrix([[0,  2,  0,  0], [-1,  0,  1,  0],
                         [2, -5,  4, -1], [-1,  3, -3,  1]])
     t = np.linspace(0, 1, pointsOnEachSegment)
-    T = np.matrix([[1, s, pow(s, 2), pow(s, 3)] for s in t])
+    T = npm.matrix([[1, s, pow(s, 2), pow(s, 3)] for s in t])
 
     return np.asarray(np.vstack([T * M * CPs[j-1:j+3, :] for j in range(1, len(CPs)-2)]))
 
@@ -689,19 +690,19 @@ def _bspline(controlPoints, pointsOnCurve=20):
         controlPoints)  # Convert to array if input is a list.
     if (controlPoints[0, :] == controlPoints[-1, :]).all():
         # If the curve is closed we extend each opposite endpoint to the other side
-        CPs = np.asmatrix(np.vstack((controlPoints[-2, :],
+        CPs = npm.asmatrix(np.vstack((controlPoints[-2, :],
                                      controlPoints,
                                      controlPoints[1, :])))
     else:  # Else make mirrored endpoints:
-        CPs = np.asmatrix(np.vstack((2*controlPoints[0, :] - controlPoints[1, :],
+        CPs = npm.asmatrix(np.vstack((2*controlPoints[0, :] - controlPoints[1, :],
                                      controlPoints,
                                      2*controlPoints[-1, :] - controlPoints[-2, :])))
-    M = (1.0/6) * np.matrix([[-1,  3, -3, 1],
+    M = (1.0/6) * npm.matrix([[-1,  3, -3, 1],
                              [3, -6,  3, 0],
                              [-3,  0,  3, 0],
                              [1,  4,  1, 0]])
     t = np.linspace(0, 1, pointsOnCurve)
-    T = np.matrix([[pow(s, 3), pow(s, 2), s, 1] for s in t])
+    T = npm.matrix([[pow(s, 3), pow(s, 2), s, 1] for s in t])
     return np.asarray(np.vstack([T * M * CPs[i-1: i+3, :] for i in range(1, len(CPs)-2)]))
 
 
@@ -726,13 +727,13 @@ def _ellipseArc(start, center, majAxP, end, pointsOnCurve=20):
     # Rotation matrix from ordinary coords to system where ellipse is in the XY-plane. (Actually hstack)
     R = np.vstack((xPrim, yPrim, zPrim)).T
     # Building Transformation matrix. -center is translation vector from ellipse center to origin.
-    T = np.hstack((R, np.asmatrix(center).T))
+    T = np.hstack((R, npm.asmatrix(center).T))
     # Transformation matrix for homogenous coordinates.
-    T = np.mat(np.vstack((T, [0, 0, 0, 1])))
+    T = npm.mat(np.vstack((T, [0, 0, 0, 1])))
 
-    startHC = np.vstack((np.matrix(start).T, [1]))
+    startHC = np.vstack((npm.matrix(start).T, [1]))
     # start and end points as column vectors in homogenous coordinates
-    endHC = np.vstack((np.matrix(end).T, [1]))
+    endHC = np.vstack((npm.matrix(end).T, [1]))
 
     s = np.linalg.inv(T) * startHC
     # start and end points in the new coordinate system
@@ -773,7 +774,7 @@ def _ellipseArc(start, center, majAxP, end, pointsOnCurve=20):
                       for t in times]).T  # points on arc (in 2D)
     # Make 3D homogenous coords by adding rows of 0s and 1s.
     ellArc = np.vstack(
-        (ellArc, np.repeat(np.matrix([[0], [1]]), ellArc.shape[1], 1)))
+        (ellArc, np.repeat(npm.matrix([[0], [1]]), ellArc.shape[1], 1)))
     ellArc = T * ellArc  # Transform back to the original coordinate system
     return np.asarray(ellArc.T[:, 0:3])  # return points as an N-by-3 array.
 

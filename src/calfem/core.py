@@ -15,6 +15,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.sparse import csc_matrix, csr_matrix, linalg, lil_matrix
 from scipy.linalg import eig, lu
 import numpy as np
+import calfem.matrix_compat as npm
 from numpy.typing import ArrayLike, NDArray
 
 from calfem.matrix_compat import MatrixCompat
@@ -2882,17 +2883,17 @@ def flw2te(ex, ey, ep, D, eq=None):
     if eq is None:
         eq = 0.
 
-    exm = np.asmatrix(ex)
-    eym = np.asmatrix(ey)
-    C = np.asmatrix(np.hstack([np.ones((3, 1)), exm.T, eym.T]))
-    B = np.matrix([
+    exm = npm.asmatrix(ex)
+    eym = npm.asmatrix(ey)
+    C = npm.asmatrix(np.hstack([np.ones((3, 1)), exm.T, eym.T]))
+    B = npm.matrix([
         [0., 1., 0.],
         [0., 0., 1.]
     ])*C.I
     A = 0.5*np.linalg.det(C)
 
     Ke = B.T*D*B*t*A
-    fe = np.matrix([[1., 1., 1.]]).T*eq*A*t/3
+    fe = npm.matrix([[1., 1., 1.]]).T*eq*A*t/3
 
     if eq == 0.:
         return Ke
@@ -4414,7 +4415,7 @@ def plantf(ex, ey, ep, es):
 
     if ptype == 1:
 
-        C = np.matrix([
+        C = npm.matrix([
             [1, ex[0], ey[0], 0, 0,     0],
             [0, 0,     0,     1, ex[0], ey[0]],
             [1, ex[1], ey[1], 0, 0,     0],
@@ -4423,13 +4424,13 @@ def plantf(ex, ey, ep, es):
             [0, 0,     0,     1, ex[2], ey[2]]
         ])
 
-        A = 0.5*np.linalg.det(np.matrix([
+        A = 0.5*np.linalg.det(npm.matrix([
             [1, ex[0], ey[0]],
             [1, ex[1], ey[1]],
             [1, ex[2], ey[2]]
         ]))
 
-        B = np.matrix([
+        B = npm.matrix([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
@@ -4443,7 +4444,7 @@ def plantf(ex, ey, ep, es):
 
     elif ptype == 2:
 
-        C = np.matrix([
+        C = npm.matrix([
             [1, ex[0], ey[0], 0, 0,     0],
             [0, 0,     0,     1, ex[0], ey[0]],
             [1, ex[1], ey[1], 0, 0,     0],
@@ -4452,13 +4453,13 @@ def plantf(ex, ey, ep, es):
             [0, 0,     0,     1, ex[2], ey[2]]
         ])
 
-        A = 0.5*np.linalg.det(np.matrix([
+        A = 0.5*np.linalg.det(npm.matrix([
             [1, ex[0], ey[0]],
             [1, ex[1], ey[1]],
             [1, ex[2], ey[2]]
         ]))
 
-        B = np.matrix([
+        B = npm.matrix([
             [0, 1, 0, 0, 0, 0],
             [0, 0, 0, 0, 0, 1],
             [0, 0, 1, 0, 1, 0]
@@ -4539,7 +4540,7 @@ def platre(ex, ey, ep, D, eq=None):
     C20 = 1/3.*A8*D[0, 0]+2/15.*A9*D[2, 2]
     C21 = D[0, 1]
 
-    Keq = np.matrix(np.zeros((12, 12)))
+    Keq = npm.matrix(np.zeros((12, 12)))
     Keq[0, 0:13] = C1, C5, -C6, C2, C9, -C8, C4, C11, -C12, C3, C7, -C10
     Keq[1, 1:13] = C13, -C21, C9, C15, 0, -C11, C19, 0, -C7, C17, 0
     Keq[2, 2:13] = C14, C8, 0, C18, C12, 0, C20, -C10, 0, C16
@@ -4560,7 +4561,7 @@ def platre(ex, ey, ep, D, eq=None):
         R2 = q*Lx*Ly**2/24
         R3 = q*Ly*Lx**2/24
 
-        feq = np.matrix([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3])
+        feq = npm.matrix([R1, R2, -R3, R1, R2, R3, R1, -R2, R3, R1, -R2, -R3])
 
     if eq != None:
         return Keq, feq
@@ -4776,7 +4777,7 @@ def plani4e(ex, ey, ep, D, eq=None):
     t = ep[1]
     ir = ep[2]
     ngp = ir*ir
-    D = np.matrix(D)
+    D = npm.matrix(D)
     ex = np.asarray(ex, dtype=float).reshape(-1)
     ey = np.asarray(ey, dtype=float).reshape(-1)
     if eq is None:
@@ -4787,17 +4788,17 @@ def plani4e(ex, ey, ep, D, eq=None):
     if ir == 1:
         g1 = 0.0
         w1 = 2.0
-        gp = np.matrix([g1, g1])
-        w = np.matrix([w1, w1])
+        gp = npm.matrix([g1, g1])
+        w = npm.matrix([w1, w1])
     elif ir == 2:
         g1 = 0.577350269189626
         w1 = 1
-        gp = np.matrix([
+        gp = npm.matrix([
             [-g1, -g1],
             [g1, -g1],
             [-g1, g1],
             [g1, g1]])
-        w = np.matrix([
+        w = npm.matrix([
             [w1, w1],
             [w1, w1],
             [w1, w1],
@@ -4807,7 +4808,7 @@ def plani4e(ex, ey, ep, D, eq=None):
         g2 = 0.
         w1 = 0.555555555555555
         w2 = 0.888888888888888
-        gp = np.matrix([
+        gp = npm.matrix([
             [-g1, -g1],
             [-g2, -g1],
             [g1, -g1],
@@ -4817,7 +4818,7 @@ def plani4e(ex, ey, ep, D, eq=None):
             [-g1, g1],
             [g2, g1],
             [g1, g1]])
-        w = np.matrix([
+        w = npm.matrix([
             [w1, w1],
             [w2, w1],
             [w1, w1],
@@ -4852,8 +4853,8 @@ def plani4e(ex, ey, ep, D, eq=None):
     dNr[1:r2+1:2, 3] = (1-xsi)/4.
 
 #
-    Ke1 = np.matrix(np.zeros((8, 8)))
-    fe1 = np.matrix(np.zeros((8, 1)))
+    Ke1 = npm.matrix(np.zeros((8, 8)))
+    fe1 = npm.matrix(np.zeros((8, 1)))
     JT = dNr @ np.array([ex, ey]).T
     # --------- plane stress --------------------------------------
     if ptype == 1:
@@ -4864,8 +4865,8 @@ def plani4e(ex, ey, ep, D, eq=None):
         else:
             Dm = D
 #
-        B = np.matrix(np.zeros((3, 8)))
-        N2 = np.matrix(np.zeros((2, 8)))
+        B = npm.matrix(np.zeros((3, 8)))
+        N2 = npm.matrix(np.zeros((2, 8)))
         for i in range(ngp):
             indx = np.array([2*(i+1)-1, 2*(i+1)])
             detJ = np.linalg.det(JT[indx-1, :])
@@ -4894,7 +4895,7 @@ def plani4e(ex, ey, ep, D, eq=None):
             detJ_val = float(np.asarray(detJ).reshape(-1)[0])
             wp_val = float(np.asarray(wp).reshape(-1)[i])
             t_val = float(np.asarray(t).reshape(-1)[0])
-            q_col = np.matrix(q).reshape(-1, 1)
+            q_col = npm.matrix(q).reshape(-1, 1)
             Ke1 = Ke1 + B.T * Dm * B * detJ_val * wp_val * t_val
             fe1 = fe1 + N2.T * q_col * detJ_val * wp_val * t_val
 
@@ -4908,8 +4909,8 @@ def plani4e(ex, ey, ep, D, eq=None):
         else:
             Dm = D
 #
-        B = np.matrix(np.zeros((3, 8)))
-        N2 = np.matrix(np.zeros((2, 8)))
+        B = npm.matrix(np.zeros((3, 8)))
+        N2 = npm.matrix(np.zeros((2, 8)))
         for i in range(ngp):
             indx = np.array([2*(i+1)-1, 2*(i+1)])
             detJ = np.linalg.det(JT[indx-1, :])
@@ -4940,7 +4941,7 @@ def plani4e(ex, ey, ep, D, eq=None):
             detJ_val = float(np.asarray(detJ).reshape(-1)[0])
             wp_val = float(np.asarray(wp).reshape(-1)[i])
             t_val = float(np.asarray(t).reshape(-1)[0])
-            q_col = np.matrix(q).reshape(-1, 1)
+            q_col = npm.matrix(q).reshape(-1, 1)
             Ke1 = Ke1 + B.T * Dm * B * detJ_val * wp_val * t_val
             fe1 = fe1 + N2.T * q_col * detJ_val * wp_val * t_val
         return Ke1, fe1
@@ -6497,27 +6498,27 @@ def hooke(ptype, E, v):
     """
 
     if ptype == 1:
-        D = E*np.matrix(
+        D = E*npm.matrix(
             [[1, v, 0],
              [v, 1, 0],
              [0, 0, (1-v)/2]]
         )/(1-v**2)
     elif ptype == 2:
-        D = E/(1+v)*np.matrix(
+        D = E/(1+v)*npm.matrix(
             [[1-v, v, v, 0],
              [v, 1-v, v, 0],
              [v, v, 1-v, 0],
              [0, 0, 0, (1-2*v)/2]]
         )/(1-2*v)
     elif ptype == 3:
-        D = E/(1+v)*np.matrix(
+        D = E/(1+v)*npm.matrix(
             [[1-v, v, v, 0],
              [v, 1-v, v, 0],
              [v, v, 1-v, 0],
              [0, 0, 0, (1-2*v)/2]]
         )/(1-2*v)
     elif ptype == 4:
-        D = E*np.matrix(
+        D = E*npm.matrix(
             [[1-v, v, v, 0, 0, 0],
              [v, 1-v, v, 0, 0, 0],
              [v, v, 1-v, 0, 0, 0],
