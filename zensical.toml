@@ -16,7 +16,8 @@ nav = [
   { "CALFEM Manual" = "https://calfem-python-manual.readthedocs.io/en/latest/" },
   { "Function Reference" = "calfem_reference.md" },
   { "Developer Guide" = "developer.md" },
-  { "Mesh Guide" = "mesh_guide.md" }
+  { "Mesh Guide" = "mesh_guide.md" },
+  { "Losas y losas de cimentación" = "losas.md" }
 ]
 
 plugins = [
