@@ -6,7 +6,7 @@
 
 - ✅ **Cargas Puntuales**: Múltiples cargas concentradas en cualquier posición
 - ✅ **Cargas Distribuidas**: Cargas uniformes a lo largo de segmentos
-- ✅ **Cargas Térmicas**: Efectos de expansión térmica
+- ✅ **Cargas Térmicas**: Alargamiento por cambio uniforme de temperatura
 - ✅ **Visualización 2D**: Diagramas de fuerza cortante, momento flector y deformada
 - ✅ **Visualización 3D**: Vista tridimensional de la viga deformada
 - ✅ **Cálculo de Reacciones**: Reacciones en los apoyos A y B
@@ -48,6 +48,7 @@ La aplicación se abrirá automáticamente en tu navegador en `http://localhost:
 - **Longitud**: Define la longitud total de la viga (1-20 m)
 - **Módulo de Elasticidad (E)**: Propiedad del material (210 GPa para acero)
 - **Momento de Inercia (I)**: Geometría de la sección transversal
+- **Coeficiente de dilatación (α)**: Solo para las cargas térmicas
 
 ### 2. Definición de Cargas
 
@@ -61,7 +62,7 @@ La aplicación se abrirá automáticamente en tu navegador en `http://localhost:
 
 #### Cargas Térmicas
 - **Inicio/Fin**: Rango de aplicación del cambio térmico
-- **ΔT**: Variación de temperatura (°C)
+- **ΔT**: Variación de temperatura (°C), uniforme en el canto. Alarga la viga, pero no la flecta
 
 ### 3. Visualización de Resultados
 - **Esquema de la Viga**: Representación gráfica con todas las cargas
@@ -75,7 +76,7 @@ La aplicación se abrirá automáticamente en tu navegador en `http://localhost:
 ### Diagramas Generados
 1. **Fuerza Cortante**: Muestra la variación de la fuerza cortante a lo largo de la viga
 2. **Momento Flector**: Muestra la variación del momento flector
-3. **Deformada**: Muestra la forma deformada de la viga (amplificada para visualización)
+3. **Deformada**: Muestra la flecha en mm (positiva hacia arriba)
 
 ### Valores Máximos
 - Fuerza cortante máxima
@@ -87,26 +88,17 @@ La aplicación se abrirá automáticamente en tu navegador en `http://localhost:
 
 ## 📚 Teoría
 
-### Fórmulas Utilizadas
+El cálculo está en `calculo_viga.py`, separado de la interfaz (`app.py`). Usa CALFEM:
 
-#### Fuerza Cortante (V)
-```
-V(x) = R_A - Σ F_i * H(x - x_i)
-```
-Donde H es la función escalón de Heaviside
+1. Coloca nodos en los apoyos, en cada carga y donde se anula el cortante.
+2. Ensambla elementos de viga de Bernoulli (`beam2e`) y resuelve con `solveq`.
+3. Obtiene cortantes, momentos y flechas con `beam2s`.
 
-#### Momento Flector (M)
-```
-M(x) = R_A * x - Σ F_i * (x - x_i) * H(x - x_i)
-```
+La app usa el CALFEM de la carpeta `src` de este repositorio, así que hay que clonarlo completo.
 
-#### Deformación (w)
-Se calcula mediante integración numérica de:
-```
-w"" = M(x) / (E * I)
-w" = ∫ w"" dx
-w = ∫ w" dx
-```
+### Pruebas
+
+Desde la raíz del repositorio: `python -m pytest tests/test_viga.py`
 
 ### Materiales Típicos
 
@@ -152,21 +144,21 @@ w = ∫ w" dx
 ### Modificar Propiedades del Material
 Edita los valores predeterminados en la sección de configuración:
 ```python
-E = 2.1e11  # Módulo de elasticidad del acero
-I = 1e-4    # Momento de inercia
+value=2.1e11,  # Módulo de elasticidad del acero
+value=1e-4,    # Momento de inercia
 ```
 
 ### Añadir Nuevos Tipos de Cargas
 El código está estructurado para facilitar la adición de nuevos tipos de cargas:
 1. Añadir una nueva pestaña en la interfaz
 2. Crear un formulario para el nuevo tipo de carga
-3. Implementar los métodos de cálculo en la clase `Beam`
+3. Implementar los métodos de cálculo en la clase `Beam` de `calculo_viga.py`
 
 ## ⚠️ Limitaciones
 
-1. **Deformación Aproximada**: El cálculo de deformación es una aproximación simplificada
+1. **Viga de Bernoulli**: No se incluye la deformación por cortante
 2. **Peso Propio**: No se considera el peso propio de la viga
-3. **Cargas Térmicas**: Modelo simplificado de expansión térmica
+3. **Cargas Térmicas**: Temperatura uniforme en el canto, sin gradiente
 4. **Vigas Continuas**: Solo soporta vigas biapoyadas simples
 5. **Secciones Variables**: No soporta vigas con sección transversal variable
 
@@ -180,7 +172,7 @@ El código está estructurado para facilitar la adición de nuevos tipos de carg
 
 **Resultados esperados:**
 - R_A = R_B = 500 N
-- M_max = 625 N·m (en el centro)
+- M_max = 1250 N·m (en el centro)
 - V_max = 500 N
 
 ### Caso 2: Viga con Carga Distribuida Uniforme
@@ -221,6 +213,6 @@ Este software se distribuye bajo la licencia MIT. Consulta el archivo LICENSE en
 
 ---
 
-**Versión:** 1.0.0  
-**Última actualización:** 24 de agosto de 2025  
-**Desarrollado con:** Streamlit, Matplotlib, NumPy
+**Versión:** 1.1.0  
+**Última actualización:** 31 de diciembre de 2026  
+**Desarrollado con:** CALFEM, Streamlit, Matplotlib, NumPy

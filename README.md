@@ -44,6 +44,10 @@ CALFEM para Python es una adaptación de la versión original de MATLAB, diseña
 ### Instalación mediante pip
 
 ```bash
+# Este repositorio
+pip install git+https://github.com/me1lopig/calfem-python_ITQ.git
+
+# Versión oficial de la Universidad de Lund
 pip install calfem-python
 ```
 
@@ -51,8 +55,8 @@ pip install calfem-python
 
 ```bash
 # Clonar el repositorio
-git clone https://github.com/CALFEM/calfem-python.git
-cd calfem-python
+git clone https://github.com/me1lopig/calfem-python_ITQ.git
+cd calfem-python_ITQ
 
 # Instalar en modo desarrollo
 pip install -e .
@@ -108,46 +112,56 @@ calfem-python/
 
 ### Ejemplo básico: Análisis de una viga en voladizo
 
+Viga de 4 m empotrada en un extremo, con 10 kN en la punta:
+
 ```python
 import numpy as np
 import calfem.core as cfc
-import calfem.mesh as cfm
-import calfem.vis as cfv
 
-# Crear una malla simple
-coords = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])
-topology = np.array([[0, 1, 2, 3]])
+# Datos (N, m)
+L, P = 4.0, 10e3
+ep = [210e9, 1e-2, 2e-4]          # E, A, I
+ex, ey = np.array([0, L]), np.array([0, 0])
 
-# Definir propiedades del material
-E = 210e9  # Módulo de Young (Pa)
-nu = 0.3   # Coeficiente de Poisson
-D = cfc.hookes_law_plane_stress(E, nu)
+# Matriz de rigidez y ensamblaje (3 grados de libertad por nodo: u, v, giro)
+K = np.zeros((6, 6))
+f = np.zeros((6, 1))
+edof = np.array([1, 2, 3, 4, 5, 6])
+cfc.assem(edof, K, cfc.beam2e(ex, ey, ep))
 
-# Ensamblar la matriz de rigidez
-K = cfc.assemble_stiffness_matrix(D, coords, topology)
+# Carga en la punta, empotramiento en el nodo 1 y solución
+f[4] = -P
+a, r = cfc.solveq(K, f, np.array([1, 2, 3]))
 
-# Aplicar condiciones de borde y resolver
-# ... (código adicional para condiciones de borde y solución)
+# Esfuerzos (N, V, M) en 21 puntos
+es, edi, eci = cfc.beam2s(ex, ey, ep, a, [0, 0], 21)
 
-print("Matriz de rigidez ensamblada:")
-print(K)
+print(f"Flecha en la punta: {a[4, 0]*1000:.3f} mm")               # -5.079 mm = -PL³/(3EI)
+print(f"Momento en el empotramiento: {es[0, 2]/1000:.1f} kN·m")   # -40.0 kN·m = -PL
 ```
 
 ---
 
 ## 📊 Visualización
 
-CALFEM para Python incluye herramientas de visualización integradas:
+Con los resultados del ejemplo anterior:
 
 ```python
-import calfem.vis as cfv
+import calfem.vis_mpl as cfv
 
-# Visualizar la malla
-cfv.plot_mesh(coords, topology)
+# Viga sin deformar y deformada
+cfv.figure(1)
+cfv.eldraw2(ex, ey, [2, 1, 0])
+cfv.dispbeam2(ex, ey, edi, [1, 2, 1], 100)     # deformada x100
 
-# Visualizar resultados (desplazamientos, tensiones, etc.)
-cfv.plot_deformed_mesh(coords, topology, displacements, scale=10)
+# Diagrama de momentos
+cfv.figure(2)
+cfv.secforce2(ex, ey, es[:, 2], [2, 1], 2e-5)
+
+cfv.show_and_wait()
 ```
+
+En la carpeta [examples](examples) hay más casos, incluidos mallados 2D y 3D con GMSH.
 
 ---
 
